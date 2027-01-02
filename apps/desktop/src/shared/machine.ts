@@ -189,17 +189,18 @@ function coreWords(reading: MachineReading): string {
   return reading.performanceCores < reading.cores ? "performance cores" : "cores";
 }
 
-/** The sentence that states the proposal of the cap on agents with the numbers it came from, and which of the two is the cap. */
-export function agentsSays(reading: MachineReading, agents: Pick<Machine["agents"], "proposed" | "byCores" | "byMemory" | "perAgentBytes" | "measured">): string {
+/** The sentence that states the proposal of the cap on agents with the numbers it came from, and which of the two is the cap, and after it, where the daemon's measures count it, a sentence on what macOS compressed. */
+export function agentsSays(reading: MachineReading, agents: Pick<Machine["agents"], "proposed" | "byCores" | "byMemory" | "perAgentBytes" | "measured" | "countsCompressed">): string {
   const basis =
     agents.measured >= AGENTS_MEASURED_FIRST ? `the highest of the last ${counted(agents.measured, "agent")} measured here` : agents.measured === 0 ? "not measured on this Mac yet" : `not measured on this Mac yet: ${counted(agents.measured, "agent")} of the ${String(AGENTS_MEASURED_FIRST)} it takes`;
   const each = `${String(Math.round(agents.perAgentBytes / MIB))} MB an agent (${basis})`;
   const half = `half of ${memoryWords(reading.memoryBytes)}`;
   const cores = `the ${String(agents.byCores)} ${coreWords(reading)}`;
-  if (agents.byMemory === 0) return `The default is ${String(agents.proposed)}, the least it can be: ${half} holds no agent at ${each}.`;
+  const compressed = agents.countsCompressed === true ? " An agent's memory counts what macOS has compressed of it." : "";
+  if (agents.byMemory === 0) return `The default is ${String(agents.proposed)}, the least it can be: ${half} holds no agent at ${each}.${compressed}`;
   const memory = `the ${String(agents.byMemory)} that ${half} holds at ${each}`;
-  if (agents.byMemory < agents.byCores) return `The default is ${String(agents.proposed)}: ${memory}, fewer than ${cores}.`;
-  return `The default is ${String(agents.proposed)}: ${cores}, ${agents.byCores === agents.byMemory ? "as many as" : "fewer than"} ${memory}.`;
+  if (agents.byMemory < agents.byCores) return `The default is ${String(agents.proposed)}: ${memory}, fewer than ${cores}.${compressed}`;
+  return `The default is ${String(agents.proposed)}: ${cores}, ${agents.byCores === agents.byMemory ? "as many as" : "fewer than"} ${memory}.${compressed}`;
 }
 
 /** The sentence that states the proposal of the cap on panes side by side. */

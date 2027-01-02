@@ -180,7 +180,7 @@ describe("the caps on the machine", () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const { runDir } = await runFolderWithWorkItem(made, "Pane work");
-    writeFileSync(join(runDir, "agent-memory.json"), JSON.stringify([100 * 1024, 100 * 1024, 100 * 1024, 100 * 1024]));
+    writeFileSync(join(runDir, "agent-memory.json"), JSON.stringify([100, 100, 100, 100].map((mb) => ({ footprintKilobytes: mb * 1024 }))));
     const { roleAdapter, starts } = noting();
     const { daemon: d, url } = await daemon({ runDir, worktreesRoot: made.root, machine, measureMs: 200, roleAdapter });
     const c = await client(url);
@@ -205,7 +205,7 @@ describe("the caps on the machine", () => {
     expect(await until(() => (starts.length > 0 ? starts : undefined), "the run's start")).toEqual(["Which file?"]);
   });
 
-  it("reads once a minute the resident memory of each agent's own process while one lives, keeps each agent's highest in `agent-memory.json`, and proposes from it once five are measured (scenario 2, the store)", async () => {
+  it("reads once a minute the memory of each agent's own process while one lives, keeps each agent's highest in `agent-memory.json`, and proposes from it once five are measured (scenario 2, the store)", async () => {
     const asked: number[][] = [];
     const readings = [600, 700, 650];
     const machine: MachineReader = {
@@ -220,8 +220,8 @@ describe("the caps on the machine", () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     const { runDir } = await runFolderWithWorkItem(made, "Pane work");
-    // Four agents a daemon before this one measured, kept in the run folder.
-    writeFileSync(join(runDir, "agent-memory.json"), JSON.stringify([500 * 1024, 520 * 1024, 540 * 1024, 560 * 1024]));
+    // Four agents a daemon of this build measured before, kept in the run folder.
+    writeFileSync(join(runDir, "agent-memory.json"), JSON.stringify([500, 520, 540, 560].map((mb) => ({ footprintKilobytes: mb * 1024 }))));
     const { url } = await daemon({ runDir, worktreesRoot: made.root, machine, measureMs: 50, commandFor: () => ({ command: "/bin/sh", args: ["-c", "read line; exit 0"], env: {} }) });
     const c = await client(url);
     expect((await c.message("ready")).machine?.agents).toMatchObject({ measured: 4, perAgentBytes: 679 * 1024 ** 2 });
@@ -241,7 +241,7 @@ describe("the caps on the machine", () => {
     // A wait that measures time on purpose: a read after the last agent ended would have come within it.
     await pause(150, "no read after the last agent");
     expect(asked.length).toBe(after);
-    expect(JSON.parse(readFileSync(join(runDir, "agent-memory.json"), "utf8"))).toEqual([500 * 1024, 520 * 1024, 540 * 1024, 560 * 1024, 700 * 1024]);
+    expect(JSON.parse(readFileSync(join(runDir, "agent-memory.json"), "utf8"))).toEqual([500, 520, 540, 560, 700].map((mb) => ({ footprintKilobytes: mb * 1024 })));
     expect(statSync(join(runDir, "agent-memory.json")).mode & 0o777).toBe(0o600);
   });
 

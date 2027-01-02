@@ -2,8 +2,7 @@
 // The one place that starts `/bin/ps` (`src/daemon/process-list.ts`): what a
 // run gives where it answers, where macOS refuses the start as inside a
 // sandbox (#402), and where it does not end in its time; and what the reading
-// of a run's leftovers, that of a process's children and that of an agent's
-// memory give then. A gate under a real sandbox stands in
+// of a run's leftovers and that of a process's children give then. A gate under a real sandbox stands in
 // `chain-command-gate-leftovers.test.ts`, the end of a cut stage in
 // `chain-handover-cut.test.ts`, that of a ready worktree's setup in
 // `ready-setup-run-pty.test.ts`, that of a held process in
@@ -16,7 +15,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { childrenOf } from "../src/daemon/daemon-children";
 import { readProcesses } from "../src/daemon/gate-leftovers";
-import { readMachine } from "../src/daemon/machine";
 import { PS_LATE, PS_LIMIT_MS, runPs } from "../src/daemon/process-list";
 import { ownPath } from "./own-repository";
 import { REFUSED, psStandsIn } from "./ps-stand-in";
@@ -97,11 +95,5 @@ describe("a reader of the processes", () => {
       cleanups.pop()?.();
     }
     expect(await childrenOf(process.pid, PS_LIMIT_MS)).not.toBeNull();
-  });
-
-  it("measures no memory of an agent where macOS refuses `/bin/ps` (S2)", async () => {
-    expect([...(await readMachine({}).memoryOf([process.pid])).keys()]).toEqual([process.pid]);
-    psStandsIn(cleanups, () => REFUSED);
-    expect(await readMachine({}).memoryOf([process.pid])).toEqual(new Map());
   });
 });

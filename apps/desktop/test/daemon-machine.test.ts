@@ -32,7 +32,7 @@ describe("the caps on the machine", () => {
   /** What the daemon proposes on that reading, with one work item standing and nothing measured. */
   const PROPOSED: Machine = {
     reading: READING,
-    agents: { proposed: 6, byCores: 6, byMemory: 27, set: null, running: 0, perAgentBytes: 679 * 1024 ** 2, measured: 0, queue: [] },
+    agents: { proposed: 6, byCores: 6, byMemory: 27, set: null, running: 0, perAgentBytes: 679 * 1024 ** 2, measured: 0, countsCompressed: true, queue: [] },
     worktrees: { proposed: null, set: null, standing: 1, perWorktreeBytes: null, keepFreeBytes: 10_000_000_000, left: [] },
     panes: { proposed: 8, set: null },
     heavy: { proposed: 1, byCores: 1, byMemory: 2, set: null, queue: [] },
@@ -292,6 +292,21 @@ describe("the caps on the machine", () => {
     await d.startRoleSession(1, "Which file?", PROOFER);
     expect((await c.message("machine", (m) => m.machine.agents.measured === 1)).machine.agents.measured).toBe(1);
     expect(asked[0]).toEqual([4242]);
+  });
+
+  it("keeps nothing of a reading of the agents' memory that comes after its close, and does not wait for it (S5)", async () => {
+    const fake = fakeAdapter({ work: heldWork().work });
+    const roleAdapter: RoleAdapter = { ...fake, start: async (options, listener) => ({ ...(await fake.start(options, listener)), pid: 4242 }) };
+    const readings: ((read: Map<number, number>) => void)[] = [];
+    const machine: MachineReader = { read: () => READING, sizeOf: () => Promise.resolve(null), memoryOf: () => new Promise((answer) => readings.push(answer)) };
+    const { daemon: d, runDir } = await machined({ roleAdapter, machine, measureMs: 50 });
+    await d.startRoleSession(1, "Which file?", PROOFER);
+    await until(() => (readings.length > 0 ? true : undefined), "a reading under way");
+    await d.close();
+    for (const answer of readings) answer(new Map([[4242, 700 * 1024]]));
+    // A wait that measures time on purpose: a measure kept would stand in the run folder within it.
+    await pause(50, "no measure kept of a reading that came after the close");
+    expect(existsSync(join(runDir, "agent-memory.json"))).toBe(false);
   });
 
   it("measures at its start each standing worktree that has no size, one at a time, keeps none where `sizeOf` gives none, and measures at once a new work item whose repository names no setup (scenario 13)", async () => {

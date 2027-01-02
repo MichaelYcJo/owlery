@@ -8,7 +8,7 @@ import { availableParallelism, loadavg, totalmem } from "node:os";
 import { dirname } from "node:path";
 import { capRefusal } from "../shared/machine";
 import type { Cap, MachineReading } from "../shared/protocol-machine";
-import { runPs } from "./process-list";
+import { bytesByProcess, printedOf } from "./footprint";
 import { type AsideWords, type SetAside, StateFile, type Taken, asideSays, settingsSays } from "./state-file";
 
 const FILE = "limits.json";
@@ -39,8 +39,8 @@ export interface MachineProbes {
   sysctl(key: string): string;
   /** The free and total bytes of the volume that holds a folder. It throws where the folder does not stand. */
   statfs(folder: string): { freeBytes: number; totalBytes: number };
-  /** What `ps -o pid=,rss= -p <pids>` prints: a line for each process that stands, its id and its resident memory in kilobytes. A process that is gone has no line, and none has one where `ps` could not be started. */
-  ps(pids: readonly number[]): Promise<string>;
+  /** What one run of `footprint` prints for the processes (`footprint.ts#printedOf`), and nothing where it could not be started, failed or did not end in its time. */
+  footprint(pids: readonly number[]): Promise<string>;
   /** What `du -sk <folder>` prints: the folder's size in kilobytes, a tab and the folder. A folder that is gone prints nothing on stdout, and neither does a `du` that `ended` ended, which `du` prints only once it has read the whole folder. */
   du(folder: string, ended?: AbortSignal): Promise<string>;
 }
@@ -57,14 +57,14 @@ const SYSTEM: MachineProbes = {
     const read = statfsSync(folder);
     return { freeBytes: read.bavail * read.bsize, totalBytes: read.blocks * read.bsize };
   },
-  // `ps` exits 1 where one of the processes is gone, and prints the others all the same.
-  ps: (pids) => runPs(["-o", "pid=,rss=", "-p", pids.join(",")], { limitMs: 5000 }).then(({ printed }) => printed),
+  // `footprint` exits 0 where one of the processes is gone, and prints the others. It exits with an error where none of them stands.
+  footprint: (pids) => printedOf(pids),
   // `du` exits 1 where a file under the folder cannot be read, and prints the size of the others all the same.
   // The signal sends `du` SIGTERM, as the time limit does.
   du: (folder, ended) => new Promise((resolve) => execFile(DU, ["-sk", folder], { encoding: "utf8", timeout: 120_000, signal: ended }, (_, stdout) => resolve(stdout ?? ""))),
 };
 
-/** How the daemon reads the machine: the reading, with the load and the disk of `folder`, the worktrees' folder, read at this call, the resident memory in kilobytes of each of the processes named that stands, and the size of a folder in kilobytes, or null where none was measured, a measure that `ended` ended among them. */
+/** How the daemon reads the machine: the reading, with the load and the disk of `folder`, the worktrees' folder, read at this call, the memory of each of the processes named that `footprint` read, without what it started, in kilobytes of 1,024 bytes and with what macOS compressed, and the size of a folder in kilobytes, or null where none was measured, a measure that `ended` ended among them. */
 export interface MachineReader {
   read(folder: string): MachineReading;
   memoryOf(pids: readonly number[]): Promise<Map<number, number>>;
@@ -89,7 +89,7 @@ export function turnReading(reader: MachineReader, folder: string): { cores: num
  * no process's memory and no folder's size, so a case reads the same proposals on every machine. A value that is no such object
  * throws the sentence that says so. Otherwise the memory, the cores and the
  * performance cores are read here, once, the load and the disk at each
- * read, the memory of the processes named with one `ps` at each
+ * read, the memory of the processes named with one `footprint` at each
  * `memoryOf`, and a folder with one `du` at each `sizeOf`.
  */
 export function readMachine(env: NodeJS.ProcessEnv, given: Partial<MachineProbes> = {}): MachineReader {
@@ -104,7 +104,7 @@ export function readMachine(env: NodeJS.ProcessEnv, given: Partial<MachineProbes
     load: given.load ?? SYSTEM.load,
     sysctl: given.sysctl ?? SYSTEM.sysctl,
     statfs: given.statfs ?? SYSTEM.statfs,
-    ps: given.ps ?? SYSTEM.ps,
+    footprint: given.footprint ?? SYSTEM.footprint,
     du: given.du ?? SYSTEM.du,
   };
   const memoryBytes = probes.memoryBytes();
@@ -112,7 +112,7 @@ export function readMachine(env: NodeJS.ProcessEnv, given: Partial<MachineProbes
   const performanceCores = performanceCoresOf(probes.sysctl, cores);
   return {
     read: (folder) => ({ memoryBytes, cores, performanceCores, load: probes.load(), disk: diskOf(folder, probes.statfs) }),
-    memoryOf: async (pids) => (pids.length === 0 ? new Map() : residentOf(await probes.ps(pids))),
+    memoryOf: async (pids) => (pids.length === 0 ? new Map() : kilobytesOf(pids, await probes.footprint(pids))),
     sizeOf: async (folder, ended) => sizeIn(await probes.du(folder, ended)),
   };
 }
@@ -135,14 +135,10 @@ function performanceCoresOf(sysctl: MachineProbes["sysctl"], cores: number): num
   return count > 0 ? count : cores;
 }
 
-/** The resident memory in kilobytes of each process a `ps -o pid=,rss=` printed a line for. */
-function residentOf(printed: string): Map<number, number> {
-  const read = new Map<number, number>();
-  for (const line of printed.split("\n")) {
-    const [, pid, kilobytes] = /^\s*(\d+)\s+(\d+)\s*$/u.exec(line) ?? [];
-    if (pid !== undefined && kilobytes !== undefined) read.set(Number(pid), Number(kilobytes));
-  }
-  return read;
+/** The memory of each process of `pids` that `footprint` gave bytes of, in kilobytes, rounded up. What it printed of any other process is left out. */
+function kilobytesOf(pids: readonly number[], printed: string): Map<number, number> {
+  const read = bytesByProcess(printed);
+  return new Map(pids.flatMap((pid) => ((read.get(pid) ?? 0) > 0 ? [[pid, Math.ceil(read.get(pid)! / 1024)] as const] : [])));
 }
 
 /** The disk of the folder, or of the nearest folder above it that stands, or null where none answers. */
@@ -239,23 +235,30 @@ export class LimitsStore {
   }
 }
 
+/** What an entry of `agent-memory.json` holds: the highest reading of one agent, in kilobytes, under a name that says what was counted. */
+interface StoredMeasure {
+  footprintKilobytes: number;
+}
+
 /** What the store says of an `agent-memory.json` it could not read (`state-file.ts#asideSays`). */
 const MEMORY_WORDS: AsideWords = { what: "its measurements of the agents' memory", did: "started with none", lost: "no measurement" };
 
-/** The reading of `agent-memory.json`: the last `AGENTS_KEPT` whole numbers above 0 of its list, or the file as unread where it holds no list. */
+/** The reading of `agent-memory.json`: of its list the last `AGENTS_KEPT` entries of this build's form, with a whole number above 0, or the file as unread where it holds no list. An entry of another form is left out, as is the bare number of an earlier build, which counted resident memory and so nothing of what macOS compressed. */
 function measuresRead(json: unknown): Taken<number[]> {
   if (!Array.isArray(json)) return { taken: null, unread: true };
-  return { taken: json.filter((kilobytes): kilobytes is number => typeof kilobytes === "number" && Number.isInteger(kilobytes) && kilobytes > 0).slice(-AGENTS_KEPT), unread: false };
+  const kilobytes = json.map((entry) => (Object(entry) as Partial<Record<keyof StoredMeasure, unknown>>).footprintKilobytes);
+  return { taken: kilobytes.filter((each): each is number => typeof each === "number" && Number.isInteger(each) && each > 0).slice(-AGENTS_KEPT), unread: false };
 }
 
 /**
  * What the daemon measured of its agents: for each of the last
- * `AGENTS_KEPT` agents it read at least once, the highest resident memory
- * it read of the agent's own process, in kilobytes, in the order it first
- * read them. They live in `agent-memory.json` in the run directory, as a
- * list, readable by the user alone, and are read at start, so they outlive
- * the daemon. A value of the file that is no whole number above 0 is left
- * out. A file that holds no list is kept aside at the store's start or, where
+ * `AGENTS_KEPT` agents it read at least once, the highest memory it read of
+ * the agent's own process, in kilobytes as the reader's `memoryOf` gives it,
+ * in the order it first read them. They live in `agent-memory.json` in the
+ * run directory, as a list of one `StoredMeasure` for each, readable by the
+ * user alone, and are read at start, so they outlive the daemon. An entry
+ * that is no such measure, a bare number of an earlier build among them, is
+ * left out. An earlier build leaves these entries out in turn. A file that holds no list is kept aside at the store's start or, where
  * it cannot be moved, never written over (`state-file.ts#StateFile`), and
  * `setAside()` answers what became of it. Given no run directory, they are
  * kept in memory alone. The agents
@@ -293,7 +296,7 @@ export class AgentMemoryStore {
       this.living.set(agent, measured);
       this.kept = [...this.kept, measured].slice(-AGENTS_KEPT);
     }
-    this.file.write(JSON.stringify(this.kilobytes()));
+    this.file.write(JSON.stringify(this.kept.map(({ kilobytes }): StoredMeasure => ({ footprintKilobytes: kilobytes }))));
     return true;
   }
 

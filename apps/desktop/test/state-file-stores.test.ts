@@ -226,7 +226,7 @@ const ROWS: Row[] = [
       return { held: () => store.kilobytes(), aside: () => store.setAside(), change: () => void store.note(`pane-${String(store.kilobytes().length)}`, 700) };
     },
     refuses: [{ kilobytes: [700] }, 700],
-    reads: [[], [700], [700, "800", 0]],
+    reads: [[], [{ footprintKilobytes: 700 }], [{ footprintKilobytes: 700 }, { footprintKilobytes: 0 }, "800"], [700, 800]],
     words: { what: "its measurements of the agents' memory", did: "started with none", lost: "no measurement" },
   },
 ];

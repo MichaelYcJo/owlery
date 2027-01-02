@@ -22,7 +22,7 @@ import type { RepositoryStore } from "./repositories";
 import { type HeavyRunTaken, type TurnGiver, turnGiver } from "./turn-socket";
 import { worktreesRoot } from "./worktrees";
 
-/** How often the daemon reads the resident memory of the agents while one lives. */
+/** How often the daemon reads the memory of the agents while one lives. */
 const MEASURE_MS = 60_000;
 
 /** The options of the daemon the machine reads, each as `daemon.ts#DaemonOptions` states it. */
@@ -492,8 +492,8 @@ export class MachineSubject {
   }
 
   /**
-   * Reads the resident memory of each agent's own process, with one call of
-   * the reader for all of them: a live pane of a kind that reports its
+   * Reads the memory of each agent's own process, with what macOS compressed
+   * of it, in one call of the reader for all of them: a live pane of a kind that reports its
    * state, by its process, and a working headless session whose adapter
    * handed over its process. The store forgets every agent that no longer
    * lives. Where no agent lives it reads nothing. The store keeps each agent's highest. Where
@@ -553,7 +553,7 @@ export class MachineSubject {
     const keepFreeBytes = this.keepFreeBytes();
     return {
       reading,
-      agents: { ...agentsProposal(reading, this.measuredBytes()), set: set.agents, running: this.agentsRunning(), queue: this.queueNow() },
+      agents: { ...agentsProposal(reading, this.measuredBytes()), countsCompressed: true, set: set.agents, running: this.agentsRunning(), queue: this.queueNow() },
       worktrees: { proposed: worktreesProposal(reading, standing, perWorktreeBytes, keepFreeBytes), set: set.worktrees, standing, perWorktreeBytes, keepFreeBytes, left: this.leftWorktrees() },
       panes: { proposed: panesProposal(reading), set: set.panes },
       heavy: { ...heavyProposal(reading), set: this.heavySet(reading), queue: this.turns.queue().map(({ folder, name, place, state, since }) => ({ workItemId: this.store.workItems().find(({ item }) => item.worktree === folder)?.item.id ?? null, folder, name, place, state, since })) },

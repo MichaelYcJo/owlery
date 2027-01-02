@@ -37,7 +37,7 @@ export interface RoleRun {
    * the process has exited, and a second call returns the same promise.
    */
   stop(): Promise<void>;
-  /** The id of the agent's own process, which the daemon reads the resident memory of, or none where the adapter runs no process of its own, as the fake adapter does. */
+  /** The id of the agent's own process, which the daemon reads the memory of, or none where the adapter runs no process of its own, as the fake adapter does. */
   readonly pid?: number;
   /** A digest of the rules a role's session was launched under: its rules text, its agent's definition and Owlery's version, so two sessions of one digest were given the same rules. The daemon only compares it with another of the same adapter's. None for a refresh, and where the adapter gives a session no rules it can name. */
   readonly rules?: string;

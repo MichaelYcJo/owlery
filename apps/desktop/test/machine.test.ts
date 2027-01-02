@@ -32,8 +32,8 @@ function probes(sysctl: (key: string) => string, more: Partial<MachineProbes> = 
     load: () => (calls.load++, 1.5),
     sysctl: (key) => (calls.sysctl.push(key), sysctl(key)),
     statfs: (at) => (calls.statfs.push(at), { freeBytes: 1, totalBytes: 2 }),
-    // No process stands for a case that gives no `ps`, and `du` prints no size for a case that gives none.
-    ps: () => Promise.resolve(""),
+    // No process is read in a case that gives no `footprint`, and `du` prints no size for a case that gives none.
+    footprint: () => Promise.resolve(""),
     du: () => Promise.resolve(""),
     ...more,
   };
@@ -72,6 +72,21 @@ describe("the proposal of the cap on agents", () => {
     const least = agentsProposal(tiny, []);
     expect(least).toEqual({ proposed: 1, byCores: 2, byMemory: 0, perAgentBytes: 679 * MIB, measured: 0 });
     expect(agentsSays(tiny, least)).toBe("The default is 1, the least it can be: half of 1 GB holds no agent at 679 MB an agent (not measured on this Mac yet).");
+  });
+});
+
+describe("what the agents' sentence says of the memory it counts", () => {
+  const COMPRESSED = " An agent's memory counts what macOS has compressed of it.";
+  const small: MachineReading = { ...OWNERS_MAC, memoryBytes: 8 * GIB, cores: 8, performanceCores: 8 };
+
+  it.each([
+    ["the cores are the cap and nothing is measured", OWNERS_MAC, []],
+    ["the memory is the cap and five agents are measured", small, [700, 766, 650, 720, 600].map((mb) => mb * MIB)],
+    ["the default is the least it can be", { ...OWNERS_MAC, memoryBytes: GIB }, []],
+  ] as [string, MachineReading, number[]][])("ends with what macOS compressed where %s, and says nothing of it where the daemon sends no such field, as one of an earlier build (S8, S9)", (_, reading, measured) => {
+    const agents = agentsProposal(reading, measured);
+    expect(agentsSays(reading, agents)).not.toContain("compressed");
+    expect(agentsSays(reading, { ...agents, countsCompressed: true })).toBe(`${agentsSays(reading, agents)}${COMPRESSED}`);
   });
 });
 
@@ -389,7 +404,7 @@ describe("the memory of the agents, measured", () => {
     expect(store.note("pane-1", 650)).toBe(false);
     expect(store.note("headless-1", 400)).toBe(true);
     expect(store.kilobytes()).toEqual([700, 400]);
-    expect(readFileSync(join(runDir, "agent-memory.json"), "utf8")).toBe("[700,400]");
+    expect(readFileSync(join(runDir, "agent-memory.json"), "utf8")).toBe('[{"footprintKilobytes":700},{"footprintKilobytes":400}]');
     expect(statSync(join(runDir, "agent-memory.json")).mode & 0o777).toBe(0o600);
     for (let agent = 2; agent <= 21; agent += 1) store.note(`pane-${String(agent)}`, agent);
     expect(store.kilobytes()).toEqual(Array.from({ length: 20 }, (_, index) => index + 2));
@@ -403,16 +418,26 @@ describe("the memory of the agents, measured", () => {
   it.each([
     ["text that is no JSON", "700"],
     ["JSON that is no list", '{"kilobytes":[700]}'],
-    ["values that are no whole numbers above 0", "[700,0,-1,2.5,\"800\"]"],
-  ])("reads a file that holds %s as the values in it that are kilobytes, and none else", (_, text) => {
+    ["the bare numbers of an earlier build, which left out what macOS compressed", "[700,720,740,760,780]"],
+  ])("reads a file that holds %s as no measure (S6)", (_, text) => {
     const runDir = folder();
     writeFileSync(join(runDir, "agent-memory.json"), text);
-    expect(new AgentMemoryStore(runDir).kilobytes()).toEqual(text.startsWith("[") ? [700] : []);
+    expect(new AgentMemoryStore(runDir).kilobytes()).toEqual([]);
+  });
+
+  it("reads of a file the measures alone that hold a whole number above 0 under this build's name, and writes them without the others at the next reading, so the file holds no bare number an earlier build would take (S6, S7)", () => {
+    const runDir = folder();
+    const file = join(runDir, "agent-memory.json");
+    writeFileSync(file, '[600,{"footprintKilobytes":700},{"footprintKilobytes":0},{"footprintKilobytes":-1},{"footprintKilobytes":2.5},{"footprintKilobytes":"800"},{"kilobytes":900},null,"650",[750]]');
+    const store = new AgentMemoryStore(runDir);
+    expect(store.kilobytes()).toEqual([700]);
+    store.note("pane-1", 500);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual([{ footprintKilobytes: 700 }, { footprintKilobytes: 500 }]);
   });
 
   it("reads the last twenty of a file that holds more", () => {
     const runDir = folder();
-    writeFileSync(join(runDir, "agent-memory.json"), JSON.stringify(Array.from({ length: 25 }, (_, index) => index + 1)));
+    writeFileSync(join(runDir, "agent-memory.json"), JSON.stringify(Array.from({ length: 25 }, (_, index) => ({ footprintKilobytes: index + 1 }))));
     expect(new AgentMemoryStore(runDir).kilobytes()).toEqual(Array.from({ length: 20 }, (_, index) => index + 6));
   });
 
@@ -422,20 +447,22 @@ describe("the memory of the agents, measured", () => {
     expect(store.kilobytes()).toEqual([700]);
   });
 
-  it("reads the resident memory of the processes named with one `ps` call, in kilobytes, and none of a process that is gone", async () => {
+  it("reads the processes named with one run of `footprint`, each by its own line, in kilobytes rounded up, and leaves out one that is gone, one that holds nothing and one it printed in the place of an id (S1, S2, S3)", async () => {
     const asked: number[][] = [];
+    /** What `footprint --noCategories -f bytes` printed on macOS 27.3, for a process and its bytes. */
+    const line = (name: string, pid: number, bytes: number) => `${"=".repeat(70)}\n${name} [${String(pid)}]: 64-bit    Footprint: ${String(bytes)} B (16384 bytes per page)\n${"=".repeat(70)}\n\nAuxiliary data:\n    phys_footprint: ${String(bytes)} B\n    phys_footprint_peak: 999999999999 B\n`;
     const { given } = probes(() => "4", {
-      ps: (pids) => {
+      footprint: (pids) => {
         asked.push([...pids]);
-        // `ps` prints a line for each process that stands, and exits 1 where one is gone.
-        return Promise.resolve("  101 614400\n  103   2048\n");
+        // 102 is gone. 1 is root's, so the program printed the processes with a 1 in their names.
+        return Promise.resolve([line("2.1.329", 101, 614_400 * 1024 + 1), line("Helper (1)", 7001, 5 * MIB), line("2.1.329", 103, 2048 * 1024), line("zsh", 104, 0), `${"=".repeat(70)}\nSummary Footprint: 600000000 B\n`].join("\n"));
       },
     });
     const reader = readMachine({}, given);
     expect(await reader.memoryOf([])).toEqual(new Map());
     expect(asked).toEqual([]);
-    expect(await reader.memoryOf([101, 102, 103])).toEqual(new Map([[101, 614400], [103, 2048]]));
-    expect(asked).toEqual([[101, 102, 103]]);
+    expect(await reader.memoryOf([101, 102, 103, 104, 1])).toEqual(new Map([[101, 614_401], [103, 2048]]));
+    expect(asked).toEqual([[101, 102, 103, 104, 1]]);
     // `OWLERY_MACHINE` holds the machine's reading, so no process of it is read either.
     const held = readMachine({ OWLERY_MACHINE: JSON.stringify({ memoryBytes: 1, cores: 1, performanceCores: 1, freeBytes: 0, totalBytes: 0 }) }, given);
     expect(await held.memoryOf([101])).toEqual(new Map());

@@ -793,7 +793,7 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
         }
         for (const id of failedCallsOf(line)) if (requested.has(id)) listener({ type: "call-failed", id: requested.get(id)! });
       });
-      // The CLI's own process, whose resident memory the daemon reads as the agent's.
+      // The CLI's own process, whose memory the daemon reads as the agent's.
       return { stop, answer, ...(child.pid === undefined ? {} : { pid: child.pid }), ...(launch === "refresh" || launch.rules === null ? {} : { rules: launch.rules }) };
     },
     rulesOf(role, stage) {
