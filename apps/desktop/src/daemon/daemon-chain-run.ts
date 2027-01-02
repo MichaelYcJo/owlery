@@ -655,7 +655,7 @@ export class ChainRunSubject {
    * and the runs of lines each merge among them dropped, with its message
    * (`chain/prompts.ts#roundPrompt`, `build-stages.ts#roundStage`). Its answer is its round record: the
    * daemon takes it from the answer (`chain/answers.ts#roundRecordOf`), writes
-   * it unchanged to `trail/rounds/round-<N>.md` and commits it, where the
+   * it whole to `trail/rounds/round-<N>.md` and commits it, where the
    * worktree's head is still the round's target and the worktree holds no
    * change outside the work item's directory. Where one of those does not hold,
    * no record is written and the stage fails with a sentence that says which.

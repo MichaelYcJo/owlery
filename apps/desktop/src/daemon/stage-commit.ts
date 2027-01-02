@@ -29,8 +29,10 @@ import { CLOSING_MEMO_FILE, memoUnreadWhy, readClosingMemo } from "./closing-mem
 import { fileAt, lineSubjects, uncommittedPaths, worktreeHead } from "./commit-reads";
 import { withClosed } from "./plan-record";
 import { type GivenBack, stillOwed } from "./given-back";
+import { recordRespelling, respelledOver } from "./machine-paths";
 import { type MemoStop, stageRowsStop } from "./memo-hold";
 import type { CommitKeeper } from "./stage-commit-kept";
+import { respellNamed, respelledHead } from "./respelled-records";
 import { insideSays } from "./submodule-loose";
 import { commitPaths, standsAt } from "./worktree-stands";
 
@@ -98,6 +100,8 @@ export interface StageRecords {
   trailers?: readonly string[];
   corrected?: true;
   memo?: MemoReads;
+  /** Set where the stage's session may write: the commit then takes the folders of the person's machine out of each record of the directory the head holds (`commitSwept`). */
+  swept?: true;
 }
 
 /** The stop of a stage whose commit was refused, or cut by the daemon's close, and stays kept for the chain's next start (`stage-commit-kept.ts`), so what Owlery wrote stays in the worktree and nothing of it is put back. */
@@ -159,9 +163,11 @@ async function keepCommit(place: Place, keep: CommitKeeper, commit: { files: rea
  * that no commit holds, `gaps.md`, `changelog.md`, the files of `frame/` and
  * the files of `screenshots/` (`shot-links.ts#SHOTS_FOLDER`), the records and
  * the shots a crafter's pass corrected or took again and left, together and nothing else
- * (`worktree-stands.ts#commitPaths`) under the place's bounds, with the subject given, the trailer
+ * (`worktree-stands.ts#commitPaths`, and `commitSwept` where the stage gives
+ * `swept`) under the place's bounds, with the subject given, the trailer
  * `AICD-Routing:` that names the directory, and below it each trailer the
- * stage gives. Where the record it carries owes the row of an answer of the
+ * stage gives. What it writes names no folder of the person's machine
+ * (`machine-paths.ts`), and what is kept of it neither. Where the record it carries owes the row of an answer of the
  * person's to a framer's question of the batch, the commit first writes the
  * row and carries the frame's `questions.md` too (`frame-answers.ts#writeFrameAnswers`). Each
  * record a commit of the stage's session changed, and that the head still
@@ -202,11 +208,16 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     const corrected = stage.corrected === true ? (await uncommittedPaths(worktree)).filter(passWrites).map((path) => join(worktree, path)) : [];
     const trailers: [string, ...string[]] = [`${ROUTING_TRAILER}: ${basename(directory)}`, ...(stage.trailers ?? [])];
     const { change: changes, refused } = stage;
+    // Each text in the spelling its commit gives it (`worktree-stands.ts#commitPaths`), so what is kept of the commit is what the head then holds.
+    const respell = recordRespelling(worktree);
+    const overHead = async (file: string, text: string): Promise<string | null> => (stage.swept === true || respell(text) === text ? null : fileAt(worktree, "HEAD", relative(worktree, file).split("\\").join("/")));
+    const recordHeld = await overHead(record, textOrNone(record));
     const change: RecordChange | null = changes === undefined && !left ? null : (text) => {
       const changed = changes?.(text) ?? text;
-      return left?.(changed, stage.owed === true) ?? changed;
+      return respelledOver(left?.(changed, stage.owed === true) ?? changed, recordHeld, respell);
     };
-    const whole = [...(stage.texts ?? []), ...(stage.cell === undefined ? [] : [closedPlan(stage.cell, await worktreeHead(worktree))])];
+    const given = [...(stage.texts ?? []), ...(stage.cell === undefined ? [] : [closedPlan(stage.cell, await worktreeHead(worktree))])];
+    const whole = await Promise.all(given.map(async ([file, text]) => [file, respelledOver(text, await overHead(file, text), respell)] as const));
     const texts = (): (readonly [file: string, text: string])[] => [...whole, ...(refused === undefined || refused.calls.length === 0 ? [] : [[refusals, refusalsText(repositoryFileText(refusals), basename(directory), refused)] as const])];
     const gives = place.back?.() ?? [];
     // A branch git does not name, as one renamed meanwhile, owes them all: the commit reads them again.
@@ -243,12 +254,41 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     }
     const [first, ...others] = [...new Set([...files, ...[record, refusals].filter((file) => existsSync(file)), ...framed, ...corrected])].map((file) => relative(worktree, file));
     try {
-      await commitPaths(worktree, branch, [first ?? "", ...others], subject, trailers, bounds, back);
+      if (stage.swept === true) await commitSwept(place, [first ?? "", ...others], subject, trailers, back);
+      else await commitPaths(worktree, branch, [first ?? "", ...others], subject, trailers, bounds, back);
       keep?.drop();
     } catch (error) {
       const said = firstWords(error);
       refuses(`${relative(worktree, files[0])} was written and not committed: ${said}`, said);
     }
+  });
+}
+
+/** The text of a record, or the empty text where none stands or none can be read, which the write then says. */
+function textOrNone(file: string): string {
+  try {
+    return repositoryFileText(file) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Commits as `worktree-stands.ts#commitPaths` does, after a stage whose
+ * session may write, so that no text file of the work item's directory names
+ * a folder of the person's machine at the head (#2163): each path given is
+ * first written whole by the rule, and the commit gives the head each other
+ * file it holds there, one the session committed itself among them, with its
+ * text by the rule (`respelled-records.ts#respelledHead`). The worktree's own
+ * text of such a file is written once the commit stands, so a commit that is
+ * refused leaves no change there that a later stage would take for a draft.
+ */
+export async function commitSwept({ worktree, branch, directory, bounds = {} }: Place, named: readonly string[], subject: string, trailers: readonly [string, ...string[]], back: readonly GivenBack[] = []): Promise<void> {
+  await respellNamed(worktree, named, null);
+  const gives = await respelledHead(worktree, relative(worktree, directory).split("\\").join("/"), back);
+  await commitPaths(worktree, branch, named, subject, trailers, bounds, gives);
+  await respellNamed(worktree, gives.map(({ path }) => path), null).catch((error: unknown) => {
+    console.error(`a record of ${worktree} still names a folder of the machine beside its commit: ${firstWords(error)}`);
   });
 }
 

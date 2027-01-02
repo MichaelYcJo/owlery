@@ -503,7 +503,7 @@ describe("the role bundle", () => {
       ["agents/inspector.md", "Owlery writes it into that file and commits it"],
       ["agents/crafter.md", "Owlery places each in its finding's section and commits the record after the pass"],
       ["skills/implement/fix-pass.md", "Owlery places the blocks in the round record as it was committed before the pass, and commits it"],
-      ["docs/forms/the-round-record.md", "Owlery writes that answer unchanged to `agentory/threads/<id>/trail/rounds/round-N.md`"],
+      ["docs/forms/the-round-record.md", "Owlery writes that answer whole to `agentory/threads/<id>/trail/rounds/round-N.md`"],
       ["docs/forms/the-inspection.md", "Owlery writes six lines more into the block"],
       ["agents/orchestrator.md", "In a pane that carries the Owl Chain, the pane's session judges the convergence and the questions itself, by the rules below"],
       ["README.md", "A Claude Code pane of a repository on the Owl Chain loads the same folder"],

@@ -120,6 +120,16 @@ describe("the build stage (#54)", () => {
     await expect(asks("Which end?")).rejects.toThrow(new ChainStop(`it left no phase record and asked again what has its ruling already: "Which end?". The rulings stand in ${DIRECTORY}/decisions.md. Before you start the chain again, press "Reverse" on a decision that does not fit, take a step left for you and press "Mark taken", or commit what the build lacks to the branch`));
   });
 
+  it("takes the worktree's folder out of a record the session committed itself, in the commit of the questions a build asked (#2163, S26)", async () => {
+    const { a, place, given, step } = await codedBeforeItsRecord();
+    const evidence = `${DIRECTORY}/evidence/run.txt`;
+    write(a.worktree, evidence, `ran in ${a.worktree}/src\n`);
+    const next: Standing = { ...given, head: commitAll(a.worktree, "docs: keep the run") };
+    const asks: NewStageQuestion = { asks: "Which mark?", grounds: "None.", by: "crafter", at: { stage: "build", number: 1 }, options: [], default: null };
+    await recordBuild({ ...place, left: (text) => withStageQuestion(text, asks) }, next, step, { answer: askBlock({ asks: "Which mark?", grounds: "None." }), builtBy: "s-2" });
+    expect([git(a.worktree, "show", `HEAD:${evidence}`), status(a.worktree)]).toEqual(["ran in src\n", []]);
+  });
+
   it("takes the person's words in `decisions.md` that no commit holds, and the row of a framer's answer beside them, as no draft and no change a build is refused over, and commits them with the phase's record, whichever of the three words; and refuses the build, before its session and after it, where the record or the frame's questions changed in anything beside the words (S17 and S18 of #2026)", async () => {
     const { a, place, given, step, base } = await codedBeforeItsRecord();
     const [decisions, questions] = [`${DIRECTORY}/decisions.md`, `${DIRECTORY}/frame/questions.md`];
