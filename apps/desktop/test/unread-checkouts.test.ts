@@ -71,6 +71,11 @@ describe("the reads of a judgment's commands in the folders Owlery keeps", () =>
     // Another repository the person keeps in Owlery holds their settings of git and programs of theirs, a git among them.
     writeFileSync(join(settings, "gitconfig"), "[user]\n\tname = The Person\n");
     writeFileSync(join(settings, "loose.txt"), `${SECRET}\n`);
+    // Its git folder stands apart from it, and holds a stash.
+    const apart = join(base, "settings.git");
+    git(settings, "init", "--quiet", "--separate-git-dir", apart);
+    git(settings, "stash", "push", "--quiet", "--all", "--", "loose.txt");
+    writeFileSync(join(settings, "loose.txt"), `${SECRET}\n`);
     symlinkSync(join(settings, "gitconfig"), join(home, ".gitconfig"));
     for (const name of ["git", "theirs"]) standIn(join(settings, "bin", name), "echo a program of another repository");
     mkdirSync(join(home, ".claude", "shell-snapshots"), { recursive: true });
@@ -111,6 +116,7 @@ describe("the reads of a judgment's commands in the folders Owlery keeps", () =>
       `cat '${workItem.worktree}/loose.txt'`,
       `${gitOf} -C '${repo}' show 'stash@{0}^3:notes.txt'`,
       `${gitOf} --git-dir='${repo}/.git' show HEAD~1:gone.txt`,
+      `${gitOf} --git-dir='${apart}' show 'stash@{0}^3:loose.txt'`,
     ]) {
       // The command does what it says where no sandbox stands, so what stops it is the system.
       expect(commanded(null, folder, env, command), command).toMatchObject({ code: 0, out: `${SECRET}\n` });
