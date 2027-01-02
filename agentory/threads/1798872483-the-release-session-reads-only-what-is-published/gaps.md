@@ -6,7 +6,8 @@
 unverified: 1
 item: The whole suite, the lint and the typecheck of the repository at phase 1's tree
 answerer: the broad run: the orchestrator, at the broad gate
-state: open
+state: closed
+closure: ran `agentic gate` at `78e52c5aa6f750a0d13e2ef9fd663149679079d2`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
@@ -29,7 +30,8 @@ closure: ran `OWLERY_PROPOSAL_ISSUES=2273,2272,2250,2249,2216 pnpm run role:run:
 unverified: 4
 item: The whole suite, the lint and the typecheck of the repository at phase 2's tree
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `78e52c5aa6f750a0d13e2ef9fd663149679079d2`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
