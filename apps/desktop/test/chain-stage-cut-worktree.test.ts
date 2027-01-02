@@ -63,6 +63,8 @@ describe("a stage cut in its commit, over a worktree or a branch that changed si
     expect(steps(worktree)).toEqual(STEP());
     expect(refusedCalls(worktree)).toBe(1);
     expect(readsHead(worktree, ROUND).match(/^verdict: fixed /gmu)).toHaveLength(1);
+    // The lists of the chain's end can lack the line, which the gate's commit wrote last: the daemon reads it for the lists at its next read of the records, which a `readLists` asks for (#2281).
+    expect(await c.asked({ type: "readLists", requestId: 1 })).toEqual({ type: "done", requestId: 1 });
     expect(c.workItem(1)?.decisions).toMatchObject([{ id: 1, state: "applied" }, { id: 3, says: mark }, { id: 4, says: line }]);
     expect([under(worktree, writesEnv.subject).length, status(worktree)]).toEqual([1, []]);
   });
