@@ -53,6 +53,8 @@ Phases 2 and 7 (#2104, #2237): no note.
 
 Phase 3 (#2080):
 
+| Record | What HEAD or the issue gives |
+|---|---|
 | `trail/phases/phase-3.md`, *What decides, and by which value*: "the name of a remote's branch comes from `protocol-route.ts#branchOf` alone" | `apps/desktop/src/daemon/merge-into-base.ts:41` cuts the remote's name once more by hand, for the sentence that says why it refuses. #2243 names it. Both cuts give one name |
 | `gaps.md`, *Not done*: `origin/release/*` "holds no merge there", of a remote named `team/origin` | True of the pull request's merge. `apps/desktop/src/daemon/merge-into-base.ts` refuses that pattern where a work item is made on the base `team/origin/release/1.4` or its route is changed, as #2243 says |
 
