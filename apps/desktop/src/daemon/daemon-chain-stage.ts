@@ -62,7 +62,7 @@ import { repositoryFileText } from "./repository-file";
 import { type GivenBack, stillOwed } from "./given-back";
 import { putBackSession } from "./session-put-back";
 import { HeldRecords, type HeldState, type PutBack, changedPaths, endedSays, notPutBackSays, recordsDecision, stageRecords } from "./session-record";
-import { endsCommits, keepsHead } from "./session-commits-kept";
+import { dropsHead, endsCommits, keepsHead } from "./session-commits-kept";
 import { dropSessionTexts, keepSessionTexts } from "./session-texts-kept";
 import { takenBackFolder } from "./taken-back-copies";
 import { whyNoCommit } from "./worktree-stands";
@@ -465,7 +465,10 @@ export class ChainStageSubject {
     const ofCommits = { ...runOf, branch: chainBranch(this.store.workItem(workItemId)?.item ?? held.item), baseBranch: held.item.baseBranch };
     const stage = stageName(kind, round);
     const from = session.head;
-    const foldersStop = !commits || from === null ? null : await this.turnOf(held.item)(() => endsCommits(this.options.runDir, ofCommits, `${stage.slice(0, 1).toLowerCase()}${stage.slice(1)}`, from, () => this.closed));
+    // A branch that stands where the session found it holds no commit to read, and waits for no turn.
+    const unmoved = from !== null && (tip ?? endedOn) === from;
+    if (commits && unmoved) dropsHead(this.options.runDir, workItemId);
+    const foldersStop = !commits || from === null || unmoved ? null : await this.turnOf(held.item)(() => endsCommits(this.options.runDir, ofCommits, `${stage.slice(0, 1).toLowerCase()}${stage.slice(1)}`, from, () => this.closed));
     if (this.closed) throw new ChainStop("the daemon closed");
     // What only the person's word goes on from, whatever the stage came to.
     const personStop = [plantedStop, foldersStop].filter((each) => each !== null).join(" ");
