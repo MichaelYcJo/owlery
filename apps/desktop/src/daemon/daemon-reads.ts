@@ -51,6 +51,7 @@ import { backRecordsSent } from "./records-sent";
 import type { Held, RepositoryStore } from "./repositories";
 import type { WorkflowReader } from "./workflow-choice";
 import { closed } from "./worktree-git";
+import { noRecordsSays, pathSent, readWorkPath } from "./work-path-reads";
 import { branchName, headStands } from "./worktrees";
 
 /** What a read of a repository's branches (`branch-since-base.ts#readBranches`) asked of one work item, what it gave, and the read's turn, taken before it asked (`ReadsSubject.turns`). */
@@ -67,11 +68,11 @@ export interface ReadsOptions {
   gateOutputChars?: number;
 }
 
-/** The commit a work item's records are read at for its inspection sheet: its branch's head, or its worktree's `HEAD` for a work item with no branch yet. It throws the sentence that names the head it cannot read. */
-export async function recordsHead({ item, repository }: Held): Promise<string> {
+/** The commit a work item's records are read at for its inspection sheet: its branch's head, or its worktree's `HEAD` for a work item with no branch yet. It throws the sentence that names the head it cannot read, which `says` words, given the branch or the worktree it would be the head of. */
+export async function recordsHead({ item, repository }: Held, says = (of: string): string => `Owlery cannot read the head of ${of}.`): Promise<string> {
   // A work item with no branch yet is read at its worktree's `HEAD`, and no routing names its directory, so it holds no records of an inspection.
   const head = item.branch === null ? await worktreeHead(item.worktree).catch(() => null) : await branchHead(repository.folder, item.branch);
-  if (head === null) throw new Error(item.branch === null ? `Owlery cannot read the head of the worktree ${item.worktree}.` : `Owlery cannot read the head of the branch ${item.branch}.`);
+  if (head === null) throw new Error(says(item.branch === null ? `the worktree ${item.worktree}` : `the branch ${item.branch}`));
   return head;
 }
 
@@ -310,7 +311,7 @@ export class ReadsSubject {
    * base branch and behind it is counted at every read, since the base moves
    * by itself, and a base that moved while the head stayed is a change. The
    * commits, the changed files, the inspection the head holds
-   * (`inspection-state.ts#workItemInspection`), the commits its records name, read after the inspection since the commit that lapsed it is among them (`marksOf`), what came back from its pull request on its way back, read after the inspection too (`cameBackOf`), the route its routing names (`inspection-state.ts#routeAt`), the work it took from another work item's branch before its base held it (`tookOf`) and how many commits of its own change a path outside its records with whether the base took one of them (`buildCommitsOf`), whether it holds a build (`builtOf`), and whether it holds a frame and a crafter's build is owed there (`frameOf`) are read only where the head is another
+   * (`inspection-state.ts#workItemInspection`), the commits its records name, read after the inspection since the commit that lapsed it is among them (`marksOf`), what came back from its pull request on its way back, read after the inspection too (`cameBackOf`), the route its routing names (`inspection-state.ts#routeAt`), the work it took from another work item's branch before its base held it (`tookOf`) and how many commits of its own change a path outside its records with whether the base took one of them (`buildCommitsOf`), whether it holds a build (`builtOf`), and whether it holds a frame, a crafter's build is owed there and what that build waits for (`frameOf`) are read only where the head is another
    * commit than the one they were last read at, or where the place of the work
    * item's records (`daemon-record.ts#RecordSubject.placeOf`) names another
    * directory than the one that read was made by, or names one where that read
@@ -465,13 +466,13 @@ export class ReadsSubject {
     }
   }
 
-  /** Whether a head of the work item's branch holds a frame and whether a crafter's build is owed there, by the records the chain's order reads both from (`chain/standing.ts#frameAt`), in the work item's own directory, the one `place` names. Neither where there is no place. Where git could not say, which the log then says, `framed` is null, so the lists keep what the work item's records say, and no build is owed. */
-  private async frameOf(item: Held["item"], head: string, place: RecordPlace | null): Promise<Pick<BranchReading, "framed" | "buildOwed">> {
+  /** Whether a head of the work item's branch holds a frame, whether a crafter's build is owed there and which issues' work the plan has that build wait for, by the records the chain's order reads them from (`chain/standing.ts#frameAt`), in the work item's own directory, the one `place` names. None of them where there is no place. Where git could not say, which the log then says, `framed` is null, so the lists keep what the work item's records say, no build is owed, and what the build waits for is not known. It is not known either where there is no place because the worktree's folder is gone and the branch did not answer yet. */
+  private async frameOf(item: Held["item"], head: string, place: RecordPlace | null): Promise<Pick<BranchReading, "framed" | "buildOwed" | "buildAfter">> {
     try {
-      return place === null ? { framed: false, buildOwed: false } : await frameAt(place.folder, place.directory, head);
+      return place === null ? { framed: false, buildOwed: false, buildAfter: existsSync(item.worktree) ? [] : null } : await frameAt(place.folder, place.directory, head);
     } catch (error) {
       console.error(`whether work item ${String(item.id)} holds a frame and owes a build was not read: ${error instanceof Error ? error.message : String(error)}`);
-      return { framed: null, buildOwed: false };
+      return { framed: null, buildOwed: false, buildAfter: null };
     }
   }
 
@@ -712,6 +713,30 @@ export class ReadsSubject {
       }
     };
     void answer();
+  }
+
+  /** Sends a client the path of a work item, composed from its records at its head in the place of its records (`atRecords`), at its `readPath`, and null where they have no place. A refusal names the head first where that is what cannot be read. It settles once it answered, which a board's next read waits for (`daemon-board.ts`). */
+  readPath(socket: WebSocket, message: Pick<Extract<ClientMessage, { type: "readPath" }>, "requestId" | "workItemId">): Promise<void> {
+    const answer = async (): Promise<void> => {
+      try {
+        const held = this.store.workItem(message.workItemId);
+        if (!held) throw new Error(`no work item ${String(message.workItemId)}`);
+        const path = await this.atRecords(held, async (place) => {
+          if (place !== null) return readWorkPath(held.item, place);
+          // A head that cannot be read is refused, and is no head with no records.
+          await recordsHead(held, noRecordsSays);
+          return null;
+        }).catch(async (error: unknown) => {
+          // Where the folder is gone and the branch with it, no record is left anywhere, which says more than the folder's end does.
+          await recordsHead(held, noRecordsSays);
+          throw error;
+        });
+        this.send(socket, { type: "path", requestId: message.requestId, path: path === null ? null : pathSent(path) });
+      } catch (error) {
+        this.send(socket, { type: "error", requestId: message.requestId, message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    return answer();
   }
 
   /** Sends a client the text of one file of a work item's directory, read at its head in the place of its records (`atRecords`), at its `readRecordFile`. */

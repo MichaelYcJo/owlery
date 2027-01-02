@@ -257,7 +257,7 @@ describe("a request's work items wait for its batch, and its answer starts them 
     const held = new Promise<void>((resolve) => (release = resolve));
     const { adapter, started } = noted(handed({ frame: (prompt) => (directoryOf(prompt).endsWith("second-work") ? { asks: ASKS, held } : {}) }));
     const { c, handMany } = await handing(adapter);
-    const [first = 0, second = 0] = await handMany("inspection", "stop", [ISSUE.number, SECOND.number]);
+    const [first = 0, second = 0] = await handMany("review", "stop", [ISSUE.number, SECOND.number]);
     const waits = await c.until(() => {
       const chain = c.workItem(first)?.chain;
       return chain?.state === "rested" ? chain : undefined;
@@ -269,8 +269,8 @@ describe("a request's work items wait for its batch, and its answer starts them 
     expect(started.map(({ role }) => role?.role)).toEqual(["framer", "framer"]);
     expect(await c.asked({ type: "answerBatch", requestId: 1, request: c.workItem(first)?.request ?? 0, answers: [{ workItemId: second, questionId: 1, answer: "Default" }] })).toMatchObject({ type: "done" });
     expect([kinds(await atEnd(c, first)), kinds(await atEnd(c, second))]).toEqual([
-      ["frame", "build", "gate", "inspection"],
-      ["frame", "build", "gate", "inspection"],
+      ["frame", "build", "round"],
+      ["frame", "build", "round"],
     ]);
   });
 
@@ -293,7 +293,7 @@ describe("a request's work items wait for its batch, and its answer starts them 
   it("starts a parked chain once where the request is started twice at once, and the end of its run starts no chain that rests at the end of its route", async () => {
     const { adapter, started } = noted(handed({ frame: () => ({ asks: ASKS }) }));
     const { c, d, hand } = await handing(adapter);
-    const id = await hand("inspection");
+    const id = await hand("review");
     await c.chain(id, "parked");
     // The answer is committed by hand, so no answer of the batch starts the request; the two starts below are the only ones.
     const worktree = c.workItem(id)?.worktree ?? "";
@@ -304,8 +304,8 @@ describe("a request's work items wait for its batch, and its answer starts them 
     const daemon = d as unknown as { startRequest(request: number): void };
     daemon.startRequest(c.workItem(id)?.request ?? 0);
     daemon.startRequest(c.workItem(id)?.request ?? 0);
-    expect(kinds(await atEnd(c, id))).toEqual(["frame", "build", "gate", "inspection"]);
-    expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "inspector"]);
+    expect(kinds(await atEnd(c, id))).toEqual(["frame", "build", "round"]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "proofer"]);
     const states = c.messages.slice(from).flatMap((m) => (m.type === "inbox" ? [m.workItems.find((item) => item.id === id)?.chain?.state] : []));
     expect(states.includes("stopped")).toBe(false);
     // A wait that measures time on purpose: the run's end asked the request to start, and a start of the chain that rests at its end would list it running within it.
@@ -327,15 +327,19 @@ describe("a request's work items wait for its batch, and its answer starts them 
     };
     const { adapter } = noted(handed({ frame: (prompt) => (second(prompt) ? { held: framing } : {}), crafter }));
     const { c, handMany } = await handing(adapter);
-    const [first = 0, last = 0] = await handMany("inspection", "stop", [ISSUE.number, SECOND.number]);
+    const [first = 0, last = 0] = await handMany("review", "stop", [ISSUE.number, SECOND.number]);
     await c.until(() => (c.workItem(first)?.chain?.waits === "request" ? true : undefined));
     frame();
     // The second's build waits for the case, and the first runs to its end meanwhile.
-    expect(kinds(await atEnd(c, first))).toEqual(["frame", "build", "gate", "inspection"]);
-    const held = c.workItem(last)?.chain;
-    expect([held?.stages.map(({ kind }) => kind), held?.state]).toEqual([["frame", "build"], "running"]);
+    expect(kinds(await atEnd(c, first))).toEqual(["frame", "build", "round"]);
+    // The second's own build may be listed after the first has ended.
+    const held = await c.until(() => {
+      const chain = c.workItem(last)?.chain;
+      return chain !== null && chain !== undefined && kinds(chain).includes("build") ? chain : undefined;
+    });
+    expect([kinds(held), held.state]).toEqual([["frame", "build"], "running"]);
     build();
-    expect(kinds(await atEnd(c, last))).toEqual(["frame", "build", "gate", "inspection"]);
+    expect(kinds(await atEnd(c, last))).toEqual(["frame", "build", "round"]);
   });
 
   it("stops a chain the batch's answer cannot start, with the reason after the answers", async () => {
@@ -361,10 +365,10 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     const orchestrator = (prompt: string): string => (givenQuestions(prompt) > 0 ? rulingBlock(1, "chosen", "The ledger keeps the new field as an optional key.", "No document names the format, and an optional key is the choice easiest to undo.", { heavy: "A record format that a later build reads." }) : judges(prompt));
     const { adapter, started } = noted(handed({ orchestrator, crafterSays: () => `The phase is built.\n\n${ASK}` }));
     const { c, hand } = await handing(adapter);
-    const id = await hand("inspection");
+    const id = await hand("review");
     const chain = await c.chain(id, "rested");
-    expect([kinds(chain), chain.atEnd]).toEqual([["frame", "build", "ruling", "gate", "inspection"], true]);
-    expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "orchestrator", "inspector"]);
+    expect([kinds(chain), chain.atEnd]).toEqual([["frame", "build", "ruling", "round"], true]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "orchestrator", "proofer"]);
     const record = committed(c, id);
     expect(record.questions.filter((question) => question.asked !== "batch")).toEqual([]);
     expect(record.decisions.at(-1)).toMatchObject({ kind: "chosen", decided: "The ledger keeps the new field as an optional key.", heavy: "A record format that a later build reads.", by: "orchestrator", state: { is: "decided" } });
@@ -409,9 +413,9 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     };
     const { adapter } = noted(handed({ crafter }));
     const { c, hand } = await handing(adapter);
-    const id = await hand("inspection");
+    const id = await hand("review");
     const chain = await c.chain(id, "rested");
-    expect(kinds(chain)).toEqual(["frame", "build", "gate", "inspection"]);
+    expect(kinds(chain)).toEqual(["frame", "build", "round"]);
     const worktree = c.workItem(id)?.worktree ?? "";
     const built = git(worktree, "log", "--format=%H", "--grep=^chore: record phase 1 of the build$").trim();
     expect(readDecisionRecord(git(worktree, "show", `${built}:${RECORD}`)).decisions.filter(({ kind }) => kind === "local")).toEqual([
@@ -476,9 +480,9 @@ describe("no question stops a hand-over past its batch (#55, Scope items 9 to 12
     };
     const { adapter } = noted(handed({ crafter }));
     const { c, hand } = await handing(adapter, {}, namesExample);
-    const id = await hand("inspection");
+    const id = await hand("review");
     const chain = await c.chain(id, "rested");
-    expect(kinds(chain)).toEqual(["frame", "build", "gate", "inspection"]);
+    expect(kinds(chain)).toEqual(["frame", "build", "round"]);
     const worktree = c.workItem(id)?.worktree ?? "";
     const built = git(worktree, "log", "--format=%H", "--grep=^chore: record phase 1 of the build$").trim();
     expect(readDecisionRecord(git(worktree, "show", `${built}:${RECORD}`)).decisions.filter(({ kind }) => kind === "local")).toEqual([
@@ -506,12 +510,12 @@ describe("a stage that cannot go on stops its one work item (#55, scenario 12)",
   it("stops the chain of the hand-over whose build fails, with the reason on its line, and runs the other hand-over's to its end", async () => {
     const { adapter } = noted(handed({ crafter: (cwd, prompt) => (directoryOf(prompt).endsWith("second-work") ? undefined : builds(cwd, prompt)) }));
     const { c, hand, handMany } = await handing(adapter);
-    const first = await hand("inspection");
-    const [second = 0] = await handMany("inspection", "stop", [SECOND.number]);
+    const first = await hand("review");
+    const [second = 0] = await handMany("review", "stop", [SECOND.number]);
     const stopped = await c.chain(second, "stopped");
     expect([kinds(stopped), stopped.says.startsWith("The build of phase 1 failed: the phase holds no commit of the build after ")]).toEqual([["frame", "build"], true]);
     const ended = await chainEnds(c, first, "rested", (chain) => chain.atEnd === true);
-    expect(kinds(ended)).toEqual(["frame", "build", "gate", "inspection"]);
+    expect(kinds(ended)).toEqual(["frame", "build", "round"]);
     expect(c.workItem(second)?.chain?.state).toBe("stopped");
   });
 });
@@ -550,9 +554,9 @@ describe("the orchestrator's fold before a fix pass on a framed work item (#55, 
   it("commits a fold of no finding and runs the fix pass with no frame stage where the orchestrator answers no", async () => {
     const { adapter, started } = noted(handed({ proofer: findsPart, crafter: buildsAndFixes }));
     const { c, hand } = await handing(adapter);
-    const id = await hand("whole");
+    const id = await hand("review");
     const chain = await chainEnds(c, id, "rested", (chain) => chain.atEnd === true);
-    expect(kinds(chain)).toEqual(["frame", "build", "round", "judgment", "fix-pass", "round", "gate", "inspection"]);
+    expect(kinds(chain)).toEqual(["frame", "build", "round", "judgment", "fix-pass", "round"]);
     expect(started.filter(({ role }) => role?.role === "framer")).toHaveLength(1);
     expect(foldsAt(c.workItem(id)?.worktree ?? "")).toEqual(["Round 1's open findings change no design."]);
   });
@@ -562,7 +566,7 @@ describe("the orchestrator's fold before a fix pass on a framed work item (#55, 
     const frame = (prompt: string): Frame => (/^The reframe after review round /u.test(prompt) && ++reframes === 1 ? { unmarked: true } : {});
     const { adapter, started } = noted(handed({ orchestrator: folds, frame, proofer: findsPart, crafter: buildsAndFixes }));
     const { c, hand } = await handing(adapter);
-    const id = await hand("whole");
+    const id = await hand("review");
     const stopped = await c.chain(id, "stopped");
     expect([kinds(stopped), stopped.says]).toEqual([
       ["frame", "build", "round", "judgment", "frame"],
@@ -570,8 +574,8 @@ describe("the orchestrator's fold before a fix pass on a framed work item (#55, 
     ]);
     expect(await c.startChain(id)).toBe("done");
     const chain = await chainEnds(c, id, "rested", (chain) => chain.atEnd === true);
-    expect(kinds(chain)).toEqual(["frame", "build", "round", "judgment", "frame", "frame", "fix-pass", "round", "gate", "inspection"]);
-    expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "proofer", "orchestrator", "framer", "framer", "crafter", "proofer", "inspector"]);
+    expect(kinds(chain)).toEqual(["frame", "build", "round", "judgment", "frame", "frame", "fix-pass", "round"]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["framer", "crafter", "proofer", "orchestrator", "framer", "framer", "crafter", "proofer"]);
     // The framer that runs again is told why the reframe was refused, and no session before it is (#2059).
     expect(started.map(({ prompt }) => prompt.includes(`\n- The chain's last frame stage stopped: ${DIRECTORY}/frame/design.md holds no \`Reframed <date> by framer, after round 1.\` line`))).toEqual(started.map((_, at) => at === 5));
     expect(foldsAt(c.workItem(id)?.worktree ?? "")).toHaveLength(1);
@@ -615,7 +619,7 @@ describe("a headless session of the work item that works holds the next stage (#
     const { adapter, started } = noted(handed({ frame: () => ({ held }), crafter }));
     // The read of new commits, which sends the lists where the frame's commit is new to it, is put past the case, so no other change of the lists asks the wait after the session's end.
     const { c, d, hand } = await handing(adapter, { commitPollMs: 600_000 });
-    const id = await hand("inspection");
+    const id = await hand("review");
     await c.until(() => (started.length === 1 ? true : undefined));
     const session = await d.startRoleSession(id, holds, { role: "crafter", stage: "build" });
     release();
@@ -629,6 +633,6 @@ describe("a headless session of the work item that works holds the next stage (#
     });
     expect([building.state, kinds(building)]).toEqual(["running", ["frame", "build"]]);
     const chain = await c.chain(id, "rested");
-    expect([kinds(chain), started.map(({ role }) => role?.role)]).toEqual([["frame", "build", "gate", "inspection"], ["framer", "crafter", "crafter", "inspector"]]);
+    expect([kinds(chain), started.map(({ role }) => role?.role)]).toEqual([["frame", "build", "round"], ["framer", "crafter", "crafter", "proofer"]]);
   });
 });

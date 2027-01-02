@@ -36,6 +36,8 @@ const PATHS_A_CALL = 500;
 export interface SettleReach {
   folder: string;
   cli: GitHubCli;
+  /** The same `gh` for what changes the remote or GitHub, the push of the settle's branch and the opening of its pull request, which asks before each whether it is still to start (`GitHubCli.starts`); `cli` where none is given. */
+  writes?: GitHubCli;
 }
 
 /** What the settle's commit changes of the commit it stands on: the directories the removal takes out (`settle-removal.ts#readRemoval`), and each version file it writes the release's number into (`version-files.ts#VersionMove`, #1698's `frame/design.md` H4). */
@@ -229,7 +231,7 @@ export async function pushSettle(reach: SettleReach, given: { remote: string; br
     const commit = alone ? judged : await treeCommit(git, sign, { tree: await settleTree(reach, on, given.removes, moves), parent: on, message: `${given.subject ?? SETTLE_SUBJECT}\n\n${SETTLE_TRAILER}` });
     if (judged !== undefined && sign !== null) given.onSigned?.(judged);
     try {
-      await pushCommit({ ...reach.cli, cwd: reach.folder }, remote, commit, branch);
+      await pushCommit({ ...(reach.writes ?? reach.cli), cwd: reach.folder }, remote, commit, branch);
     } catch (error) {
       const after = await standing();
       if (after !== null) return after;

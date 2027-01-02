@@ -42,7 +42,7 @@ export function sendFailedSays(error: unknown): string {
 export interface TurnReads<H extends { item: PressedItem }> {
   /** The work item of the id, with its repository, or undefined where the daemon keeps none (`repositories.ts#RepositoryStore.workItem`). */
   workItem: (id: number) => H | undefined;
-  /** Why nothing starts in the work item now, or null where something can (`daemon-work-items.ts#WorkItemsSubject.whyNoRun`). */
+  /** Why no pull request of the work item is sent now, since nothing starts in it or a person is taking it away, or null where one can be (`work-item-writes.ts#WorkItemWrites.held`). */
   whyNoRun: (id: number) => string | null;
   /** Whether the daemon's chain of the work item runs. */
   chainRuns: (id: number) => boolean;
@@ -55,8 +55,8 @@ export type PressTurn<H> = { refused: string } | { held: H; branch: string };
 
 /**
  * Whether the press goes on to read git: refused, with the press's sentence,
- * for a work item the daemon does not keep, one where nothing can run (the
- * reason `whyNoRun` gives), one with no branch, one whose daemon's chain runs
+ * for a work item the daemon does not keep, one where nothing can run or that
+ * a person is taking away (the reason `whyNoRun` gives), one with no branch, one whose daemon's chain runs
  * and one for which a pane's stage stands, since either chain opens the pull
  * request itself; otherwise taken with the work item and its branch.
  */

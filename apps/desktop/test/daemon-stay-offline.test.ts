@@ -50,7 +50,7 @@ describe("a daemon with no client that GitHub has answered no read since its sta
     await pause(NO_EXIT, "no exit while GitHub does not answer");
     expect([w.before, waits(w.run), w.exits]).toEqual([BOTH, BOTH, []]);
     for (const id of [1, 2]) w.gh.unset(`view-fails-${String(id)}`);
-    await exit(w.exits);
+    await exit(w.run, w.exits);
     expect([w.exits, stored(w.run)]).toEqual([["idle"], ["merged", "merged"]]);
   });
 
@@ -60,7 +60,7 @@ describe("a daemon with no client that GitHub has answered no read since its sta
     const program = noticeStandIn(folder);
     const w = await offline(undefined, { notifier: program.notifier });
     w.clock.now += STAY_LIMIT_MS;
-    await exit(w.exits);
+    await exit(w.run, w.exits);
     expect([w.exits, program.said(), stored(w.run)]).toEqual([["wait limit"], [w.workItems.map(({ title }) => ({ title, body: STOPPED_WAITING.merge }))], ["open", "open"]]);
   });
 
@@ -82,7 +82,7 @@ describe("a daemon with no client that GitHub has answered no read since its sta
     }],
   ])("ends with nothing to wait for beside two merges %s and %s (S4)", async (_first, second, change) => {
     const w = await offline(change);
-    await exit(w.exits);
+    await exit(w.run, w.exits);
     expect([w.before, w.exits, stored(w.run)]).toEqual([[], ["idle"], ["open", "open"]]);
     // Of each merge the title says what ends its wait, so an inspection is cleared at the head but where it says otherwise.
     expect(w.inspected).toEqual(["cleared", second.includes("no inspection has cleared") ? "lapsed" : "cleared"]);
@@ -94,7 +94,7 @@ describe("a daemon with no client that GitHub has answered no read since its sta
     // A commit that changes the routing lapses the inspection, so the reading of the head is given the routing here.
     const reading = w.run.d["parts"].pullRequest["branches"].get(2)!;
     reading.route = { ...reading.route!, destination: "pull-request" };
-    await exit(w.exits);
+    await exit(w.run, w.exits);
     expect([w.exits, stored(w.run)]).toEqual([["idle"], ["open", "open"]]);
   });
 });

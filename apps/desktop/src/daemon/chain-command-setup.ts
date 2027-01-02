@@ -33,7 +33,7 @@ import { type CommandContext, NO_BRANCH_HERE, Refusal, USAGE, baseHere, gitSays,
 /** The answers `start` takes on `--automation`, which are the ones the pull request check reads in a routing's `Automation` row (`pr-check/lib/routing.py`). */
 const AUTOMATION_ANSWERS = ["yes", "no"] as const;
 
-/** What `start` is refused with where the pane's environment names the direct route, which makes no AICD records. */
+/** What `start` is refused with where the route that stands is the direct one, which makes no AICD records. */
 const DIRECT_ROUTE_SAYS = "This work item's route makes no AICD records, so no chain runs for it.";
 
 /** A route that stands for the work item, as `choose-route` prints it: the route, its destination, null for the direct route alone, and where it was read, a routing that names the branch, or the person's stored answer: the "New work item" form's, the work item's view's or a pane's. */
@@ -49,30 +49,32 @@ type RouteStanding = { is: "stands"; answer: RouteAnswer | "direct"; from: "form
 /** What `choose-route` is refused with where no daemon answers on the turn socket. */
 export const NO_DAEMON_ROUTE_SAYS = "No daemon of Owlery answers on this pane's socket, so a route answered here would be kept nowhere. Ask the person nothing of the route: `start` then writes the route the work item's workflow writes where nobody chose one, the whole Owl Chain or, under a workflow that runs no review round, the inspection alone, as for a work item made before routes were offered.";
 
-/** A stored route as the routing is written from it: the direct route, or the answer with its day and `in` `pane` where a pane gave it. */
-function answerOfStored(stands: StoredAnswer): RouteAnswer | "direct" {
+/** A stored route as the routing is written from it: the direct route, or the answer with its day, `in` `pane` where a pane gave it, and `in` `view` where the person changed it in the work item's view and that change waits for its commit. */
+function answerOfStored(stands: StoredAnswer, waits: boolean): RouteAnswer | "direct" {
   if (stands.route === "direct" || stands.destination === null) return "direct";
-  return { route: stands.route, destination: stands.destination, answered: stands.answered, ...(stands.in === "pane" ? { in: stands.in } : {}) };
+  return { route: stands.route, destination: stands.destination, answered: stands.answered, ...(waits ? { in: "view" as const } : stands.in === "pane" ? { in: stands.in } : {}) };
 }
 
 /**
  * The person's answer on the work item's route that stands for the
- * worktree, which `choose-route` and `start` read alike: the route `OWLERY_ROUTE`
- * names (`chain/routing.ts#routeAnswerOf`), and where the pane's environment
- * names none, or an empty one, the route the daemon stores for the work item,
- * asked on the turn socket (`turn-socket.ts#askRoute`).
+ * worktree, which `choose-route`, `start` and `ask` read alike: the route the
+ * daemon stores for the work item, asked on the turn socket
+ * (`turn-socket.ts#askRoute`), since the person can have changed it after the
+ * pane opened; and where no daemon answers or it stores none, the route the
+ * pane was opened with, which `OWLERY_ROUTE` names
+ * (`chain/routing.ts#routeAnswerOf`).
  */
 export async function routeStanding(context: CommandContext, worktree: string): Promise<RouteStanding> {
+  const reply = await askRoute(turnSocket(context), { is: "route", folder: worktree });
+  if (reply?.is === "route" && reply.stands !== null) return { is: "stands", answer: answerOfStored(reply.stands, reply.waits === true), from: reply.stands.in };
   const named = context.env.OWLERY_ROUTE ?? "";
   if (named !== "") {
     const answer = routeAnswerOf(named);
     if (answer === null) return { is: "unread", named };
     return { is: "stands", answer, from: answer !== "direct" && answer.in === "pane" ? "pane" : "form" };
   }
-  const reply = await askRoute(turnSocket(context), { is: "route", folder: worktree });
-  if (reply === null) return { is: "no daemon" };
-  if (reply.is === "refused") return { is: "refused", why: reply.why };
-  return reply.stands === null ? { is: "none" } : { is: "stands", answer: answerOfStored(reply.stands), from: reply.stands.in };
+  if (reply?.is === "refused") return { is: "refused", why: reply.why };
+  return reply?.is === "route" ? { is: "none" } : { is: "no daemon" };
 }
 
 /** The route a `Stands` names, from the answer `routeStanding` read. */
@@ -157,8 +159,8 @@ function choiceOf(labels: readonly string[], skeleton: SkeletonName): RouteChoic
  * The route of the work item, before its first edit, as a pane's session
  * asks it. It runs where the worktree's HEAD names no branch, since it
  * writes no record. With no option it prints the route that stands, from
- * a `routing.md` that names the branch, then from `OWLERY_ROUTE`, then
- * from the daemon's store (`routeStanding`), or, where none stands, the
+ * a `routing.md` that names the branch, then from the daemon's store, then
+ * from `OWLERY_ROUTE` (`routeStanding`), or, where none stands, the
  * pane's question as the input of `AskUserQuestion` calls, which offers the
  * routes of the skeleton of the work item's workflow
  * (`chain/routing.ts#routeQuestions`, `skeletonHere`). With `--answer <label>`, given once for
@@ -200,6 +202,7 @@ export async function chooseRoute(context: CommandContext, args: readonly string
   const reply = await askRoute(turnSocket(context), { is: "keep-route", folder: worktree, route: choice.route, destination: choice.destination });
   if (reply === null) throw new Refusal(NO_DAEMON_ROUTE_SAYS);
   if (reply.is === "refused") throw new Refusal(reply.why);
+  if (reply.is !== "route") throw new Refusal(NO_DAEMON_ROUTE_SAYS);
   const kept: Stands = { route: reply.stands?.route ?? choice.route, destination: reply.stands === null ? choice.destination : reply.stands.destination, from: "pane" };
   return { step: "choose-route", stands: kept, ...(kept.route === "direct" ? { direct: DIRECT_SAYS } : {}) };
 }
@@ -209,11 +212,10 @@ export async function chooseRoute(context: CommandContext, args: readonly string
  * the daemon's chain does at its first start. With `--automation` the
  * routing holds the `Automation` row with that answer, which `ask` reads,
  * and with no such option it holds no such row. Where a route stands for
- * the work item (`routeStanding`), in `OWLERY_ROUTE` or, where the pane's
- * environment names none, in the daemon's store, the routing holds that
+ * the work item (`routeStanding`), in the daemon's store or, where it stores
+ * none or none answers, in `OWLERY_ROUTE`, the routing holds that
  * route's rows and the person's answer with its day and where it was given,
- * and with none, with no daemon that answers, and where the daemon keeps
- * no work item of the worktree, it holds today's rows. It refuses, with nothing
+ * and with none it holds today's rows. It refuses, with nothing
  * written, what the daemon refuses a start for: a records root whose
  * `config.json` names no broad gate, a change no commit holds, a record
  * of the work item that no commit holds as it stands

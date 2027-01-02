@@ -116,7 +116,7 @@ describe("a change a session left in a record no role writes at its stage (#2037
     const { c, worktree, starts } = await upTo(passes(crafter), { before: withRecord, ...limited });
     await starts();
     if (how === "the person stopped") {
-      await until(() => reads(worktree, DECISIONS) === FORGED || undefined, "the session's change");
+      await c.until(() => reads(worktree, DECISIONS) === FORGED || undefined);
       const { id } = (await c.message("headless", ({ headless }) => headless.role?.role === "crafter")).headless;
       expect(await c.asked({ type: "stopHeadless", requestId: 5, id })).toMatchObject({ type: "done" });
       holds();

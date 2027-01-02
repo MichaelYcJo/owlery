@@ -34,6 +34,7 @@ import { type SendBody, type Sent, clearedBody, sendHead } from "./pull-request-
 import type { Held, RepositoryStore } from "./repositories";
 import type { AmongRuns } from "./run-checks";
 import { testRunnerAt } from "./test-runner";
+import type { WorkItemWrites } from "./work-item-writes";
 
 /** The options of the daemon the press reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface OpenPullRequestOptions {
@@ -58,7 +59,7 @@ export interface OpenPullRequestUses {
   /** Whether the daemon closed. */
   isClosed: () => boolean;
   /** The acts of other subjects the press calls, by the name the root holds each subject under. */
-  workItems: Pick<WorkItemsSubject, "whyNoRun" | "workItemOf" | "paneStageOf">;
+  workItems: Pick<WorkItemsSubject, "workItemOf" | "paneStageOf">;
   pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "githubCli" | "mergedMeanwhile" | "pullRequestBodyFile" | "runs" | "scheduleWatch" | "storeRead" | "unreadOf" | "waits">;
   inspectionOf: ReadsSubject["inspectionOf"];
   /** Runs an act in a worktree's turn, after every act asked for there before it (`daemon-word.ts#WordSubject.inWorktree`). */
@@ -67,6 +68,8 @@ export interface OpenPullRequestUses {
   tryWord: (held: Held) => void;
   /** Tells what a stage left whose commit is cut or still waits, and says why the press waits for it (`cut-stage-files.ts#CutStageFilesSubject.beforeTaking`). */
   cutFiles: Pick<CutStageFilesSubject, "holdsTaking" | "beforeTaking">;
+  /** The writes under way and the acts that take a work item away (`work-item-writes.ts`). */
+  writes: Pick<WorkItemWrites, "held" | "begins" | "over">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Sends every client the lists, after any change of a work item. */
@@ -95,6 +98,7 @@ export class OpenPullRequestSubject {
   private readonly inWorktree: OpenPullRequestUses["inWorktree"];
   private readonly tryWord: OpenPullRequestUses["tryWord"];
   private readonly cutFiles: OpenPullRequestUses["cutFiles"];
+  private readonly writes: OpenPullRequestUses["writes"];
   private readonly send: OpenPullRequestUses["send"];
   private readonly broadcastInbox: OpenPullRequestUses["broadcastInbox"];
 
@@ -115,6 +119,7 @@ export class OpenPullRequestSubject {
     this.inWorktree = uses.inWorktree;
     this.tryWord = uses.tryWord;
     this.cutFiles = uses.cutFiles;
+    this.writes = uses.writes;
     this.send = uses.send;
     this.broadcastInbox = uses.broadcastInbox;
   }
@@ -161,6 +166,8 @@ export class OpenPullRequestSubject {
         this.broadcastInbox();
       } catch (error) {
         this.send(socket, { type: "error", requestId, message: error instanceof Error ? error.message : String(error) });
+      } finally {
+        this.writes.over(workItemId, "open press");
       }
     };
     const press = act();
@@ -189,6 +196,10 @@ export class OpenPullRequestSubject {
    * the work item stores one, it reads the stored one again first, and, whether
    * or not it stores one, it then lists the merged pull requests of the
    * branch's name, and of the branch its upstream names where that is another.
+   * Right before the push and right before the opening it looks whether the
+   * work item still takes writes, and refuses where a person asked for its
+   * delete, its archive or the removal of its repository meanwhile, naming the
+   * branch where it was pushed before (`work-item-writes.ts#WorkItemWrites.begins`).
    * A merge of the branch's own it finds refuses the press, as a read or a
    * list that fails does
    * (`merged-meanwhile.ts#MergedMeanwhile.beforeCreate`, which stores the merge). It stores the pull request it opened or tied with the work item, with the comment
@@ -202,7 +213,7 @@ export class OpenPullRequestSubject {
    */
   private async press(workItemId: number, settled: Settled): Promise<Pressed | { owes: Held }> {
     if (this.isClosed()) throw new Error(pressSays("the daemon closed"));
-    const turn = pressTurn(workItemId, { workItem: (id) => this.store.workItem(id), whyNoRun: (id) => this.workItems.whyNoRun(id), chainRuns: (id) => this.chains.has(id), paneStage: (item) => this.workItems.paneStageOf(item) });
+    const turn = pressTurn(workItemId, { workItem: (id) => this.store.workItem(id), whyNoRun: (id) => this.writes.held(id), chainRuns: (id) => this.chains.has(id), paneStage: (item) => this.workItems.paneStageOf(item) });
     if ("refused" in turn) throw new Error(turn.refused);
     const { held, branch } = turn;
     const { item, repository } = held;
@@ -222,14 +233,14 @@ export class OpenPullRequestSubject {
     }
     if (this.cutFiles.holdsTaking(item) && (settled === null || settled.stage !== item.chain?.stages.at(-1)?.startedAt)) return { owes: held };
     const { head, from, under } = sends;
-    const body = async (runner: string | null): Promise<SendBody> => (sends.under === "hotfix" ? { under: "hotfix", prefix: sends.prefix } : clearedBody(item.worktree, sends.directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner, this.pullRequest.unreadOf(item.id)));
+    const body = async (runner: string | null): Promise<SendBody> => (sends.under === "hotfix" ? { under: "hotfix", prefix: sends.prefix } : clearedBody(item.worktree, sends.directory, head, await this.ledger.readSettled(item.id, item.createdAt), runner, this.pullRequest.unreadOf(item.id), item));
     const file = this.pullRequest.pullRequestBodyFile(item.id);
     let sent: Sent;
     let shown: AmongRuns<Sent["viewed"]>;
     try {
       // A login shell with no gh is refused here, with the sentence that names it.
       const cli = { ...this.pullRequest.githubCli(await this.pullRequest.commandEnvironment(), item.worktree, "open the pull request"), ended: this.ending.signal };
-      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.pullRequest.mergedMeanwhile.beforeCreate(item.id, sent), baseBranch: item.baseBranch, baseCommit: item.baseCommit, earlier: earlierOf(held, this.store.workItems()), title: item.title, testRunner: await testRunnerAt(item.worktree, [sends.under === "cleared" ? await recordedRead(item.worktree, sends.directory, head, [item.baseBranch]) : null, item.baseBranch, item.baseCommit]), bodyFile: file.file, body });
+      sent = await sendHead({ cli, worktree: item.worktree, branch, head, from, follows: item.pullRequest?.url ?? null, beforeCreate: (sent) => this.pullRequest.mergedMeanwhile.beforeCreate(item.id, sent), begins: (write) => this.writes.begins(item.id, "open press", write), baseBranch: item.baseBranch, baseCommit: item.baseCommit, earlier: earlierOf(held, this.store.workItems()), title: item.title, testRunner: await testRunnerAt(item.worktree, [sends.under === "cleared" ? await recordedRead(item.worktree, sends.directory, head, [item.baseBranch]) : null, item.baseBranch, item.baseCommit]), bodyFile: file.file, body });
       shown = await this.pullRequest.runs.reader(cli, item.id).among(sent.viewed);
     } catch (error) {
       if (this.isClosed()) throw new Error(pressSays("the daemon closed"));

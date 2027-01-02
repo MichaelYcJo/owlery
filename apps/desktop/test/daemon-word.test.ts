@@ -20,7 +20,8 @@ import { signalsSent } from "./signals-sent";
 import { branchOf, commitFile, git, runs } from "./repositories";
 import { RETURNED } from "./returned-record";
 import { heldGit } from "./chain-run";
-import { cleanups, daemon, client, commitsEnded, watchedGit, daemonWithoutBranch, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, logged, noBranchWorld, handedOver, parkedByHand } from "./daemon-run";
+import { cleanups, daemon, client, commitsEnded, watchedGit, daemonWithoutBranch, silent, withStoredWorkItems, storedWorlds, settled, withDirectory, recordIn, logged, noBranchWorld, NONE_RUNNING, handedOver, parkedByHand } from "./daemon-run";
+import { lossOf } from "./daemon-work-items-cases";
 import { DEFAULT, WHO, QUICK, RECORD, commitsIn, newest, inboxItem, carried, rests, reversal } from "./daemon-word-cases";
 import { heldWork } from "./held-work";
 import { REFUSES, SIGNER_REFUSES, signsThrough } from "./signing-program";
@@ -185,6 +186,52 @@ describe("the commit of a person's word", () => {
     held.release();
     await closing;
     expect(git(a.worktree, "symbolic-ref", "--short", "HEAD").trim()).toBe("owlery/second-name");
+  });
+
+  it("writes a reversal sent while the branch is being renamed once the rename has ended, and commits it on the branch of the new name (#2198 S7)", async () => {
+    const { d, c, made, workItems } = await withStoredWorkItems(stored(["First name"]));
+    const a = workItems[0]!;
+    const directory = withDirectory(a);
+    git(a.worktree, "add", "agentory");
+    git(a.worktree, "commit", "--quiet", "-m", "chore: declare the routing");
+    d.decided(a.id, DEFAULT);
+    const held = heldGit(cleanups, made.base, '[ "$1" = branch ] && [ "$2" = -m ]');
+    c.send({ type: "renameWorkItem", requestId: 1, id: a.id, title: "Second name", branch: true });
+    await until(() => (held.waiting() ? true : undefined), "the rename's git, held");
+    const written = d["parts"].word["recordCommits"].get(a.worktree);
+    c.send({ type: "reverseDecision", requestId: 2, workItemId: a.id, decisionId: 1, message: "Not 1." });
+    // The word stands in the order of the record's commits behind the rename, or is answered with no wait.
+    await until(() => (d["parts"].word["recordCommits"].get(a.worktree) !== written || c.messages.some((m) => "requestId" in m && m.requestId === 2) ? true : undefined), "the word behind the rename");
+    // A wait that measures time on purpose: a word that waited for no rename is written within it.
+    await pause(500, "a word written beside the rename");
+    expect([c.messages.some((m) => "requestId" in m && m.requestId === 2), recordIn(directory)?.decisions[0]?.state.is]).toEqual([false, "decided"]);
+    held.release();
+    expect(await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === 2))).toEqual({ type: "done", requestId: 2 });
+    await until(() => (git(a.worktree, "status", "--porcelain") === "" ? true : undefined), "the commits of the new name and of the word");
+    expect(git(made.repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/owlery").trim()).toBe("owlery/second-name");
+    expect(readDecisionRecord(git(made.repo, "show", `owlery/second-name:${RECORD}`)).decisions[0]?.state).toEqual({ is: "reversed", message: "Not 1." });
+  });
+
+  it("refuses a reversal sent while the work item is being deleted once the delete has ended, and writes nothing into the folder meanwhile (#2198)", async () => {
+    const { d, c, made, workItems } = await withStoredWorkItems(stored(["First name"]));
+    const a = workItems[0]!;
+    const directory = withDirectory(a);
+    d.decided(a.id, DEFAULT);
+    const { stamp } = await lossOf(c, a.id);
+    const held = heldGit(cleanups, made.base, '[ "$1" = worktree ] && [ "$2" = remove ]');
+    c.send({ type: "deleteWorkItem", requestId: 1, id: a.id, stamp, force: true, running: NONE_RUNNING });
+    await until(() => (held.waiting() ? true : undefined), "the removal's git, held");
+    const written = d["parts"].word["recordCommits"].get(a.worktree);
+    c.send({ type: "reverseDecision", requestId: 2, workItemId: a.id, decisionId: 1, message: "Not 1." });
+    // The word stands in the order of the record's commits behind the delete, or is answered with no wait.
+    await until(() => (d["parts"].word["recordCommits"].get(a.worktree) !== written || c.messages.some((m) => "requestId" in m && m.requestId === 2) ? true : undefined), "the word behind the delete");
+    // A wait that measures time on purpose: a word that waited for no delete is written within it.
+    await pause(500, "a word written beside the delete");
+    expect([c.messages.some((m) => "requestId" in m && m.requestId === 2), recordIn(directory)?.decisions[0]?.state.is]).toEqual([false, "decided"]);
+    held.release();
+    expect(await c.message("done", (m) => m.requestId === 1)).toEqual({ type: "done", requestId: 1 });
+    expect(await c.until(() => c.messages.find((m) => (m.type === "done" || m.type === "error") && m.requestId === 2))).toEqual({ type: "error", requestId: 2, message: `no work item ${String(a.id)}` });
+    expect(existsSync(a.worktree)).toBe(false);
   });
 
   it("refuses a rename of the branch while the work item's chain is running, with the branch and the routing as they were, and renames the branch once the chain rests", async () => {

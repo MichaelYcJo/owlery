@@ -60,7 +60,7 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
     await pause(NO_EXIT, "no exit while a check runs");
     expect([w.exits, w.base()]).toEqual([[], git(w.made.repo, "rev-parse", "main").trim()]);
     w.gh.unset("pending-1");
-    await exit(w.exits);
+    await exit(w.run, w.exits);
     expect([w.exits, stored(w.run), w.base()]).toEqual([["idle"], ["merged"], w.at]);
   });
 
@@ -73,7 +73,7 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
     const before = views();
     await until(() => (views() >= before + 2 ? true : undefined), "a read begun after the base moved");
     w.gh.unset("running-1");
-    await exit(w.exits);
+    await exit(w.run, w.exits);
     const parents = git(w.remote, "log", "-1", "--format=%P", `refs/heads/${BASE}`).trim().split(" ");
     expect([w.exits, stored(w.run), parents]).toEqual([["idle"], ["merged"], [w.at, moved]]);
   });
@@ -95,7 +95,7 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
     }
     w.gh.set("behind", "0");
     w.gh.unset("runs");
-    await exit(exits);
+    await exit(w, exits);
     expect([exits, stored(w)]).toEqual([["idle"], ["merged", "merged"]]);
   });
 
@@ -112,7 +112,7 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
     await until(() => (mergeWaits(w).length === 0 ? true : undefined), "the read that finds the second a draft");
     // The workflow run counts as a check that runs, so it alone keeps the daemon until it ends.
     w.gh.unset("runs");
-    await exit(exits);
+    await exit(w, exits);
     expect([exits, stored(w), w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual([["idle"], ["open", "open"], []]);
   });
 
@@ -131,7 +131,7 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
     await until(() => (mergeWaits(w).length === 0 ? true : undefined), "the reads that find each merge waits for the person");
     // The workflow run counts as a check that runs, so it alone keeps the daemon until it ends.
     w.gh.unset("runs");
-    await exit(exits);
+    await exit(w, exits);
     // Neither hold is one `personHold` names, which would end the wait without the review or the inspection.
     expect(pullRequests(w).map((pullRequest) => pullRequest?.personHold)).toEqual([undefined, undefined]);
     expect([exits, stored(w), w.gh.calls().filter((call) => call.startsWith("merged "))]).toEqual([["idle"], ["open", "open"], []]);
@@ -147,7 +147,7 @@ describe("a daemon with no client and a merge a person gave Owlery on its way (#
     expect([exits, stored(w)]).toEqual([[], ["open", "open"]]);
     w.gh.unset("lost-1");
     w.gh.unset("view-fails-1");
-    await exit(exits);
+    await exit(w, exits);
     expect([exits, stored(w)]).toEqual([["idle"], ["merged", "open"]]);
   });
 

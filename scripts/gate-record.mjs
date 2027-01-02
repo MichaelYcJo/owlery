@@ -38,6 +38,10 @@
 // does not read as this form, or stands in a fence, is no line of the gate's,
 // the line of the skipped files among them
 // (apps/desktop/test/gate-course.test.ts, apps/desktop/test/gate-reruns.test.ts).
+// The path of the work item reads the whole line, and the line of the skipped
+// files, each in the form its writer gives it
+// (`apps/desktop/src/daemon/gate-lines.ts`), so a form that changes here
+// changes there too (apps/desktop/test/gate-lines.test.ts).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { reading } from "./gate-load.mjs";
 
