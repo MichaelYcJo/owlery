@@ -29,6 +29,7 @@ import type { ArchiveKept, ArchivePlan, RestorePlan } from "../shared/protocol-w
 import { commitRunner, endedAtClose, execGit, gitLimitMs, gitWith } from "./bounded-git";
 import { branchTakenBack } from "./branch-making";
 import { branchHead } from "./branch-since-base";
+import { MAKING_HOOKS } from "./git-hooks";
 import { hooksNamed } from "./hook-stands";
 import { pastFlags } from "./index-copy";
 import { type PersonSetup, newSetup } from "./person-setup";
@@ -588,9 +589,6 @@ function leftByStore(store: string, listed: string, worktree: string): boolean {
   const cutRemoval = existsSync(join(store, REMOVING)) && !existsSync(join(store, REMOVED));
   return (existsSync(join(store, RESTORING)) || cutRemoval) && linkedAt(listed, worktree) !== undefined;
 }
-
-/** The hooks that `git worktree add` runs, in the order it starts them. */
-const MAKING_HOOKS = ["reference-transaction", "post-index-change", "post-checkout"];
 
 /** Whether the repository holds the commit. */
 async function holds(repo: string, commit: string): Promise<boolean> {

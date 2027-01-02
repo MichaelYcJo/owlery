@@ -340,11 +340,11 @@ describe("the hooks a git of the main checkout runs, as a person is told of them
     ["/elsewhere/hooks", () => "/elsewhere/hooks"],
     [":(optional)none", (repo) => join(repo, ".git", "hooks")],
     ["", () => "/"],
-  ])("come from the folder git itself finds for the path that the configuration names, which a git that makes a worktree is given whole: %j", async (value, folder) => {
+  ])("come from the folder git itself finds for the path that the configuration names, which the scripts of a making are given whole: %j", async (value, folder) => {
     const on = item();
     git(on.repo, "config", "core.hooksPath", value);
     const given = await withHooksOf(on.repo, null, { ...process.env, HOME: on.base, GIT_CONFIG_COUNT: "0" });
-    expect([given.GIT_CONFIG_COUNT, given.GIT_CONFIG_KEY_0, given.GIT_CONFIG_VALUE_0]).toEqual(["1", "core.hooksPath", folder(realpathSync(on.repo), on.base)]);
+    expect([given.GIT_CONFIG_COUNT, given.GIT_CONFIG_KEY_0, given.OWLERY_HOOKS_AT]).toEqual(["1", "core.hooksPath", folder(realpathSync(on.repo), on.base)]);
   });
 
   it("are given no setting where the configuration names no folder and a new worktree reads the same hooks", async () => {
@@ -362,7 +362,7 @@ describe("the hooks a git of the main checkout runs, as a person is told of them
     writeFileSync(included, '[hook "x"]\n\tevent = post-checkout\n\tcommand = x\n');
     git(on.repo, "config", "includeIf.gitdir:**/worktrees/**.path", included);
     const env = { ...process.env, GIT_CONFIG_COUNT: "0" };
-    for (let time = 0; time < 3; time++) expect(await withHooksOf(on.repo, on.worktree, env)).toMatchObject({ GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "hook.x.event", GIT_CONFIG_VALUE_0: "", GIT_CONFIG_KEY_1: "hook.x.enabled", GIT_CONFIG_VALUE_1: "false" });
+    for (let time = 0; time < 3; time++) expect(await withHooksOf(on.repo, on.worktree, env)).toMatchObject({ GIT_CONFIG_COUNT: "3", GIT_CONFIG_KEY_0: "hook.x.event", GIT_CONFIG_VALUE_0: "", GIT_CONFIG_KEY_1: "hook.x.enabled", GIT_CONFIG_VALUE_1: "false", GIT_CONFIG_KEY_2: "core.hooksPath" });
   });
 });
 

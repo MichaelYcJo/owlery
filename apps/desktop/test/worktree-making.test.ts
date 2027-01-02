@@ -6,21 +6,26 @@
 // running daemon are `daemon-worktree-making.test.ts`'s, and the ready
 // worktree's making `ready-worktree-removal.test.ts`'s. Each case runs git
 // in a temporary repository.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setGitLimit } from "../src/daemon/bounded-git";
+import { startersIn } from "../src/daemon/git-programs";
 import { hooksNamed } from "../src/daemon/hook-stands";
 import { addWorktree } from "../src/daemon/worktree-making";
 import { ARCHIVES_FOLDER, keepInStore, planRestore, readArchive, removeArchived, restoreFromStore } from "../src/daemon/worktree-archive";
+import { createWorktree } from "../src/daemon/worktrees";
 import { gitThat, hangingProgram, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
 import { branchedWorktree, commitFile, git } from "./repositories";
 import { standIn } from "./stand-ins";
+import { adds, library, SUB } from "./submodule-worktrees";
 import { until } from "./waits";
 import { cleanups, commitOf, repository } from "./worktrees-cases";
 
 afterEach(() => {
   setGitLimit();
+  startersIn(null);
   for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
@@ -39,6 +44,15 @@ function making(name?: string) {
   const folder = join(made.root, "half");
   mkdirSync(made.root, { recursive: true });
   return { ...made, folder, add: (ended?: AbortSignal) => addWorktree(made.repo, folder, ["--detach"], "main", ended) };
+}
+
+/** The store of an archive that removed the folder of the repository's work item. */
+async function kept(made: ReturnType<typeof repository>, worktree: string) {
+  const store = join(made.base, "run", ARCHIVES_FOLDER, "7");
+  const read = await readArchive(made.repo, worktree, { store, sizes: false });
+  const manifest = await keepInStore(store, read, [], { id: 7, at: 1234, repo: made.repo, issue: null, record: null });
+  await removeArchived(store, manifest, read.held);
+  return { store, manifest };
 }
 
 describe("a worktree git did not finish making", () => {
@@ -175,6 +189,128 @@ describe("the hooks of a making", () => {
     expect(told.map((name) => name.split(" = ")[0]).sort()).toEqual(ran);
     expect(existsSync(join(made.folder, "hk", "post-index-change"))).toBe(true);
   });
+
+  const EACH = [...MAKING, "pre-commit"];
+
+  it.each<[how: string, commits: string | null, sets: (made: ReturnType<typeof repository>, installs: string) => [key: string, value: string][]]>([
+    ["the hooks folder by a relative path", "branch", () => [["core.hooksPath", "hk"]]],
+    ["the hooks folder by a full path", "main", ({ repo }) => [["core.hooksPath", join(repo, "hk")]]],
+    ["the installer by a setting beside the hooks folder", "main", ({ repo }, installs) => [["core.hooksPath", join(repo, "hk")], ["hook.installs.event", "post-checkout"], ["hook.installs.command", `sh '${installs}'`]]],
+    ["another folder for each linked worktree by an include", null, ({ base }) => [["includeIf.gitdir:**/worktrees/**.path", join(base, "included")]]],
+  ])("run once at a creation and at a restore where one installs, and not in the repository the installer clones, nor in a submodule, where the configuration names %s", async (how, commits, sets) => {
+    const made = repository();
+    const marks = join(made.base, "marks.txt");
+    const [cache, submodules, installs] = ["cache", "submodules", "installs"].map((name) => join(made.base, name)) as [string, string, string];
+    const lib = library(cleanups);
+    adds(made.repo, lib);
+    mkdirSync(cache);
+    writeFileSync(join(made.base, "included"), "[core]\n\thooksPath = /dev/null\n");
+    // The clones end at the fourth, so a hook that calls itself through them ends too.
+    writeFileSync(
+      installs,
+      `echo "installs in $(pwd -P)" >> '${marks}'
+n=$(ls '${cache}' | wc -l | tr -d ' ')
+[ "$n" -lt 4 ] || exit 0
+git clone --quiet '${lib}' '${cache}/'"$n" && git -C '${cache}/'"$n" checkout --quiet -b work && git -C '${cache}/'"$n" commit --quiet --allow-empty -m installed || exit 1
+git commit --quiet --allow-empty -m "by the hook" || exit 1
+[ ! -e '${submodules}' ] || git -c protocol.file.allow=always submodule --quiet update --init\n`,
+    );
+    const plants = (folder: string, by: string): void => {
+      mkdirSync(folder, { recursive: true });
+      for (const name of EACH) standIn(join(folder, name), `echo "${by} ${name} in $(pwd -P)" >> '${marks}'${name === "post-checkout" && !how.startsWith("the installer") ? `; . '${installs}'` : ""}`);
+    };
+    plants(join(made.repo, "hk"), "branch");
+    git(made.repo, "add", "--force", "hk");
+    git(made.repo, "commit", "--quiet", "-m", "hooks");
+    plants(join(made.repo, "hk"), "main");
+    plants(join(made.repo, ".git", "hooks"), "own");
+    for (const [key, value] of sets(made, installs)) git(made.repo, "config", key, value);
+    /** How often the installer ran, the hooks of the commit it made, and each line of a hook that ran in no folder of the making. */
+    const ran = (worktree: string) => {
+      const lines = readFileSync(marks, "utf8").trim().split("\n");
+      rmSync(marks);
+      const elsewhere = lines.filter((line) => ![worktree, made.repo, join(made.repo, ".git")].includes(line.split(" in ")[1] ?? ""));
+      return { installs: lines.filter((line) => line.startsWith("installs")).length, commits: lines.filter((line) => line.includes(" pre-commit ")), elsewhere };
+    };
+    writeFileSync(submodules, "");
+    const place = await createWorktree({ folder: made.repo, title: "Work", root: made.root });
+    // The hook's own commit runs the hooks that the configuration names in the new worktree.
+    const once = (worktree: string) => ({ installs: 1, commits: commits === null ? [] : [`${commits} pre-commit in ${worktree}`], elsewhere: [] });
+    expect(ran(place.worktree)).toEqual(once(place.worktree));
+    expect([readdirSync(cache), existsSync(join(place.worktree, SUB, "a.txt"))]).toEqual([["0"], true]);
+    git(made.repo, "worktree", "remove", "--force", "--force", place.worktree);
+    rmSync(submodules);
+    const again = await createWorktree({ folder: made.repo, title: "Work again", root: made.root });
+    const { store, manifest } = await kept(made, again.worktree);
+    rmSync(marks, { force: true });
+    await restoreFromStore(store, manifest);
+    expect(ran(again.worktree)).toEqual(once(again.worktree));
+  });
+
+  it("are given the path, the arguments, the input and the settings of the person's own git that git gives them, whatever stands in the path, and one that may not run is passed over", async () => {
+    const made = making("a 'b\" $c `d");
+    const [hooks, marks] = [join(made.repo, "my hooks"), join(made.base, "marks.txt")];
+    mkdirSync(hooks);
+    const says = `{ echo "$0 $# $*"; echo "\${GIT_CONFIG_COUNT-none} $(git config owl.name) $(git config core.hooksPath)"; env | grep '^OWLERY_HOOKS' || true; } >> '${marks}'`;
+    standIn(join(hooks, "post-checkout"), says);
+    // Git starts a file with no `#!` line by a shell.
+    writeFileSync(join(hooks, "reference-transaction"), `${says}\ncat >> '${marks}'\n`, { mode: 0o755 });
+    writeFileSync(join(hooks, "post-index-change"), `#!/bin/sh\n${says}\n`, { mode: 0o644 });
+    writeFileSync(join(made.base, "configured"), `${says}\n`);
+    git(made.repo, "config", "core.hooksPath", hooks);
+    git(made.repo, "config", "hook.told.event", "post-checkout");
+    git(made.repo, "config", "hook.told.command", `sh '${join(made.base, "configured")}'`);
+    const ran = (): string => {
+      const text = readFileSync(marks, "utf8");
+      rmSync(marks);
+      return text;
+    };
+    for (const own of [{}, { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "owl.name", GIT_CONFIG_VALUE_0: "hoot" }]) {
+      const env = { ...process.env, ...own } as Record<string, string>;
+      execFileSync("git", ["worktree", "add", "--quiet", "--detach", made.folder, "main"], { cwd: made.repo, env, stdio: "pipe" });
+      const byGit = ran();
+      git(made.repo, "worktree", "remove", "--force", made.folder);
+      rmSync(marks, { force: true });
+      await addWorktree(made.repo, made.folder, ["--detach"], "main", undefined, { env });
+      expect(ran()).toBe(byGit);
+      expect(byGit).toContain(`${join(hooks, "post-checkout")} 3 `);
+      expect(byGit.includes("1 hoot ")).toBe("GIT_CONFIG_COUNT" in own);
+      git(made.repo, "worktree", "remove", "--force", made.folder);
+      rmSync(marks, { force: true });
+    }
+    standIn(join(hooks, "post-checkout"), 'echo "refused by the hook" >&2\nexit 7');
+    expect(await refusal(made.add())).toBe("refused by the hook");
+  });
+
+  it("are each repository's own where two makings write the scripts that start them at once, and no later making writes or leaves one", async () => {
+    const mades = [making("one"), making("two")];
+    const scripts = join(mades[0]?.base ?? "", "run");
+    startersIn(scripts);
+    for (const { base, repo } of mades) {
+      mkdirSync(join(repo, "hk"));
+      standIn(join(repo, "hk", "post-checkout"), `echo "$0" >> '${join(base, "marks.txt")}'`);
+      git(repo, "config", "core.hooksPath", "hk");
+    }
+    await Promise.all(mades.map(({ add }) => add()));
+    const written = (): [string, number][] => readdirSync(join(scripts, "git-hooks")).map((name) => [name, statSync(join(scripts, "git-hooks", name)).ino]);
+    const first = written();
+    expect(first.map(([name]) => name)).toEqual([...MAKING].sort());
+    for (const { repo, folder } of mades) git(repo, "worktree", "remove", folder);
+    await Promise.all(mades.map(({ add }) => add()));
+    expect([written(), readdirSync(scripts)]).toEqual([first, ["git-hooks"]]);
+    expect(mades.map(({ base }) => readFileSync(join(base, "marks.txt"), "utf8"))).toEqual(mades.map(({ repo }) => `${join(repo, "hk", "post-checkout")}\n`.repeat(2)));
+  });
+
+  it.each(["by every checkout's configuration", "by an include for each linked worktree"])("refuse the making with why where the scripts that start them cannot be written, and no part of a worktree stays, where the hooks folder is named %s", async (how) => {
+    const made = making();
+    const [file, included] = [join(made.base, "full"), join(made.base, "included")];
+    writeFileSync(file, "");
+    startersIn(join(file, "run"));
+    writeFileSync(included, "[core]\n\thooksPath = hk\n");
+    git(made.repo, "config", ...(how.startsWith("by every") ? ["core.hooksPath", "hk"] : ["includeIf.gitdir:**/worktrees/**.path", included]));
+    expect(await refusal(made.add())).toMatch(/^Owlery could not write the scripts by which git starts the repository's hooks: ENOTDIR/u);
+    expect([linked(made.repo), existsSync(made.folder)]).toEqual([[], false]);
+  });
 });
 
 describe("a restore whose worktree git did not finish making", () => {
@@ -184,10 +320,7 @@ describe("a restore whose worktree git did not finish making", () => {
     const place = await branchedWorktree({ folder: made.repo, title: "Work", root: made.root });
     const commit = commitFile(place.worktree, "one.txt");
     writeFileSync(join(place.worktree, "new.txt"), "untracked\n");
-    const store = join(made.base, "run", ARCHIVES_FOLDER, "7");
-    const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
-    const manifest = await keepInStore(store, read, [], { id: 7, at: 1234, repo: made.repo, issue: null, record: null });
-    await removeArchived(store, manifest, read.held);
+    const { store, manifest } = await kept(made, place.worktree);
     if (gone) git(made.repo, "branch", "--quiet", "-D", place.branch);
     return { ...made, place, commit, store, manifest };
   }

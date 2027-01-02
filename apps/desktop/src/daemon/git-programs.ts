@@ -78,7 +78,7 @@
 import { randomBytes } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { commandAt } from "./submodule-pointers";
 import { partialOf } from "./whole-file";
 
@@ -614,10 +614,10 @@ const STARTS_AT = "OWLERY_PROGRAMS_AT";
 /** The variable that names its program to the script `git-<name>`. */
 const variableOf = (name: string): string => `OWLERY_PROGRAM_${name.toUpperCase().replaceAll("-", "_")}`;
 
-/** The folder the scripts of `starterOf` stand in, or null where this process was given none. */
+/** The folder Owlery's scripts stand in (`scriptAt`), or null where this process was given none. */
 let starters: string | null = null;
 
-/** Has the scripts of `starterOf` stand in `folder`, where no session writes. The daemon's process gives its run folder (`main.ts`). Another process, such as the chain command's, keeps them in a folder of the person's own below the system's temporary one. */
+/** Has Owlery's scripts stand in `folder`, where no session writes. The daemon's process gives its run folder (`main.ts`). Another process, such as the chain command's, keeps them in a folder of the person's own below the system's temporary one. */
 export function startersIn(folder: string | null): void {
   starters = folder;
 }
@@ -630,17 +630,42 @@ function ownStarters(): string {
   return is.isDirectory() && is.uid === (process.getuid?.() ?? is.uid) && (is.mode & 0o777) === 0o700 ? folder : mkdtempSync(join(tmpdir(), "owlery-programs-"));
 }
 
-/** The script git starts in the place of a program it would start by a path alone, which it writes where it does not stand as it should. It is named `git-<name>`, by what the program does and which setting names it. */
-function starterOf(name: string): string {
+/** The script git starts in the place of a program it would start by a path alone. It is named `git-<name>`, by what the program does and which setting names it. */
+const starterOf = (name: string): string =>
+  scriptAt(`git-${name}`, `#!/bin/sh\n# Owlery's git in a worktree starts a program by this script, which runs it in the main checkout.\ncd "$${STARTS_AT}" || exit 1\nexec "$${variableOf(name)}" "$@"\n`);
+
+/** The variable that names the folder of the person's own hooks to the scripts of `hookStarters`. */
+const HOOKS_AT = "OWLERY_HOOKS_AT";
+
+/** The variable that holds what `GIT_CONFIG_COUNT` was before Owlery named any hook there. */
+const HOOKS_AFTER = "OWLERY_HOOKS_AFTER";
+
+/** What a shell runs before a hook that Owlery names in git's environment, so the hook and what it starts read git's configuration as it is without that: git reads no setting past the count. */
+export const AS_BEFORE = `if [ -n "$${HOOKS_AFTER}" ]; then GIT_CONFIG_COUNT=$${HOOKS_AFTER}; else unset GIT_CONFIG_COUNT; fi; unset ${HOOKS_AT} ${HOOKS_AFTER};`;
+
+/**
+ * A hooks folder whose scripts start the hooks of the names in `folder`, each
+ * as git would: its own file by its full path, and none that does not stand or
+ * may not run. The variables say which folder it is, so one set of scripts
+ * serves each repository and each making, at once too, and nothing is left to
+ * remove.
+ */
+export function hookStarters(names: readonly string[], folder: string, env: NodeJS.ProcessEnv): { at: string; variables: Record<string, string> } {
+  const script = (name: string): string => `#!/bin/sh\n# Owlery's git starts a hook of the main checkout by this script as it makes a worktree.\nset -- "$${HOOKS_AT}/${name}" "$@"\n${AS_BEFORE}\n[ -f "$1" ] && [ -x "$1" ] || exit 0\nexec "$@"\n`;
+  const [at = ""] = names.map((name) => dirname(scriptAt(join("git-hooks", name), script(name))));
+  return { at, variables: { [HOOKS_AT]: folder, [HOOKS_AFTER]: env.GIT_CONFIG_COUNT ?? "" } };
+}
+
+/** A script of Owlery's by its path in the folder of them, which is written where it does not stand as it should. */
+function scriptAt(path: string, text: string): string {
   starters ??= ownStarters();
-  const file = join(starters, `git-${name}`);
-  const text = `#!/bin/sh\n# Owlery's git in a worktree starts a program by this script, which runs it in the main checkout.\ncd "$${STARTS_AT}" || exit 1\nexec "$${variableOf(name)}" "$@"\n`;
+  const file = join(starters, path);
   try {
     if (readFileSync(file, "utf8") === text && (lstatSync(file).mode & 0o100) !== 0) return file;
   } catch {
     // It does not stand yet.
   }
-  mkdirSync(starters, { recursive: true, mode: 0o700 });
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const partial = partialOf(file);
   writeFileSync(partial, text, { mode: 0o700 });
   // The mode of a write holds only for a file the write made.

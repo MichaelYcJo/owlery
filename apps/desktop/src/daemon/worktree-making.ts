@@ -68,7 +68,7 @@ export async function runAdd(repo: string, folder: string, options: readonly str
       // A removal is never ended by the signal, as `takenBack` states.
       const removed = whyNot(removes, await commitRunner({ limitMs: gitLimitMs(), env })(repo, removes));
       if (removed !== null) return removed;
-    } else if (hooks !== "none") as = { env: await withHooksOf(repo, null, env, left()) };
+    } else if (hooks !== "none") as = { env: await withHooksOf(repo, null, (await hookEnvironment(repo, env, left(), { hooks: "kept", args: add() })) ?? env, left()), hooks: "given" };
   } catch (error) {
     if (!(error instanceof HooksUnread)) throw error;
     return error.by === null ? error.message : error.by === "limit" ? overdue(add(), limitMs) : endedAtClose(add());

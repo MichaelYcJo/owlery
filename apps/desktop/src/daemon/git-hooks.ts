@@ -19,9 +19,12 @@
 // restore (`hook-stands.ts#hooksNamed`). A part of the making runs in the new
 // worktree, where a relative path leads into the commit's own files and an
 // include on the branch or the git directory can name other hooks, so git is
-// given both (`withHooksOf`). A hook that the main checkout's configuration
-// names by a relative command can still be a file of the commit the worktree
-// is made from. No other git Owlery starts in a main checkout starts one in a
+// given both through its environment (`withHooksOf`). What a hook starts would
+// inherit that, and the `git clone` of an installer would run the hooks in its
+// clone. So each hook starts by a script or a command of Owlery's that takes
+// them out of the environment first (`git-programs.ts#hookStarters`). A hook
+// that the main checkout's configuration names by a relative command can still
+// be a file of the commit the worktree is made from. No other git Owlery starts in a main checkout starts one in a
 // linked worktree.
 //
 // The rule stands here alone, and each start of git in the daemon asks it, so
@@ -74,7 +77,7 @@ import { execFile, spawnSync } from "node:child_process";
 import type { BigIntStats } from "node:fs";
 import { devNull } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { type Elsewhere, holdsPath, leadingNowhere, makesWorktree, namesMissing, namesProgram, namesRelative, ofProgram, pathsNamed, type ProgramPlace, type Setting, startedElsewhere } from "./git-programs";
+import { AS_BEFORE, type Elsewhere, holdsPath, hookStarters, leadingNowhere, makesWorktree, namesMissing, namesProgram, namesRelative, ofProgram, pathsNamed, type ProgramPlace, type Setting, startedElsewhere } from "./git-programs";
 import { type EndedBy, boundRead } from "./read-bound";
 import { namesIn, orNull, realOf, statsOf, type Step, type Steps, take, textsOf } from "./read-steps";
 import { checkoutOf, ghFolder, ledInto, mainOf, outside, outsideWorktrees, type Repository, standsAt, type Stands, startFor, type StartsIn } from "./worktree-starts";
@@ -414,15 +417,11 @@ function hooksBy({ hooks }: Named): Map<string, Named["hooks"]> {
   return by;
 }
 
-function* hooksOf(main: string, worktree: string | null, env: NodeJS.ProcessEnv): Steps<[string, string][]> {
+/** What `withHooksOf` gives git: the settings that name each hook of the configuration, and the main checkout's hooks folder. Null where git finds the same hooks by itself. */
+function* hooksOf(main: string, worktree: string | null, env: NodeJS.ProcessEnv): Steps<{ settings: [string, string][]; folder: string } | null> {
   const { named, own } = yield* readAt(main, yield* standsAt(main), env);
   const there = worktree === null ? named : (yield* readAt(worktree, yield* standsAt(worktree), env)).named;
   const settings: [string, string][] = [];
-  if (named.hooksPath !== null || there.hooksPath !== null) {
-    // Git itself says which folder it is, since a path of its configuration can open with `~`, `%(prefix)` or `:(optional)`. It answers for a file of the folder where the path is empty too.
-    const file = yield* take(printedBy(startFor(main, null), own, ["rev-parse", "--path-format=absolute", "--git-path", "hooks/post-checkout"]));
-    settings.push(["core.hooksPath", dirname(file.replace(/\n$/u, ""))]);
-  }
   const [mine, others] = [hooksBy(named), hooksBy(there)];
   for (const name of new Set([...mine.keys(), ...others.keys()])) {
     const kept = mine.get(name);
@@ -430,7 +429,14 @@ function* hooksOf(main: string, worktree: string | null, env: NodeJS.ProcessEnv)
     // An empty event takes back each one named before it.
     settings.push([`hook.${name}.event`, ""], [`hook.${name}.enabled`, String(kept !== undefined)], ...(kept ?? []));
   }
-  return settings;
+  if (settings.length === 0 && named.hooksPath === null && there.hooksPath === null) return null;
+  for (const of of mine.values()) {
+    const command = of.findLast(([key]) => key.endsWith(".command"));
+    if (command !== undefined) settings.push([command[0], `${AS_BEFORE} ${command[1]}`]);
+  }
+  // Git itself says which folder it is, since a path of its configuration can open with `~`, `%(prefix)` or `:(optional)`. It answers for a file of the folder where the path is empty too.
+  const file = yield* take(printedBy(startFor(main, null), own, ["rev-parse", "--path-format=absolute", "--git-path", "hooks/post-checkout"]));
+  return { settings, folder: dirname(file.replace(/\n$/u, "")) };
 }
 
 function* asksWhich(folder: string, env: NodeJS.ProcessEnv): Steps<boolean> {
@@ -577,14 +583,26 @@ export const includesByWorktree = (folder: string, env: NodeJS.ProcessEnv = proc
  * folder git finds there, and those the configuration names there, each by
  * the settings it has there. `worktree` is the folder the worktree stands at,
  * where its configuration can name others (`includesByWorktree`), and null
- * where it cannot. Where neither names a folder, git's own is the same in
- * both, and it stays unnamed, since a program a hook starts can ask whether
- * one is named. It throws as `gitStart` does.
+ * where it cannot. Each hook gets git's settings as `env` has them, and not
+ * what is added here, so `env` holds already what else a git that a hook
+ * starts is to have. Where neither names a folder and both read the same
+ * hooks, git finds them by itself, and `env` is given back as it is. It throws
+ * as `gitStart` does, and where the scripts that start the hooks could not be
+ * written.
  */
 export async function withHooksOf(main: string, worktree: string | null, env: NodeJS.ProcessEnv = process.env, bounds: ReadBounds = {}): Promise<NodeJS.ProcessEnv> {
-  const settings = await waited(hooksOf(main, worktree, env), bounds);
-  return settings.length === 0 ? env : given(env, settings);
+  const hooks = await waited(hooksOf(main, worktree, env), bounds);
+  if (hooks === null) return env;
+  try {
+    const { at, variables } = hookStarters(MAKING_HOOKS, hooks.folder, env);
+    return given(env, [...hooks.settings, ["core.hooksPath", at]], variables);
+  } catch (error) {
+    throw new HooksUnread(`Owlery could not write the scripts by which git starts the repository's hooks: ${error instanceof Error ? error.message : String(error)}`, null);
+  }
 }
+
+/** The hooks that `git worktree add` runs, in the order it starts them. */
+export const MAKING_HOOKS = ["reference-transaction", "post-index-change", "post-checkout"];
 
 /** Each file that git's configuration comes from in the repository a folder stands in, or in a worktree of it, and each file it would include, as `Named.sources` has them. It throws as `gitStart` does. */
 export const configurationSources = (folder: string, env: NodeJS.ProcessEnv = process.env, bounds: ReadBounds = {}): Promise<string[]> => waited(sourcesAt(folder, env), bounds);
