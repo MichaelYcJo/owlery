@@ -5,11 +5,23 @@
 // puts one such thing in the way and reads what the write did.
 import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RECORD_FILE, writeRecord } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
 import { onRecordWrite, rewriteRecordFile, writeRecordFile } from "../src/daemon/record-writer";
 import { temporaryRepository } from "./repositories";
+
+/** What each call of `writeSync` does in turn, in place of the system's own: the bytes it writes at most, or what refuses it. */
+const disk = vi.hoisted(() => ({ takes: [] as (number | string)[] }));
+vi.mock("node:fs", async (original) => {
+  const real = await original<typeof import("node:fs")>();
+  const writeSync = (at: number, bytes: Buffer, from: number, length: number, place: number): number => {
+    const takes = disk.takes.shift();
+    if (typeof takes === "string") throw new Error(takes);
+    return real.writeSync(at, bytes, from, Math.min(length, takes ?? length), place);
+  };
+  return { ...real, writeSync };
+});
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -65,6 +77,23 @@ describe("the writer of a work item's records", () => {
     }
     rewriteRecordFile(made.worktree, file, () => null);
     expect(writes).toEqual([["one two three\n", "one\n", "xy"], ["one\n", readFileSync(file, "utf8"), "xy"]]);
+  });
+
+  it("leaves the text that stood where a write fails halfway, tells of no write, and throws what refused it", () => {
+    const made = worktree();
+    const file = join(made.worktree, ROUND);
+    const stood = "one\ntwo\nthree\n";
+    writeRecordFile(made.worktree, file, stood);
+    const writes: unknown[] = [];
+    cleanups.push(onRecordWrite((write) => void writes.push(write)));
+    for (const text of ["1\n2\n3\n", "longer\n".repeat(9)]) {
+      disk.takes = [3, "ENOSPC"];
+      expect(() => rewriteRecordFile(made.worktree, file, () => text)).toThrow("ENOSPC");
+      expect([readFileSync(file, "utf8"), writes]).toEqual([stood, []]);
+    }
+    // Where the disk takes that text no more either, the caller is still told of the first refusal.
+    disk.takes = [3, "ENOSPC", "EIO"];
+    expect(() => rewriteRecordFile(made.worktree, file, () => "1\n2\n3\n")).toThrow("ENOSPC");
   });
 
   it("puts another file in the place of one that has a second name, which keeps its text, and of one its owner cannot write, each with its mode", () => {

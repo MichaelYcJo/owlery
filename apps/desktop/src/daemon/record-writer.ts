@@ -136,7 +136,9 @@ export function writeRecordFile(worktree: string, file: string, text: string, ch
  * of the thread. A file that has a second name, which may stand outside the
  * worktree, and one its owner cannot write get another in their place, with
  * the mode they had. It throws as `writeRecordFile` does, with nothing
- * written, and tells of the write with `again`, the change as one of a text.
+ * written, and where a write fails, such as on a full disk, it puts the text
+ * that stood back and throws what refused the write. It tells of the write
+ * with `again`, the change as one of a text.
  */
 export function rewriteRecordFile(worktree: string, file: string, change: (stood: Buffer) => string | null, again: RecordWrite["change"] = null): void {
   const refused = recordPathRefused(worktree, file);
@@ -154,8 +156,20 @@ export function rewriteRecordFile(worktree: string, file: string, change: (stood
     const text = change(before);
     if (text === null) return;
     const after = Buffer.from(text);
-    for (let wrote = 0; wrote < after.length; ) wrote += writeSync(at, after, wrote, after.length - wrote, wrote);
-    if (after.length < before.length) ftruncateSync(at, after.length);
+    const writes = (bytes: Buffer): void => {
+      for (let wrote = 0; wrote < bytes.length; ) wrote += writeSync(at, bytes, wrote, bytes.length - wrote, wrote);
+      ftruncateSync(at, bytes.length);
+    };
+    try {
+      writes(after);
+    } catch (error) {
+      try {
+        writes(before);
+      } catch {
+        // The caller is told why the text was not written, not why what stood could not be put back.
+      }
+      throw error;
+    }
     for (const tell of told) tell({ file, stood: before.toString("utf8"), text, change: again });
   } finally {
     closeSync(at);
