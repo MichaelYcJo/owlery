@@ -21,4 +21,6 @@ The owner's words that hand this work over, verbatim, of 2026-12-27: "그다음 
 - **Implementation** `crafter`: the release's work items run beside each other, more than the orchestrator can build beside the run.
 - **Review** through the review chain: it gives out what was the person's own.
 
+**What the branch holds.** This branch holds the whole work item, for #2247: the agent that judges a release works in a repository that holds the main checkout's one commit, and macOS refuses its commands every other folder the person keeps in Owlery.
+
 The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). The rows are judged against the plugin's `skills/implement/agentic-route.md` *Under agentic*, AgenticSeal 0.69.9.
