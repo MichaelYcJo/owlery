@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | fix/2226-what-owlery-does-with-the-machine-is-told-truly |
+| Branch | fix/2224-the-wait-for-the-machine-is-no-work |
 
 Answered 2026-12-31 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 
@@ -22,3 +22,5 @@ The owner's words that hand this work over, verbatim, of 2026-12-27: "그다음 
 - **Review** through the review chain: a gate, a merge or a session stands on each reading.
 
 The base is the integration branch every release of this repository is built on (`docs/roadmap.md` *Releases and the tracker*). Nothing of this work merges before `v0.24.0` is tagged. The rows are judged against the plugin's `skills/implement/agentic-route.md` *Under agentic*, AgenticSeal 0.69.9.
+
+**The later part.** This branch holds phase 5 of the work item, for #2224: a gate whose command waited for the machine has its whole limit for its work. The owner's words that carry it on, verbatim, of 2026-12-30: "23.0 마일스톤 핸드오프랑 테스트 때문에보류한거 다시진행하고 역시 완성된 마일스톤 26.0까지 쭉 이어서 진해앟자" (take up again the hand-over of milestone 0.23.0 and what was held back over the tests, then run on through milestone 0.26.0), and of 2027-01-01: "0.26까 쭉진행해 앞에서 그랬던거처럼" (go on through 0.26, as you did before).
