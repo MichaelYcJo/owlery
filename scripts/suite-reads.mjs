@@ -215,6 +215,7 @@ export const PATH_READERS = {
     "apps/desktop/test/pr-check-test-runner.test.ts",
     "apps/desktop/test/pr-check-writer.test.ts",
     "apps/desktop/test/record-blocks.test.ts",
+    "apps/desktop/test/record-lines.test.ts",
     "apps/desktop/test/record-texts.ts",
     "apps/desktop/test/records-check.test.ts",
     "apps/desktop/test/records-place-workflow-text.test.ts",

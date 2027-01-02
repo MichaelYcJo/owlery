@@ -110,7 +110,7 @@ describe("what a stage met outside its work item", () => {
   });
 
   it.each<[string, string]>([
-    ["under a line of HTML, where a record's reader places no fence", `<details>\n\n${LOSES}`],
+    ["under a line of HTML", `<details>\n\n${LOSES}`],
     ["in a list item", `- One more:\n\n  ${LOSES.trimEnd().replaceAll("\n", "\n  ")}\n`],
     ["behind a quote mark", `> ${LOSES.trimEnd().replaceAll("\n", "\n> ")}\n`],
     ["under `iadd`", LOSES.replace("aicd", "iadd")],
