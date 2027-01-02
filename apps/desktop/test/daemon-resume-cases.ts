@@ -47,7 +47,7 @@ export function stayingShell(atEnd = ":"): { shell: string; base: string; launch
     await stateUntil(() => (pids.some(alive) ? undefined : true), "the end of every stand-in shell", { fails: () => `the stand-in shells ${pids.filter(alive).join(", ")} still run after the daemon closed` });
     removeFolder(base);
   });
-  const shell = join(base, "staying-shell");
+  const shell = join(base, "zsh");
   standIn(shell, `log='${base}'/launches-$OWLERY_PANE_ID.txt\nprintf '%s\\n' $$ >> '${base}'/pid-$OWLERY_PANE_ID.txt\ntrap '${atEnd}; printf "end\\n" >> "$log"; exit 0' HUP TERM\nprintf 'start %s\\n' "$4" >> "$log"\n[ -f '${base}/hook.sh' ] && [ -f '${base}/event.json' ] && /bin/sh '${base}/hook.sh' < '${base}/event.json'\nwhile [ -d '${base}' ]; do sleep 0.05; done`);
   const read = (pane: number): string[] => {
     const file = join(base, `launches-${String(pane)}.txt`);

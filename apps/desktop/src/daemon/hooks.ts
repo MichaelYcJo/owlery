@@ -8,6 +8,7 @@ import { MEMORY_DIR_VARIABLE, memoryFolderOf } from "./adapters/claude-memory";
 import { personsStatusLine, STATUS_LINE_VARIABLE, statusLineOf } from "./adapters/claude-status-line";
 import type { PaneCommand, PaneStart } from "./daemon-panes";
 import { issueRecordSays } from "./issue-record";
+import { inLoginShell, type ShellStart } from "./login-shell";
 import { loginShell } from "./pty";
 import { portsEnv, withoutPorts } from "./worktree-ports";
 
@@ -131,9 +132,12 @@ export interface DirectHead {
 export type PaneCarried = PaneChain | DirectHead;
 
 /**
- * The command of a Claude Code pane: the user's interactive login shell, so
- * `claude` is found on the PATH their profile sets, replaced by `claude` with
- * Owlery's hook settings. The pane ends when `claude` does. Where the pane
+ * The command of a Claude Code pane: the user's interactive login shell, as
+ * `login-shell.ts#inLoginShell` starts a line in it, so `claude` is found on
+ * the PATH their profile sets, replaced by `claude` with Owlery's hook
+ * settings. With `cli`, the file an alias of theirs names for `claude`
+ * (`claude-in-shell.ts`), that file is started in place of the name, since
+ * the line runs no alias. The pane ends when `claude` does. Where the pane
  * carries the owl chain, `claude` loads the role bundle as a plugin of this
  * session alone and appends the pane's head to its system prompt. Both reach
  * it on its command line, so no settings file of the person's is written.
@@ -159,15 +163,14 @@ export type PaneCarried = PaneChain | DirectHead;
  * `claude` appends that paragraph to its system prompt after the head where
  * the pane carries one, and the conversation's option comes after it.
  */
-export function claudePaneCommand(env: NodeJS.ProcessEnv, settingsFile: string, continueLatest = false, chain: PaneCarried | null = null, accountDir: string | null = null, resume: string | null = null, told: string | null = null, memoryDir: string | null = null): { command: string; args: string[] } {
-  const shell = env.SHELL || "/bin/zsh";
+export function claudePaneCommand(env: NodeJS.ProcessEnv, settingsFile: string, continueLatest = false, chain: PaneCarried | null = null, accountDir: string | null = null, resume: string | null = null, told: string | null = null, memoryDir: string | null = null, cli: string | null = null): ShellStart {
   const set = [...(accountDir === null ? [] : [`${CONFIG_DIR_VARIABLE}=${shellQuote(accountDir)}`]), ...(memoryDir === null ? [] : [`${MEMORY_DIR_VARIABLE}=${shellQuote(memoryDir)}`])];
   const under = set.length === 0 ? "" : `env ${set.join(" ")} `;
   const bundle = chain?.bundleDir === undefined ? "" : ` --plugin-dir ${shellQuote(chain.bundleDir)}`;
   const carried = chain === null ? "" : `${bundle} --append-system-prompt-file ${shellQuote(chain.headFile)}`;
   const paragraph = told === null ? "" : ` --append-system-prompt ${shellQuote(told)}`;
   const conversation = resume !== null ? ` --resume ${shellQuote(resume)}` : continueLatest ? " --continue" : "";
-  return { command: shell, args: ["-l", "-i", "-c", `exec ${under}claude --settings ${shellQuote(settingsFile)}${carried}${paragraph}${conversation}`] };
+  return inLoginShell(env, `exec ${under}${cli === null ? "claude" : shellQuote(cli)} --settings ${shellQuote(settingsFile)}${carried}${paragraph}${conversation}`);
 }
 
 /**
@@ -242,9 +245,12 @@ export function withoutPaneVariables<T extends NodeJS.ProcessEnv | Record<string
  * account's login gives, holds none. Where the start names the ports the
  * work item holds, a shell and a Claude Code pane hold them as
  * `worktree-ports.ts#portsEnv` names them, as a worktree setup pane does; a
- * sign-in pane, which belongs to no work item, holds none.
+ * sign-in pane, which belongs to no work item, holds none. `aliasedCli`
+ * gives, at each launch, the file an alias of the person's names for `claude`
+ * (`adapters/adapter.ts#RoleAdapter.aliasedCli`), or null, and a Claude Code
+ * pane then starts `claude` by its name.
  */
-export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socketPath: string, carries: (start: PaneStart) => PaneCarried | null = () => null, runner: string | null = null, statusLineFile: string | null = null): (kind: PaneKind, id: number, start: PaneStart) => PaneCommand {
+export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socketPath: string, carries: (start: PaneStart) => PaneCarried | null = () => null, runner: string | null = null, statusLineFile: string | null = null, aliasedCli: () => string | null = () => null): (kind: PaneKind, id: number, start: PaneStart) => PaneCommand {
   return (kind, id, start) => {
     const carried = kind === "claude" ? carries(start) : null;
     const person = kind === "claude" && statusLineFile !== null ? personsStatusLine(start.configDir ?? null, start.folder, start.mainCheckout ?? null) : null;
@@ -254,9 +260,11 @@ export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socke
     const route = start.route ?? null;
     const told = start.issueRecord === undefined ? null : issueRecordSays(start.issueRecord.number, start.issueRecord.path);
     const memory = kind === "claude" ? memoryFolderOf(start.configDir ?? null, start.folder).folder : null;
+    const opened: ShellStart = kind === "claude" ? claudePaneCommand(env, settings, start.continueLatest, carried, start.accountDir, start.resume ?? null, told, memory, aliasedCli()) : { ...loginShell(env), env: {} };
     return {
-      ...(kind === "claude" ? claudePaneCommand(env, settings, start.continueLatest, carried, start.accountDir, start.resume ?? null, told, memory) : loginShell(env)),
+      ...opened,
       env: {
+        ...opened.env,
         [PANE_VARIABLES.id]: String(id),
         [PANE_VARIABLES.hookSocket]: socketPath,
         ...(person === null || person.command === null ? {} : { [PANE_VARIABLES.statusLine]: person.command }),
@@ -273,8 +281,9 @@ export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socke
 /**
  * The command of a setup pane: the command the setup runs, the person's own
  * or the one a repository's `.worktreesetup` holds, passed whole to the user's interactive login shell, as a Claude Code
- * pane's command is, so it finds the PATH their profile sets and reads the
- * text as a line typed in a pane. The pane ends when the command does. Its
+ * pane's command is (`login-shell.ts#inLoginShell`), so it finds the PATH
+ * their profile sets. It is a line for a POSIX shell: a login shell of
+ * another kind hands it to `/bin/sh`. The pane ends when the command does. Its
  * environment holds the pane's id, the runner of heavy commands where
  * the daemon wrote one, so a repository's setup can wait its turn, and the
  * ports the work item holds where it holds a block
@@ -282,7 +291,8 @@ export function paneCommands(env: NodeJS.ProcessEnv, settingsFile: string, socke
  * repository's server reads its port.
  */
 export function setupPaneCommand(env: NodeJS.ProcessEnv, command: string, id: number, runner: string | null = null, ports: WorkItemPorts | null = null): PaneCommand {
-  return { command: env.SHELL || "/bin/zsh", args: ["-l", "-i", "-c", command], env: { [PANE_VARIABLES.id]: String(id), ...runnerEnv(runner), ...portsEnv(ports) } };
+  const start = inLoginShell(env, command);
+  return { ...start, env: { ...start.env, [PANE_VARIABLES.id]: String(id), ...runnerEnv(runner), ...portsEnv(ports) } };
 }
 
 /** What a pane's environment holds of the runner of heavy commands: its path in `OWLERY_RUN`, or nothing where the daemon wrote none. */
