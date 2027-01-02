@@ -303,14 +303,14 @@ function sendSave(current: Edit): void {
 
 /** Says `text` under the head's controls, an answer in `--ink-muted` or a refusal in the failed state's colour, with git's output after it as git printed it where one is given. */
 function say(current: Edit, text: string, refused: boolean, output: string | null = null): void {
-  const said = withCode(refused || output !== null ? "file-said refused" : "file-said", text, "p");
+  const said = withSigns(withCode(refused || output !== null ? "file-said refused" : "file-said", text, "p"));
   if (output !== null) {
     const printed = document.createElement("span");
     printed.className = "output";
     printed.textContent = output;
     said.append(printed);
   }
-  current.head.said.replaceWith(withSigns(said));
+  current.head.said.replaceWith(said);
   current.head.said = said;
   current.handOverRefused = false;
 }

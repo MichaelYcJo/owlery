@@ -117,7 +117,7 @@ export function indexSays(workItemId: number): HTMLElement | null {
   const said = document.createElement("p");
   said.className = "index-refused";
   said.textContent = refused.said;
-  return withSigns(said);
+  return said;
 }
 
 /** Where the staging control that holds the keyboard stands: the control, its file's path, and the paths of the files after and before it. */
