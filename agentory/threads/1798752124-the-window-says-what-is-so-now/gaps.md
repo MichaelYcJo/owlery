@@ -26,6 +26,23 @@ state: closed
 closure: recorded in `trail/rounds/round-1.md`: shown red under the named break
 ```
 
+```aicd
+unverified: 4
+item: after phase 1: the whole suite, the repository-wide lint and the typecheck over the work item, the built-app files that read form.ts, accounts.ts or renderer.ts and that phase 1 did not run among them
+answerer: the broad run
+state: open
+```
+
+```aicd
+unverified: 5
+item: the screenshot run over phase 1, which changes files under apps/desktop/src/renderer/ and no style, no element of index.html and no word a view of the run shows, by a reading of the diff
+answerer: before the preflight: the orchestrator, by the screenshots entry of Check inputs: pnpm run screenshots in apps/desktop
+state: open
+```
+
 ## Not done
 
 - The look starts no daemon where the process the sentence named has ended, and the sentence names the quit as the way out. "Restart Daemon…" of the Owlery menu would start one as well, and S11 gives the words.
+- What a person types on in the same opening of the "New work item" form after "Create" goes with the form once that creation is made, as S3 has it.
+- Where the daemon's connection closes, the page is loaded anew, and what stands typed in the form or in an account's field goes with it. Phase 6 changes when that load comes, and not that it takes the text.
+- The status line holds one sentence, so the daemon's next answer or refusal replaces the one on an earlier creation. Only the close of the form by its own creation says it again.

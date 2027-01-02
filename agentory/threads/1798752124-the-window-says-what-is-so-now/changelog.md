@@ -1,8 +1,14 @@
 # Changelog: the window says what is so now
 
-Issue #2192.
+Issues #2192, #2117 and #2196.
 
 - **If you open Owlery and its background process does not answer, the window now connects by itself once the process does (#2192).** A disk or a network folder that does not answer can hold the process up. Until now the window asked for the process only as it opened, so you had to quit Owlery and open it again, even after the process went on. Now the status line still says what is wrong, and the window looks for the process about once a second. Once it answers, the line goes away and your work items appear. The look stops nothing and starts nothing.
   - If the process that the status line names ends, the window says so. It starts no new process by itself: you quit Owlery and open it again. If Owlery could not tell which process it is, or macOS has given the process's number to another program meanwhile, the window does not notice the end and keeps what it said before.
   - If the window opened while "Quit Owlery Completely…" was waiting for the process, and Owlery then did not quit, the window says why.
   - The dialog that offers to end a process that does not answer now says who starts a new one if you press "Cancel" instead. A connected window does it by itself. In one that is not connected, you quit Owlery and open it again if your work items do not appear.
+- **What you type in the "New work item" form stays when the work item you asked for before is made (#2117).** Making a work item can take minutes. Until now, if you closed the form meanwhile and opened it again for the next one, the answer to the first closed the form and threw away what you had typed. Now the form stays as it is, and the status line says that the first work item was made. If you have no form open, the new work item still comes in front.
+  - If the earlier work item could not be made, the status line names it and says why, and the form you are writing in does not show that refusal. The same holds for issues you handed to Owlery.
+  - A folder you choose with "Browse…" goes into the form whose button you pressed. If you closed that form meanwhile, the folder is not put into the next one. "Use an existing folder…" of the Accounts dialog works the same way.
+- **A name you type for an account stays when Owlery answers something else (#2117).** Until now any answer in the Accounts dialog, such as the one to "Check sign-in" of another account, closed the field you were typing in, and the question whether to remove an account. Now each closes only when its own request is done. A sign-in that starts meanwhile no longer takes the keyboard out of the field.
+  - If you close the Accounts dialog and Owlery then refuses what you asked there, the status line says so.
+- **You now learn of a refusal also when you close its dialog at that very moment (#2196).** This was lost in five dialogs: the settle of the records, the answer to a question of theirs, the carry to an issue, the rename of a tab and the change of a pane's account.
