@@ -176,7 +176,7 @@ function holds(place: string, path: string): boolean {
  * history of a person who keeps none is, through a link to `/dev/null` or
  * `HISTFILE=/dev/null`, and the home or a folder above it.
  */
-function placesOf(paths: readonly string[], home: string): string[] {
+export function placesOf(paths: readonly string[], home: string): string[] {
   const whole = realPlace(home, home);
   return paths.map((path) => realPlace(path, home)).filter((place) => !holds("/dev", place) && !holds(place, whole));
 }
@@ -196,6 +196,12 @@ export function movedPlaces(home: string, env: NodeJS.ProcessEnv): string[] {
 /** The places of `CREDENTIAL_PLACES` under `home`, and those the names of `env` move, each once. */
 export function credentialPlaces(home: string, env: NodeJS.ProcessEnv): string[] {
   return [...new Set([...placesOf(CREDENTIAL_PLACES.map((place) => join(home, place)), home), ...movedPlaces(home, env)])];
+}
+
+/** Those of `places` that no other of them holds, each once and each a real path. */
+export function outermost(places: readonly string[]): string[] {
+  const all = [...new Set(places)];
+  return all.filter((place) => !all.some((other) => other !== place && holds(other, place)));
 }
 
 /** Those of `folders` that one of `places` holds or is, each path a real one: a launch that refuses the reads in `places` gives these back. */
@@ -225,11 +231,12 @@ export interface OwnFolders {
  * git folder itself stands in a folder so named, it is read again whole, as
  * no command of the session would run otherwise. The names that by convention
  * hold no value, as `.env.example`, are read again wherever they are refused,
- * since a copy of a package or a checkout that holds one would fail.
+ * since a copy of a package or a checkout that holds one would fail. Without
+ * `examples` only the session's own are: a pattern that is read again wins over
+ * a folder that is refused whole (`unread-checkouts.ts`).
  */
-export function envReads(home: string, kept: readonly string[], own: OwnFolders): { unread: string[]; again: string[] } {
-  const all = [...new Set([realPlace(home, home), ...kept.map((folder) => realPlace(folder))])];
-  const folders = all.filter((folder) => !all.some((other) => other !== folder && holds(other, folder)));
+export function envReads(home: string, kept: readonly string[], own: OwnFolders, examples = true): { unread: string[]; again: string[] } {
+  const folders = outermost([realPlace(home, home), ...kept.map((folder) => realPlace(folder))]);
   const files = (folder: string): string[] => [join(folder, "**", ".env"), join(folder, "**", ".env.*")];
   const inside = (path: string): boolean => folders.some((folder) => holds(folder, path) && path.slice(folder.length).split(sep).some(isEnvFile));
   return {
@@ -237,7 +244,7 @@ export function envReads(home: string, kept: readonly string[], own: OwnFolders)
     again: [
       ...[own.worktree, ...(own.scratch === null ? [] : [own.scratch])].flatMap((folder) => [...files(folder), ...files(folder).map((file) => join(file, "**", "*"))]),
       ...[own.worktree, own.gitFolder].filter(inside),
-      ...folders.flatMap((folder) => ["example", "sample", "template", "dist"].map((kind) => join(folder, "**", `.env.${kind}`))),
+      ...(examples ? folders : []).flatMap((folder) => ["example", "sample", "template", "dist"].map((kind) => join(folder, "**", `.env.${kind}`))),
     ],
   };
 }

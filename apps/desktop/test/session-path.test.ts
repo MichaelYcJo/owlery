@@ -3,12 +3,15 @@
 // (`src/daemon/session-path.ts`, #2201), by which Claude Code starts programs
 // of its own outside its sandbox: a `git` that starts in the main checkout
 // for the folder it was called in, and macOS's own `security`. A session
-// that stands in the main checkout is given none.
+// that stands in the main checkout is given none. One in a repository Owlery
+// made for it is given the git that the main checkout picked, by its file
+// (#2247).
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { namesIn, OF_MACOS } from "../src/daemon/session-path";
+import { makeCommitRepository, removeCommitRepository } from "../src/daemon/commit-repository";
+import { namesFor, namesIn, OF_MACOS } from "../src/daemon/session-path";
 import { cleanups } from "./claude-adapter-cases";
 import { commitFile, git, temporaryRepository } from "./repositories";
 import { standInAsStarted } from "./stand-ins";
@@ -85,5 +88,41 @@ describe("the names first on a session's `PATH`", () => {
     namesIn(folder, repo);
     expect(statSync(file).mode & 0o777).toBe(0o700);
     expect(readdirSync(names).sort()).toEqual(["git", "security"]);
+  });
+
+  it("start, in a repository Owlery made, the git that the main checkout picked as the session started, and none that stands where its commands read nothing, in a folder apart from the worktrees' (#2247's S12)", async () => {
+    const { base, repo, worktree, shims, noted, folder } = shimmed();
+    const made = join(base, "made");
+    await makeCommitRepository(repo, made, { env: { PATH: process.env.PATH ?? "", HOME: base } });
+    cleanups.push(() => void removeCommitRepository(made));
+    const env = { HOME: base, PATH: `${shims}:/usr/bin:/bin` };
+    const picked = (names: string): string => /^exec '(.+)' "\$@"$/mu.exec(readFileSync(join(names, "git"), "utf8"))?.[1] ?? "";
+    const names = await namesFor(folder, made, repo, env, []);
+    const own = join(execFileSync("/usr/bin/git", ["--exec-path"], { encoding: "utf8" }).trim(), "git");
+    expect(picked(names)).toBe(own);
+    expect(readFileSync(noted, "utf8").split("\n").slice(0, 2)).toEqual(["main", repo]);
+    // A work item's session of the same main checkout keeps the script that asks anew.
+    expect(await namesFor(folder, worktree, repo, env, [])).toBe(namesIn(folder, repo));
+    expect(namesIn(folder, repo)).not.toBe(names);
+    // The file runs where the session calls it, with each argument as it was, and asks no shim.
+    rmSync(noted);
+    // Nor does it read the person's configuration, at which git would stop here.
+    writeFileSync(join(base, ".gitconfig"), "[core]\n\tnothing that reads\n");
+    const ran = (...args: string[]): string => execFileSync(join(names, "git"), args, { cwd: made, env: { HOME: base, PATH: `${names}:${env.PATH}` }, encoding: "utf8", timeout: STATE_MS });
+    expect([ran("rev-parse", "--show-toplevel"), ran("rev-parse", "--sq-quote", "a  b", "*")]).toEqual([`${made}\n`, " 'a  b' '*'\n"]);
+    rmSync(join(base, ".gitconfig"));
+    // A folder of `PATH` that the commands do not read is not asked, and a git that stands in one is not taken.
+    expect(await namesFor(folder, made, repo, env, [realpathSync(shims)])).toBe(names);
+    expect([picked(names), existsSync(noted)]).toEqual([own, false]);
+    const apart = join(base, "apart");
+    mkdirSync(join(apart, "core"), { recursive: true });
+    writeFileSync(join(apart, "core", "git"), "");
+    standInAsStarted(join(shims, "git"), `echo '${join(apart, "core")}'`);
+    await namesFor(folder, made, repo, env, []);
+    expect(picked(names)).toBe(join(apart, "core", "git"));
+    for (const [path, unread] of [[env.PATH, [apart]], [join(base, "nothing"), []]] as const) {
+      await namesFor(folder, made, repo, { ...env, PATH: path }, unread);
+      expect(picked(names)).toBe("/usr/bin/git");
+    }
   });
 });

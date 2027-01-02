@@ -810,7 +810,7 @@ describe("the role bundle", () => {
     for (const said of [
       "You make one judgment, for one work item or, where a window asks a release's proposal, for a repository and no work item, and your answer is that judgment.",
       "or a release's proposal, the number the release is planned to take and the order its issues run in. The last is made for a repository and belongs to no work item.",
-      "A release's proposal names no work item: its first line names a git repository Owlery made for your session, which holds the one commit the main checkout stands at and no other, and you work there.",
+      "A release's proposal names no work item: its first line names a git repository Owlery made for your session, which holds the one commit the main checkout stands at and no other, and you work there. The system refuses your commands the files of the main checkout and of every other folder Owlery keeps.",
       "Where your prompt names no work item's directory, as a release's proposal does, read in its place that repository's `CLAUDE.md` and the documents in which the repository states how it numbers its releases and orders their work, and the changes your prompt gives.",
       "A release's proposal is one block of the release and one block for each change your prompt gives.",
       "Owlery refuses an answer that holds no `number:` block or two, a version a release does not take, a version that does not stand above the last release's tag your prompt names, the version of a release your prompt names as not closed, a reference that names no change your prompt gives, and a change that no block names or two blocks name.",

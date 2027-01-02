@@ -174,6 +174,8 @@ describe("the `.env` files a session's commands read", () => {
     const folders = [real, join(elsewhere, "trees"), join(elsewhere, "repo"), join(elsewhere, "gone/two")];
     expect(envReads(home, kept, own)).toEqual({ unread: folders.flatMap(refused), again: [...again(own.worktree), ...again("/run/scratch/1-a"), ...folders.flatMap(examples)] });
     expect(envReads(home, [], { ...own, scratch: null })).toEqual({ unread: refused(real), again: [...again(own.worktree), ...examples(real)] });
+    // Without the examples, no file outside the session's own folders is read again (#2247).
+    expect(envReads(home, kept, own, false)).toEqual({ unread: folders.flatMap(refused), again: [...again(own.worktree), ...again("/run/scratch/1-a")] });
     // A folder beside the home by its spelling alone stands outside it.
     expect(envReads(home, [`${real}-2`], own).unread).toEqual([...refused(real), ...refused(`${real}-2`)]);
   });

@@ -45,6 +45,7 @@ import { type LimitValue, stageWindows } from "./stage-windows";
 import { type Stage, type Workflow, stageFor } from "./workflow";
 import { type WorkflowReader, bundleWorkflow } from "./workflow-choice";
 import { gitDirectoryOf, gitFolderOf, worktreeHead } from "./commit-reads";
+import { type CheckoutReads, checkoutReads } from "./unread-checkouts";
 import { worktreesRoot } from "./worktrees";
 
 /** Why a session of a role that writes the frame does not start: its file tools would have no folder to write in. A clause with no capital and no full stop, as a chain's stop and a refused start both take one. */
@@ -442,7 +443,10 @@ export class RoleSessionsSubject {
    * scratch folder and each example of one (`credential-places.ts#envReads`), its
    * worktree and git folder (`own`) where such a place holds them, and
    * what the adapter gives back for its agent's own start of each command
-   * (`RoleAdapter.start`). The run folder's `daemon.json` names
+   * (`RoleAdapter.start`). The orchestrator's at a judgment for a repository,
+   * which works in a repository of its own, read nothing at all in those
+   * folders but in its own and in the role bundle, and no example of a
+   * `.env` file but its own folder's (`unread-checkouts.ts`). The run folder's `daemon.json` names
    * the port and the token with which a client on the loopback, which the
    * sandbox lets a command reach, has the daemon act outside the sandbox as
    * a window would, and what a command prints of a credential reaches the
@@ -453,11 +457,14 @@ export class RoleSessionsSubject {
     const worktree = realpathSync.native(cwd);
     const home = this.options.homeFolder ?? homeOf(process.env);
     const places = [...(this.options.runDir === undefined ? [] : [realpathSync.native(this.options.runDir)]), ...credentialPlaces(home, process.env), ...this.accounts.accounts().map(({ folder }) => realPlace(folder))];
+    const kept = [this.options.worktreesRoot ?? worktreesRoot(process.env), ...this.store.repositories().flatMap(({ folder, workItems }) => [folder, ...workItems.map((item) => item.worktree)])];
     let gitFolder: string;
     let gitDirectory: string;
+    let whole: CheckoutReads | null;
     try {
       gitFolder = await gitFolderOf(cwd);
       gitDirectory = await gitDirectoryOf(cwd);
+      whole = await checkoutReads(cwd, home, kept, this.options.bundleDir === undefined ? [] : [this.options.bundleDir]);
     } catch (error) {
       throw new Error(noGitFolderSays(session.role, error));
     }
@@ -465,9 +472,8 @@ export class RoleSessionsSubject {
     const configured = grantOf(session.role).commands === "worktree" ? await configurationSources(cwd, process.env, { limitMs: gitLimitMs() }) : [];
     // The scratch folder is made only for a grant that names one (`role-grants.ts#commandPlaces`).
     const { commands, scratch } = commandPlaces(session.role, { worktree, gitFolder, gitDirectory, unread: places, configured }, () => (session.scratch = this.scratchFolders.make(session.info.id)));
-    const kept = [this.options.worktreesRoot ?? worktreesRoot(process.env), ...this.store.repositories().flatMap(({ folder, workItems }) => [folder, ...workItems.map((item) => item.worktree)])];
-    const { unread, again } = envReads(home, kept, { worktree, gitFolder, scratch });
-    return { commands: { ...commands, unread: [...commands.unread, ...unread], again, own: [worktree, gitFolder] }, scratch };
+    const { unread, again } = envReads(home, kept, { worktree, gitFolder, scratch }, whole === null);
+    return { commands: { ...commands, unread: [...commands.unread, ...(whole?.unread ?? []), ...unread], again: [...again, ...(whole?.again ?? [])], own: [worktree, gitFolder] }, scratch };
   }
 
   /** Settles the session's `over`, and removes its scratch folder, once, where it has one: the session's process has ended, or never started. A look for the folders an earlier daemon left follows, which nothing waits for. */
