@@ -461,6 +461,12 @@ export function firstRefusal(record: Pick<RoundRecord, "refusals">, what: string
   return `the reader refuses ${refusal.line === 0 ? "" : `line ${String(refusal.line)} of `}${what}: ${refusal.why}`;
 }
 
+/** `firstRefusal` of a record read at the branch's head, with what a person does about it: a record mended in the worktree alone reads as before. */
+export function refusedAtHead(record: Pick<RoundRecord, "refusals">, path: string): string | null {
+  const refused = firstRefusal(record, path);
+  return refused === null ? null : `${refused}. Mend the record and commit it, since Owlery reads it from the branch's last commit`;
+}
+
 /** The sentence of a chain that rests once the frame is committed and nothing is built, where the routing does not name a crafter. */
 export function framedSays(): string {
   return "The frame is committed, and the routing names your own session as the builder: build it in a Claude Code pane of the work item, and start the chain once the build is committed.";

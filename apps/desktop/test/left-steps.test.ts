@@ -23,7 +23,7 @@ import { readDecisionRecord, withAnswer, withDecision, withQuestion, withReversa
 import { backRecords, commitMarks } from "../src/daemon/inspection-sheet-records";
 import { inspectionAt } from "../src/daemon/inspection-state";
 import { stepsChange } from "../src/daemon/left-steps";
-import { commitInspection, commitVerdict, metBlock } from "./chain-roles";
+import { commitInspection, commitVerdict, inspectionWith, metBlock } from "./chain-roles";
 import { bytecode, check, cleanups, commitAll, rootedBuild, runsTheCheck, write } from "./pr-check-cases";
 import { DIRECTORY, merge, on, under } from "./pr-check-lapses";
 import { PR_CHECK_LIB } from "./record-texts";
@@ -196,6 +196,15 @@ describe("a change of decisions.md that leaves the inspection and the gate's run
       verdict(gatedWith(made, (text) => text.replaceAll("\n", "\r\n")), [step("inspector")]);
       later(made, taken(2));
       expect(git(made.repo, "show", `HEAD:${RECORD}`)).toContain("state: taken\r\n");
+    }],
+    ["a cleared verdict whose commit adds a step, below a section that left a fence open in a list, which a fence of its own prose would end (S39 of #2237)", held, (made) => {
+      const { repo, gate } = made;
+      verdict(made, [], "withheld reason: the greeting has no end");
+      write(repo, INSPECTION, textOf(repo, INSPECTION).replace(/^```(?:iadd|aicd)$/mu, (opener) => `- \`\`\`\`md\n  a\n${opener}`));
+      commitAll(repo, "docs: note the inspection");
+      record(repo, step("inspector"));
+      write(repo, INSPECTION, inspectionWith(textOf(repo, INSPECTION), "1-x", 2, `${gate} against main`).replace("## Run 2\n", "## Run 2\n\n````\na\n````\n"));
+      commitAll(repo, "chore: record the inspector's verdict");
     }],
     ["a mark on a side branch whose merge keeps the first parent's text", held, (made) => {
       const { repo } = made;

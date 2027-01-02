@@ -3,15 +3,15 @@
 // Python, on GitHub, where the daemon does not run: this module follows the
 // grammar of `pr-check/lib/fields.py`, and `test/record-blocks.test.ts` hands
 // one set of fixtures to both readers and compares what they return. A change
-// to the grammar is a change to both, with a fixture for it in that case. The
-// module reads a text's lines, and which of them stand inside a fence or a
-// comment, through `markdown-walk.ts`.
+// to the grammar is a change to both, with a fixture for it in that case.
 //
-// A block is a fenced code block outside every other fence, whose opener is
-// the line of three backticks and `iadd`, or of three backticks and `aicd`
-// (the method's new name, AICD), and nothing else. The two openers are read
-// alike and this module writes `aicd`. Each line inside it
-// is `<key> <value>`, the key spelt with its colon, or the key alone where its
+// A block is a fenced code block whose opener is the line of three backticks
+// and `iadd`, or of three backticks and `aicd` (the method's new name, AICD),
+// and nothing else. The two openers are read alike and this module writes
+// `aicd`. Which of a record's lines are a block, which a quotation, and which
+// block is refused for where it stands is the rule of `record-lines.ts`; this
+// module reads what a block's lines say. Each line inside a block is
+// `<key> <value>`, the key spelt with its colon, or the key alone where its
 // shape takes nothing. The first line's key names the block's kind among the
 // kinds the caller gives.
 //
@@ -26,18 +26,14 @@
 // two share use none: the inspector's verdict, a check's run, and the four
 // kinds of a round record.
 //
-// It imports the walk's module alone and reads no file, so a test and the
-// daemon read alike.
+// It reads no file, so a test and the daemon read alike.
 
-import { COMMENT_OPENER, FENCE_RUN, NOT_SPACE, SPACE, SPACES, containerOf, gfmLines, leftStripped, stripped, walk } from "./markdown-walk";
+import { NOT_SPACE, SPACE, gfmLines, stripped } from "./markdown-walk";
+import { recordLines } from "./record-lines";
 
 /** The one line that opens a block. */
 export const OPENER = "```aicd";
 const FENCE = "```";
-/** The lines that open a block, each spelt as its own literal and none taken from `OPENER`, the one this module writes, so a change of the opener it writes changes no opener it reads (`pr-check/lib/fields.py#OPENERS`). */
-const OPENERS_READ: readonly string[] = ["```iadd", "```aicd"];
-/** The info strings of those openers, as the words of a fence like a block. */
-const INFOS_READ: readonly string[] = ["iadd", "aicd"];
 
 // ---------------------------------------------------------------------------
 // The kinds.
@@ -82,11 +78,13 @@ export interface Block {
   fields: Map<string, Field[]>;
 }
 
-/** A refusal at its 1-based line. `block` is the opener's line of the block it refused, or null for a refusal outside every block. */
+/** A refusal at its 1-based line. `block` is the opener's line of the block it refused, and `unplaced` says whether the block was refused for where it stands (`record-lines.ts`), its lines unread, or the refusal names a fence or HTML that never closes, or a line no block reads below (`inspection-runs.ts`), whose line `block` is then. `mayBeOwn` is `record-lines.ts#RecordLines`'s. */
 export interface Refusal {
   line: number;
   why: string;
-  block: number | null;
+  block: number;
+  unplaced?: true;
+  mayBeOwn?: true;
 }
 
 /** A notice at its 1-based line: something named as not read, on which nothing is decided. */
@@ -762,10 +760,6 @@ export const CLOSING_MEMO_BLOCK = kind(
 // What each refusal and notice says. The sentences shared with the Python
 // reader are its own, word for word, and the fixtures compare them.
 
-export const UNCLOSED = "a fence opened here never closes, so every line after it is hidden from the reader";
-export const COMMENT_LINE = "the line begins with `<!--`, and a record carries no HTML comment: the check reads one as text, so delete the comment";
-export const UNSURE =
-  "the walk cannot place this fence line: a line above it opens an HTML block, or a fence stands in a list item, a block quote or an indent, so it opens no `aicd` block; write each fence at the start of its line";
 const LINE_BREAK = "a value holds a line break, and a block's line holds one field";
 
 /** The words in backticks as a list in prose: `a`, `b` and `c`, with another word than "and" before the last where `last` names one. */
@@ -823,42 +817,28 @@ export function blockOf(content: readonly string[], opener: number, kinds: reado
 
 /**
  * Every block of the text whose lines all parse as one of the kinds, in the
- * file's order, with each refusal in line order and each notice. A refused
- * block is not returned, and nothing is decided on a notice.
+ * file's order, with each refusal in line order and each notice. A block
+ * refused for where it stands (`record-lines.ts`) or for what it says is not
+ * returned, and nothing is decided on a notice.
  */
 export function read(text: string, kinds: readonly Kind[]): BlocksRead {
-  const lines = gfmLines(text);
-  const walked = walk(lines);
+  return readLines(gfmLines(text), kinds);
+}
+
+/** `read` of the lines of a file, or of a part of one that stands below `above` of its lines: each line number is the file's. */
+export function readLines(lines: readonly string[], kinds: readonly Kind[], above = 0): BlocksRead {
+  const placed = recordLines(lines, undefined, above);
   const blocks: Block[] = [];
-  const refusals: Refusal[] = [];
-  const notices: Notice[] = [];
-  const inside = new Set<number>();
-  for (const first of [...walked.opens.keys()].sort((a, b) => a - b)) {
-    let last = first + 1;
-    while (last + 1 < lines.length && walked.kinds[last + 1] === "fence" && !walked.opens.has(last + 1)) last += 1;
-    for (let index = first; index <= last; index += 1) inside.add(index);
-    if (OPENERS_READ.includes(lines[first] ?? "")) {
-      const got = blockOf(lines.slice(first + 1, last), first + 1, kinds);
-      if ("why" in got) refusals.push(got);
-      else blocks.push(got);
-      continue;
-    }
-    // Python folds the case of the word. For the four letters of `iadd` and of `aicd` lower case does the same: upper case and back would also turn a dotless i into an i, which Python's fold keeps.
-    const word = stripped(walked.opens.get(first) ?? "").split(SPACES)[0] ?? "";
-    if (INFOS_READ.includes(word.toLowerCase())) {
-      notices.push({
-        line: first + 1,
-        why: `not read: \`${lines[first]}\` opens a fence like an \`aicd\` block and is not one, so its lines are no fields; an \`aicd\` block opens with three backticks and \`aicd\` or \`iadd\` alone on the line`,
-      });
-    }
+  const refusals: Refusal[] = placed.refusals.map(({ index, ...said }) => ({ line: above + index + 1, block: above + index + 1, unplaced: true, ...said }));
+  for (const { first, last } of placed.blocks) {
+    const got = blockOf(lines.slice(first + 1, last), above + first + 1, kinds);
+    if ("why" in got) refusals.push(got);
+    else blocks.push(got);
   }
-  const unclosed = new Set(walked.unclosed);
-  for (const index of walked.unclosed) refusals.push({ line: index + 1, why: UNCLOSED, block: null });
-  for (const [index, line] of lines.entries()) {
-    if (inside.has(index) || unclosed.has(index)) continue;
-    if (leftStripped(line).startsWith(COMMENT_OPENER)) refusals.push({ line: index + 1, why: COMMENT_LINE, block: null });
-    else if (walked.uncertain[index] && FENCE_RUN.test(line.slice(containerOf(line).length))) refusals.push({ line: index + 1, why: UNSURE, block: null });
-  }
+  const notices = placed.notices.map((index) => ({
+    line: above + index + 1,
+    why: `not read: \`${lines[index] ?? ""}\` opens a fence like an \`aicd\` block and is not one, so its lines are no fields; an \`aicd\` block opens with three backticks and \`aicd\` or \`iadd\` alone on the line`,
+  }));
   refusals.sort((a, b) => a.line - b.line || (a.why < b.why ? -1 : a.why > b.why ? 1 : 0));
   return { blocks, refusals, notices };
 }

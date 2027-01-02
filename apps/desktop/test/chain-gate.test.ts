@@ -575,10 +575,10 @@ describe("the broad gate of a work item's chain", () => {
     const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: givenSettled, gateCommand: gate, gateEnv: env({ OUT: out }), roleAdapter: roles({ proofer: clean }) });
     const a = workItems[0]!;
     const base = a.baseCommit ?? "";
-    writeFileSync(join(out, "note"), "A note.\n<!-- hidden -->\n");
+    writeFileSync(join(out, "note"), "A note.\n```aicd\n");
     expect(await c.startChain(a.id)).toBe("done");
     const refused = await c.chain(a.id, "stopped");
-    expect(refused.says).toBe(stoppedSays("gate", 1, "the notes the broad gate's command left hold a line Owlery cannot read, line 2: the line begins with `<!--`, and a record carries no HTML comment: the check reads one as text, so delete the comment"));
+    expect(refused.says).toBe(stoppedSays("gate", 1, "the notes the broad gate's command left hold a line Owlery cannot read, line 2: the block opened here has no closing line above the next block or the end of the file: end it with a line of three backticks"));
     expect(existsSync(join(a.worktree, GATE_PATH))).toBe(false);
     expect(subjects(a.worktree)).toEqual(TO_ROUND_1);
     const at = head(a.worktree);

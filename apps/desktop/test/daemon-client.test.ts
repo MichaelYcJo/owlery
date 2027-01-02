@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildOf, type Discovery, readDiscovery } from "../src/daemon/discovery";
 import { DaemonEnded, daemonForLoad, ensureDaemon, otherBuild, stopDaemon } from "../src/main/daemon-client";
+import { DaemonStands } from "../src/main/held-daemon";
 import { alive } from "./built-app";
 import { asDaemonScript } from "./held-daemon-process";
 import { recordReading } from "./recorded-times";
@@ -46,12 +47,12 @@ afterEach(() => {
 });
 
 /** Calls `ensureDaemon`, and gives what it rejected with, whether that was a `DaemonEnded`, and how long it took. */
-async function refusal(runDir: string, daemonScript: string, timeoutMs?: number, notifier?: string): Promise<{ message: string; ended: boolean; ms: number }> {
+async function refusal(runDir: string, daemonScript: string, timeoutMs?: number, notifier?: string): Promise<{ message: string; ended: boolean; names: number | undefined; ms: number }> {
   const started = Date.now();
   try {
     await ensureDaemon(runDir, daemonScript, timeoutMs, notifier);
   } catch (error) {
-    return { message: (error as Error).message, ended: error instanceof DaemonEnded, ms: Date.now() - started };
+    return { message: (error as Error).message, ended: error instanceof DaemonEnded, names: error instanceof DaemonStands ? error.pid : undefined, ms: Date.now() - started };
   }
   throw new Error("ensureDaemon resolved");
 }
@@ -180,7 +181,7 @@ function silentHolder(dir: string, env: NodeJS.ProcessEnv = {}): Promise<number>
 /** What a start says of a process that holds the folder and does not answer: which it is, what can hold it up, and the ways out. */
 function silentIn(dir: string, pid: number | undefined): string {
   const [which, end] = pid === undefined ? ["", "restart the Mac"] : [` It is process ${pid}.`, 'choose "Quit Owlery Completely…" in the Owlery menu, which can end the process, and open Owlery again'];
-  return `Owlery's background process does not answer.${which} A disk or a network folder that does not answer can hold it up. Eject or disconnect that one, then quit Owlery and open it again. If the process still does not answer, ${end}. See ${join(dir, "daemon.log")}`;
+  return `Owlery's background process does not answer.${which} A disk or a network folder that does not answer can hold it up. Eject or disconnect that one. Owlery connects by itself once the process answers. If it still does not answer, ${end}. See ${join(dir, "daemon.log")}`;
 }
 
 /** How many times a script of `holds` started on the folder. */
@@ -238,8 +239,9 @@ describe("ensureDaemon on a run folder another daemon holds", () => {
     const dir = scratch();
     const holder = await silentHolder(dir, unnamed ? { OWLERY_HOLDER_UNNAMED: "1" } : {});
     const waitMs = 1500;
-    const { message, ended, ms } = await refusal(dir, holds(dir), waitMs);
+    const { message, ended, names, ms } = await refusal(dir, holds(dir), waitMs);
     expect(message).toBe(silentIn(dir, unnamed ? undefined : holder));
+    expect(names).toBe(unnamed ? undefined : holder);
     expect(ended).toBe(false);
     expect(ms).toBeGreaterThanOrEqual(waitMs);
     expect(alive(holder)).toBe(true);
@@ -364,7 +366,7 @@ describe("stopDaemon", () => {
     const { pid, port } = await standingIn(dir, "t", `require("node:fs").appendFileSync(require("node:path").join(process.env.OWLERY_RUN_DIR, "signals"), "t");`);
     names(dir, { port, token: "t", pid });
     const started = Date.now();
-    await expect(stopDaemon(dir, 400)).rejects.toThrow(new Error(`Owlery's background process did not stop. It is process ${pid}.`));
+    await expect(stopDaemon(dir, 400)).rejects.toThrow(new DaemonStands(`Owlery's background process did not stop. It is process ${pid}.`, pid));
     expect(Date.now() - started).toBeGreaterThanOrEqual(400);
     expect(alive(pid)).toBe(true);
     expect(readFileSync(join(dir, "signals"), "utf8")).toBe("t");
@@ -521,7 +523,7 @@ describe("daemonForLoad", () => {
     const dir = scratch();
     const stays = await standingIn(dir, "stays", NOTES_SIGTERM, IDLE);
     names(dir, { port: stays.port, token: "stays", pid: stays.pid });
-    await expect(load(dir, thisBuild(dir), new Set(), { stopMs: 400 })).rejects.toThrow(new Error(`Owlery's background process did not stop. It is process ${stays.pid}.`));
+    await expect(load(dir, thisBuild(dir), new Set(), { stopMs: 400 })).rejects.toThrow(new DaemonStands(`Owlery's background process did not stop. It is process ${stays.pid}.`, stays.pid));
     expect(readFileSync(join(dir, "signals"), "utf8")).toBe("t");
     expect(existsSync(join(dir, "this-build-started"))).toBe(false);
     expect(readDiscovery(dir)?.pid).toBe(stays.pid);

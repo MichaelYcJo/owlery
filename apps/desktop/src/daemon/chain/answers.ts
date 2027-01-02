@@ -12,7 +12,7 @@ import type { PermissionAction } from "../adapters/adapter";
 import { isFindingStep } from "../../shared/finding-step";
 import { opensReturned } from "../../shared/returned-step";
 import { ASK_BLOCK, CLOSING_BLOCK, LEAVES_BLOCK, type Block, type Kind, field } from "../record-blocks";
-import { type FindingsRecord, type RecordClose, withCloses } from "../record-closes";
+import { type FindingsRecord, type RecordClose, closeRefused, withCloses } from "../record-closes";
 import { REFUSAL_RULES, type RefusalRule } from "../role-grants";
 import { type Close, type Reference, type RoundRecord, readRoundRecord } from "../round-record";
 import { INSPECTION_FILE } from "../inspection-records";
@@ -246,7 +246,9 @@ function references(record: RoundRecord): Reference[] {
  * `ChainStop`, which says which, where the answer holds no such line, where
  * that heading names another round or another directory, where the reader
  * refuses a line, where the `target:` line is not the one the prompt gave,
- * where a finding holds a close block, where a `confirms:`, a `reopens:`, a
+ * where a finding holds a close block, where a close written under a finding
+ * would not be read (`record-closes.ts#closeRefused`), which a fix pass would
+ * otherwise meet once it was paid for, where a `confirms:`, a `reopens:`, a
  * `regression:` or a `recurs:` line names anything in the first record, a
  * round that is no earlier record of the work item, or a finding the record
  * it names does not hold, and, in a verifying round, where a `fixed` or
@@ -274,6 +276,8 @@ export function roundRecordOf(answer: string, given: { round: number; workItem: 
   if (record.target?.said !== given.target) throw new ChainStop(`its record's target line reads \`${record.target?.said ?? ""}\`, and the round was given \`${given.target}\``);
   const closed = record.findings.find((finding) => finding.close !== null);
   if (closed !== undefined) throw new ChainStop(`its record holds a close block under finding ${String(closed.number)}, and a round writes none: the fix pass closes a finding`);
+  const closeless = closeRefused(text, ROUND_PASS);
+  if (closeless !== null) throw new ChainStop(`its record would not take the fix pass's close of finding ${String(closeless.finding)}: ${closeless.why}`);
   for (const reference of references(record)) {
     const said = `its record names \`round-${String(reference.round)}${reference.finding === null ? "" : `#${String(reference.finding)}`}\` at line ${String(reference.line)}`;
     if (given.earlier.length === 0) throw new ChainStop(`${said}, and the first record names no earlier round: what it confirms is prose`);

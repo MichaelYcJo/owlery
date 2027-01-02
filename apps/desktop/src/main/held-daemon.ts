@@ -34,23 +34,34 @@ export interface Holder {
 /** What two looks at a run folder's hold gave: nobody holds it, another process took it or wrote its id between the two, or one process holds it, named where its id is known to be its own. */
 export type HeldBy = { by: "nobody" } | { by: "changed" } | { by: "one"; holder: Holder | undefined };
 
+/** A rejection whose sentence says that a process of Owlery's stands, and names it where its id is known. The look after a failed start tells the window once that process has ended (./daemon-look). */
+export class DaemonStands extends Error {
+  constructor(
+    message: string,
+    readonly pid: number | undefined,
+  ) {
+    super(message);
+  }
+}
+
 /** The rejection of a stop whose daemon did not hear it, which the person can answer with its end. The message is what the window shows where no dialog asks. */
-export class DaemonHeld extends Error {
-  constructor(readonly pid: number) {
-    super(silentSays(pid));
+export class DaemonHeld extends DaemonStands {
+  constructor(override readonly pid: number) {
+    super(silentSays(pid), pid);
   }
 }
 
 /**
  * What the window shows where a daemon holds the run folder and does not
- * answer: the process, what can hold it up, and the two ways out. Where the
- * process is not known, the menu's entry cannot end it, and a restart of the
- * Mac stands in its place.
+ * answer: the process, what can hold it up, that the window connects by
+ * itself once it answers (`src/renderer/connect.ts`), and the way out where
+ * it does not. Where the process is not known, the menu's entry cannot end
+ * it, and a restart of the Mac stands in its place.
  */
 export function silentSays(pid: number | undefined): string {
   const which = pid === undefined ? "" : ` It is process ${String(pid)}.`;
   const end = pid === undefined ? "restart the Mac" : 'choose "Quit Owlery Completely…" in the Owlery menu, which can end the process, and open Owlery again';
-  return `Owlery's background process does not answer.${which} A disk or a network folder that does not answer can hold it up. Eject or disconnect that one, then quit Owlery and open it again. If the process still does not answer, ${end}.`;
+  return `Owlery's background process does not answer.${which} A disk or a network folder that does not answer can hold it up. Eject or disconnect that one. Owlery connects by itself once the process answers. If it still does not answer, ${end}.`;
 }
 
 /** The rejection of a stop, or of an end by force, where a process holds the run folder and which one it is cannot be told, so nobody is signalled. */
@@ -179,7 +190,7 @@ export async function askHolder(runDir: string, holder: Holder, stopMs: number):
 }
 
 /** The rejection of a stop whose daemon heard it and still stands once the wait is over. */
-export const outlived = (pid: number): Error => new Error(`Owlery's background process did not stop. It is process ${String(pid)}.`);
+export const outlived = (pid: number): DaemonStands => new DaemonStands(`Owlery's background process did not stop. It is process ${String(pid)}.`, pid);
 
 /**
  * Ends by force the daemon `pid` that did not hear a stop, at the person's
@@ -212,5 +223,5 @@ export async function endHeldDaemon(runDir: string, pid: number, stopMs: number,
   if (!signals(runDir, holder, "SIGKILL")) return;
   const ended = await doneBy(gone, Date.now() + KILLED_MS);
   if (children !== null) await endChildren(pid, children);
-  if (!ended) throw new Error(standsSays(pid));
+  if (!ended) throw new DaemonStands(standsSays(pid), pid);
 }

@@ -161,7 +161,7 @@ const BATCH_HELD_ONE = "the record holds a question asked in the batch, so this 
  * build of Owlery that does not read a stage's question gives its id again,
  * and what that build wrote, a step left for the person among it, still reads.
  */
-function blocksOf(text: string): { blocks: Block[]; refusals: { line: number; why: string; block: number | null }[]; notices: { line: number; why: string }[] } {
+function blocksOf(text: string): { blocks: Block[]; refusals: { line: number; why: string; block: number }[]; notices: { line: number; why: string }[] } {
   const got = read(text, KINDS);
   const seen = new Set<number>();
   const asked = new Set<number>();
@@ -391,7 +391,6 @@ function idsOf(text: string): number[] {
   // The block of a batch that held no question holds no id.
   const ids = got.blocks.filter((block) => block.kind !== BATCH_BLOCK).map(idOf);
   for (const refusal of got.refusals) {
-    if (refusal.block === null) continue;
     const named = /^(?:decision|question|ask|step): ([1-9][0-9]{0,14})(?: |$)/.exec(lines[refusal.block] ?? "")?.[1];
     if (named !== undefined) ids.push(Number(named));
   }

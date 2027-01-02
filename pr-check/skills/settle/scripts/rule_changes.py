@@ -27,8 +27,8 @@ This module places no operation and writes no file.
 Headings and fences are read through `lib/lines.py` (`live_lines`,
 `heading_level`, `liveness`, `blank_fences`, `comment_lines`) and a text's
 lines through `lib/blocks.py#gfm_lines`, each loaded on first use, so this
-module spells no fence or heading rule of its own. A design is a
-record and carries no HTML comment, so `parse` reads it with no comment
+module spells no fence or heading rule of its own. A design's
+`## Rule changes` carries no HTML comment, so `parse` reads it with no comment
 state and refuses a section line that begins with `<!--`; `headings`
 keeps the comment state for `section_lines`, which reads the policy
 documents.
@@ -119,8 +119,8 @@ def blocks():
 
 
 def fields():
-    """`lib/fields.py`, whose `COMMENT_LINE` is what a reader of a record says
-    of a line that opens an HTML comment, loaded on first use."""
+    """`lib/fields.py`, whose `COMMENT_LINE` is what `parse` says of a line that
+    opens an HTML comment, loaded on first use."""
     import sibling
 
     return sibling.load(FIELDS)

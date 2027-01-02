@@ -116,8 +116,8 @@ not judged (`carried_by`). The arms are eleven:
                 read names none and is printed
                 (`lib/config.py#test_runner`, `runner_at`)
   inspection    the last verdict block of `inspection.md`, the newest run of
-                the inspector, read through `lib/fields.py`, names a commit
-                HEAD descends from after which no path the pull request
+                the inspector, read run by run (`lib/inspection_runs.py`),
+                names a commit HEAD descends from after which no path the pull request
                 still changes moved at HEAD outside the closing records
                 (`trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md`
                 and each `pr.<lang>.md` directly in the work item's directory,
@@ -138,7 +138,8 @@ not judged (`carried_by`). The arms are eleven:
                 its `Verdict:` reads `cleared`, and its `inspected-by:`
                 session is none of its `built-by:` sessions; an inspection
                 with no
-                verdict block, or with a line the reader refuses, fails;
+                verdict block, or with a line the reader refuses, a newer
+                section that holds no verdict that reads among them, fails;
                 and where `Accepted inspectors` of the records root's
                 `config.json` stands at the commit `--baseline` names, never
                 at HEAD, the module the block's `inspector:` line names is
@@ -219,8 +220,8 @@ A refusal of a line inside a block of a round record, `inspection.md` or
 `trail/gate.md`, of an operation of `## Rule changes`, and of a line of
 `pr.md` ends with the release of Owlery this check is and the releases the
 work item's records name as their writer (`with_releases`, `lib/writer.py`), so that a line a newer
-release writes does not read as a mistake in the record. A refusal of the
-Markdown around them, such as a fence that never closes or a comment line, and
+release writes does not read as a mistake in the record. A refusal of where a
+block stands, such as one inside a comment (`lib/record_lines.py`), and
 one of a state, such as an inspection that lapsed, ends with no such sentence.
 
 Usage:
@@ -285,6 +286,7 @@ LIB = os.path.join(HERE, "..", "..", "..", "lib")
 READER = "lib/lines.py"
 ROUTING = "lib/routing.py"
 FIELDS_READER = "lib/fields.py"
+RECORD_LINES_READER = "lib/record_lines.py"
 RULE_CHANGES_READER = "skills/settle/scripts/rule_changes.py"
 # `.github/scripts/rules.py`, the one reader of a `check:` line, which
 # `rules.py --check` runs over the rule files. The workflow clones this
@@ -431,6 +433,11 @@ try:
     BLOCKS = sibling.load("lib/blocks.py")
     # `lib/fields.py`, the one reader of a record's `aicd` blocks.
     FIELDS = sibling.load(FIELDS_READER)
+    # `lib/record_lines.py`, which says where a record's blocks stand and
+    # which of its lines hold its headings.
+    RECORD_LINES = sibling.load(RECORD_LINES_READER)
+    # `lib/inspection_runs.py`, which reads an inspection run by run.
+    INSPECTION_RUNS = sibling.load("lib/inspection_runs.py")
     # `lib/gitcmd.py`, which builds every git command `git` runs and spells
     # a path as git does.
     GITCMD = sibling.load("lib/gitcmd.py")
@@ -497,6 +504,13 @@ SECOND_NUMBER = (
 NO_FINDING_BLOCK = (
     "no finding block: under its heading a finding holds one `aicd` block "
     f"opening with `severity:`, as `{ROUND_TEMPLATE}` shows"
+)
+SKIPPED = (
+    "no finding {number} is read, since its heading stands between two lines "
+    "of tildes or of four or more backticks that read as a quotation, and the "
+    "record numbers a finding above {number} outside one: end each fence above "
+    "the heading with as many marks as it opens with, or, for an example or a "
+    "finding of another round, quote it behind `>`"
 )
 SECOND_BLOCK = "a second {kind} block: a finding holds one"
 INSIDE = "a {kind} block inside a finding: it stands outside every finding"
@@ -855,14 +869,14 @@ def location_paths(value):
 
 
 def sections_of(reader, lines, heading):
-    """The index of every heading of already-`readable` lines that reads
+    """The index of every heading of a record's shown lines that reads
     HEADING."""
     return [i for i, said in reader.headings(lines) if said.strip() == heading]
 
 
 def finding_spans(reader, lines):
     """`((start, end), [(first, stop)], error)` for the one `## Findings`
-    section of already-`readable` lines: where it stands, and each `### `
+    section of a record's shown lines: where it stands, and each `### `
     section in it, from its heading to the next. `error` is the refusal for
     a record with no such section or with two, and the spans are then
     empty."""
@@ -888,11 +902,28 @@ def finding_number(heading):
     return int(found["number"]) if found else None
 
 
-# The refusals `lib/fields.py` makes of a line outside every block. A
-# refusal of a block's line leaves the finding holding it unread, and these
-# do not; the last two hide every block below their line.
-HIDING = (FIELDS.UNCLOSED, FIELDS.UNSURE)
-NOT_A_BLOCK_LINE = (FIELDS.COMMENT_LINE, *HIDING)
+def skipped_findings(reader, text, held):
+    """`(line, why)` of each finding a quotation of TEXT holds, with its
+    block, whose number HELD, those of the findings outside every quotation,
+    skip: two fences closed with the wrong line can hold a finding of the
+    record between them. One whose number none follows may be an example, and
+    nothing says so."""
+    lines = BLOCKS.gfm_lines(text or "")
+    skipped = []
+    for first, last in RECORD_LINES.record_lines(lines).quotations:
+        heading = None
+        for index in range(first + 1, last):
+            line = lines[index]
+            if reader.heading_level(line) is not None:
+                number = finding_number(line.strip())
+                goes_on = number is not None and any(each > number for each in held)
+                heading = (index, number) if goes_on and number not in held else None
+            elif heading is not None and line in RECORD_LINES.OPENERS:
+                at, number = heading
+                said = SKIPPED.format(number=number)
+                skipped.append((at + 1, f"{lines[at].strip()} {DASH} {said}"))
+                heading = None
+    return skipped
 
 
 def releases(root, item):
@@ -908,13 +939,10 @@ def releases(root, item):
 
 def with_releases(root, item, text, kinds, problems):
     """PROBLEMS, `[(path, line, why)]` of the record TEXT holding KINDS, with
-    `releases` after each that stands where `lib/fields.py` refuses a line
+    `releases` after each that stands where the reader refuses a line
     inside a block, or a block for what it lacks."""
-    inside = {
-        line
-        for line, why in FIELDS.read(text or "", kinds).refusals
-        if why not in NOT_A_BLOCK_LINE
-    }
+    read = read_of(text or "", kinds)
+    inside = {line for line, _why in read.refusals} - read.unplaced
     return [
         (rel, line, f"{why}. {releases(root, item)}" if line in inside else why)
         for rel, line, why in problems
@@ -935,11 +963,11 @@ def round_read(reader, text, rel):
     with no round block, where nothing else was refused, is refused with
     `NO_ROUND_BLOCK` alone and read no further: it is a record of an older
     shape, or one written past the template. A finding with an error is not
-    in the list, nor one holding a block line the reader refused or a block
-    out of its place. Below a fence that never closes, or one the walk could
-    not place, no block is read: a finding reaching it is read for the
-    blocks above it, and what it lacks is not refused again."""
-    lines = reader.readable(text or "")
+    in the list, nor one holding a block the reader refused or one out of
+    its place, and the findings around it are read. The headings stand on the
+    lines `lib/record_lines.py` shows, by the rule the blocks are found by, so
+    a finding and its block are never placed by two readings."""
+    lines = RECORD_LINES.shown_lines(text)
     read = FIELDS.read(text or "", FIELDS.ROUND_RECORD)
     section, spans, error = finding_spans(reader, lines)
     held = {finding_number(lines[first].strip()) for first, _stop in spans}
@@ -958,17 +986,12 @@ def round_read(reader, text, rel):
     errors, spoilt = [], set()
     for line, why in read.refusals:
         k = span_of(line)
-        if k is not None and why not in NOT_A_BLOCK_LINE:
+        if k is not None:
             spoilt.add(k)
             why = led(k, why)
         errors.append((rel, line, why))
-    # Below a fence that never closes, which a renderer runs to the end of
-    # the file, or one the walk could not place, no block is read.
-    blind = min((line for line, why in read.refusals if why in HIDING), default=None)
     outside, inside, rounds, confirms = [], {k: [] for k in range(len(spans))}, [], []
     for block in read.blocks:
-        if blind is not None and block.line > blind:
-            continue
         k = span_of(block.line)
         in_finding = block.kind in (FIELDS.FINDING_BLOCK, FIELDS.CLOSE_BLOCK)
         if k is None and in_finding:
@@ -1001,7 +1024,7 @@ def round_read(reader, text, rel):
     if error:
         errors.append((rel, *error))
     found, numbers = [], set()
-    for k, (first, stop) in enumerate(spans):
+    for k, (first, _stop) in enumerate(spans):
         heading = lines[first].strip()
         number = finding_number(heading)
         if number is None or number in numbers:
@@ -1012,10 +1035,10 @@ def round_read(reader, text, rel):
         if k in spoilt:
             continue
         finding, said = finding_of(rel, heading, number, first, inside[k])
-        if blind is None or blind > stop:
-            errors.extend(said)
+        errors.extend(said)
         if finding is not None:
             found.append(finding)
+    errors += [(rel, *each) for each in skipped_findings(reader, text, held)]
     errors.sort(key=lambda error: error[1])
     round_block = rounds[0] if rounds else None
     return Parsed(
@@ -1077,7 +1100,7 @@ def finding_of(rel, heading, number, first, blocks):
 def record_findings(reader, text, rel):
     """`(findings, errors)` of one round record through `round_read`: the
     one reader the arm and the panel read a record
-    through, so a comment line, a fence that hides blocks, or a record
+    through, so a block refused for where it stands, or a record
     naming no commit it reviewed, fails closed for each of them."""
     parsed = round_read(reader, text, rel)
     return parsed.findings, parsed.errors
@@ -2045,7 +2068,7 @@ def confirmations(root, item):
     no such file or the file holds no verdict block the reader reads. What
     the reader refuses in it is the inspection arm's to name."""
     text = read_record(root, f"{item}/{INSPECTION_FILE}")
-    found = FIELDS.read(text, FIELDS.INSPECTION).blocks if text else []
+    found = INSPECTION_RUNS.read(text).blocks if text else []
     return FIELDS.lines(found[-1], FIELDS.CONFIRMS) if found else []
 
 
@@ -2282,10 +2305,10 @@ def inspection_original(text, rel, sha, config):
     commit` of the migration config at CONFIG: a newest block with no such
     line, at its opener, and one naming a commit that is not a prefix of SHA
     and of which SHA is not a prefix, at its line. An earlier block's line
-    stands for no later run. An inspection `lib/fields.py`
+    stands for no later run. An inspection the reader
     refuses, or one holding no verdict block, is the inspection arm's
     refusal, and none is added here."""
-    found = FIELDS.read(text, FIELDS.INSPECTION)
+    found = INSPECTION_RUNS.read(text)
     if found.refusals or not found.blocks:
         return []
     newest = found.blocks[-1]
@@ -2350,11 +2373,19 @@ NO_RUN_BLOCK = (
 )
 
 
+def read_of(text, kinds):
+    """`lib/fields.py#Read` of the record TEXT holding KINDS: an inspection
+    run by run (`lib/inspection_runs.py`), and any other record whole."""
+    if kinds is FIELDS.INSPECTION:
+        return INSPECTION_RUNS.read(text)
+    return FIELDS.read(text, kinds)
+
+
 def blocks_of(rel, text, kinds, notices=None):
     """`(blocks, problems)` of the record REL holding KINDS, read through
-    `lib/fields.py`: every block, and each line it refuses as
+    `read_of`: every block, and each line it refuses as
     `(rel, line, why)`. Each fence it names as not read goes to NOTICES."""
-    found = FIELDS.read(text, kinds)
+    found = read_of(text, kinds)
     if notices is not None:
         notices.extend((rel, line, why) for line, why in found.notices)
     return found.blocks, [(rel, line, why) for line, why in found.refusals]
@@ -2550,8 +2581,9 @@ INSPECTOR_BUILT = (
 
 def inspection(reader, root, item, base, notices=None, behind=None):
     """[(path, line, problem)] for the work item's `inspection.md`: absent, a
-    line `lib/fields.py` refuses, a fence nobody closed and a line that
-    begins with `<!--` among them, no verdict block, or a newest block, the
+    line the reader refuses (`lib/inspection_runs.py`), a block nobody closed,
+    one inside a comment and a newer section that holds no verdict that reads
+    among them, no verdict block, or a newest block, the
     last, naming a commit HEAD does not hold, or one after which a path the
     pull request still changes against BASE, the check's baseline, moved at
     HEAD outside the closing records where a commit of the branch's own or a
@@ -2755,7 +2787,7 @@ SECTION_NO_RECORD = (
 
 def newest_verdict(root, item):
     """`(rel, block, lines)` of the newest verdict block of the work item's
-    `inspection.md` at HEAD, the last, read through `lib/fields.py`: the
+    `inspection.md` at HEAD, the last, read run by run: the
     record's path, the block, and its lines from its opening fence to its
     closing fence as the record holds them. None where git carries no such
     file, where the reader refuses a line of it, or where it holds no verdict
@@ -2764,7 +2796,7 @@ def newest_verdict(root, item):
     text = read_record(root, rel)
     if text is None:
         return None
-    found = FIELDS.read(text, FIELDS.INSPECTION)
+    found = INSPECTION_RUNS.read(text)
     if found.refusals or not found.blocks:
         return None
     block = found.blocks[-1]

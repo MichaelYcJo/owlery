@@ -123,14 +123,24 @@ describe("a refusal of a line the check does not know", () => {
     expect(unknown.split("\n").filter((line) => SENTENCE.test(line))).toHaveLength(4);
 
     const markdown = commit([
-      round("<!-- a comment -->", "```aicd", `target: ${made.gate} against main`, "```"),
+      round("<!-- a comment", "```aicd", `target: ${made.gate} against main`, "```", "-->"),
       ["```aicd", `run: ${made.gate} against ${made.gate}`, ""].join("\n"),
-      ["```aicd", `target: ${made.gate} against main`, "Verdict: cleared", "```", "", "<!-- a comment -->", ""].join("\n"),
+      ["```aicd", `target: ${made.gate} against main`, "Verdict: cleared", "```", "", "- ```aicd", ""].join("\n"),
       design("- nothing", "", "```", "  why: x"),
     ]);
-    const around = ["the line begins with `<!--`", "a fence opened here never closes", "the line begins with `<!--`", "a fence opened here never closes"];
+    const around = ["the block may be commented out", "the block opened here has no closing line", "something stands before the opener of a block", "a fence opened here never closes"];
     records.forEach((file, index) => expect(at(markdown, file).filter((line) => line.includes(around[index] ?? "")), file).toHaveLength(1));
     expect(markdown).not.toMatch(SENTENCE);
+  });
+
+  it("refuses a newer section of the inspection whose verdict's block is misspelt, at its heading's line and with no release after it, in place of the cleared verdict above it (S40 of #2237)", async () => {
+    const made = await cleared.copy(cleanups);
+    const text = readFileSync(join(made.repo, THREAD, "inspection.md"), "utf8");
+    write(made.repo, `${THREAD}/inspection.md`, `${text}\n## Run 2\n\n\`\`\`aicd \ntarget: ${made.gate} against main\nVerdict: withheld reason: a\n\`\`\`\n`);
+    commitAll(made.repo, "chore: record the inspector's verdict", "1-x");
+    const ran = check(made, "ready");
+    expect(at(ran.output, "inspection.md").filter((line) => !line.includes("not read:"))).toEqual([expect.stringMatching(/^agentory\/threads\/1-x\/inspection\.md:\d+ {2}`## Run 2` stands below the newest verdict that reads, .* or delete it$/u)]);
+    expect([ran.exit, SENTENCE.test(ran.output)]).toEqual([1, false]);
   });
 
   it("carries no release where a cleared work item's inspection lapsed and its gate's run is behind (V5)", async () => {
