@@ -13,16 +13,18 @@
 // checkout, and runs no `gh`. This module reads no stored state and writes
 // none.
 import { ROOT } from "../shared/protocol-repository";
-import { ANY_FINDING, textTold } from "./withheld-findings";
+import { withheldBeside } from "./release-note-findings";
+import { type Withheld, partsTold } from "./withheld-findings";
 
 /** The person's git in the repository's folder: it gives what git printed, and throws a sentence where git did not end well (`release-close-github.ts#releaseGit`). */
 export type NoteGit = (args: readonly string[]) => Promise<string>;
 
-/** The note composed for a tag (H1's fields of it): its text, the release tag its range starts after, or null where none is reachable, how many fragments it holds, and one sentence of what could not be read, or null where all read. */
+/** The note composed for a tag (H1's fields of it): its text, the release tag its range starts after, or null where none is reachable, how many fragments it holds, how many of their parts it leaves out, since they name a finding put off as `exposes`, and one sentence of what could not be read, or null where all read. */
 export interface ComposedNote {
   note: string;
   since: string | null;
   fragments: number;
+  leftOut: number;
   unread: string | null;
 }
 
@@ -76,14 +78,15 @@ export function addedOf(printed: string): Added[] {
   return [...added.values()];
 }
 
-/** A fragment's block of the note, which is published: its text with no part that names a finding of a review round (`withheld-findings.ts#textTold`), since the note knows no work item's rounds and a reader of it knows no finding's name: a line `#<number>` where the adding commit's subject ends in `(#<number>)`, then its text with the white space at its end removed and a first line `# Changelog: <title>` written `## <Title>`. */
-export function blockOf(subject: string, text: string): string {
+/** A fragment's block of the note, which is published, and how many parts of the fragment it leaves out, each of which names a finding of `withheld` (`withheld-findings.ts#partsTold`): a line `#<number>` where the adding commit's subject ends in `(#<number>)`, then its text with the white space at its end removed and a first line `# Changelog: <title>` written `## <Title>`. */
+export function blockOf(subject: string, text: string, withheld: Withheld): { block: string; leftOut: number } {
   const number = PULL_REQUEST.exec(subject)?.[1];
-  const [first = "", ...rest] = textTold(text, ANY_FINDING).trimEnd().split("\n");
+  const told = partsTold(text, withheld);
+  const [first = "", ...rest] = told.text.trimEnd().split("\n");
   const title = HEADING.exec(first)?.[1];
   const heading = title === undefined ? first : `## ${title.charAt(0).toUpperCase()}${title.slice(1)}`;
   const body = [heading, ...rest].join("\n");
-  return number === undefined ? body : `#${number}\n${body}`;
+  return { block: number === undefined ? body : `#${number}\n${body}`, leftOut: told.gone };
 }
 
 /** A list's names as a sentence joins them: `a`, `a and b`, `a, b and c`. */
@@ -120,6 +123,7 @@ export async function composeNote(git: NoteGit, tag: string): Promise<ComposedNo
     const added = addedOf(await git(["log", "--full-history", "--date-order", "--reverse", "-z", "--format=%x01%H%x02%s", "--name-status", "--diff-filter=AM", ...range, "--", FRAGMENTS]));
     const blocks: string[] = [];
     const unread: string[] = [];
+    let leftOut = 0;
     for (const fragment of added) {
       let text: string | null;
       try {
@@ -129,10 +133,14 @@ export async function composeNote(git: NoteGit, tag: string): Promise<ComposedNo
       }
       // A NUL is git's own sign of a file that is no text.
       if (text === null || text.includes("\0")) unread.push(FRAGMENT.exec(fragment.path)?.[1] ?? fragment.path);
-      else blocks.push(blockOf(fragment.subject, text));
+      else {
+        const made = blockOf(fragment.subject, text, await withheldBeside(git, fragment.newest, fragment.path));
+        blocks.push(made.block);
+        leftOut += made.leftOut;
+      }
     }
-    return { note: blocks.join("\n\n"), since, fragments: blocks.length, unread: unread.length === 0 ? null : unreadSays(unread) };
+    return { note: blocks.join("\n\n"), since, fragments: blocks.length, leftOut, unread: unread.length === 0 ? null : unreadSays(unread) };
   } catch (error) {
-    return { note: "", since, fragments: 0, unread: `Owlery could not compose the note: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.` };
+    return { note: "", since, fragments: 0, leftOut: 0, unread: `Owlery could not compose the note: ${(error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "")}.` };
   }
 }

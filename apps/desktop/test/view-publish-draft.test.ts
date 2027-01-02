@@ -78,6 +78,14 @@ describe("rangeSays", () => {
     expect(rangeSays("v0.7.0", { since: "v0.6.0", fragments: 0, unread: null })).toBe("No changelog fragment was added since v0.6.0, so the note is empty.");
   });
 
+  it("says how many parts of the fragments the note leaves out and why, before what could not be read, and nothing of it where none is or where a daemon of an earlier build does not say (#2088)", () => {
+    const range = "The note holds the changelog fragments of 2 pull requests merged since v0.6.0.";
+    const read = { since: "v0.6.0", fragments: 2, unread: null };
+    expect(rangeSays("v0.7.0", { ...read, leftOut: 1 })).toBe(`${range} It leaves out 1 part, which names a finding put off to you that no record says is fixed. The field shows where.`);
+    expect(rangeSays("v0.7.0", { ...read, leftOut: 2, unread: "One is no text." })).toBe(`${range} It leaves out 2 parts, each of which names a finding put off to you that no record says is fixed. The field shows where. One is no text.`);
+    expect([rangeSays("v0.7.0", { ...read, leftOut: 0 }), rangeSays("v0.7.0", read)]).toEqual([range, range]);
+  });
+
   it("says what could not be read after the count, and alone where the note holds no fragment", () => {
     const unread = "The changelog fragment of 1797000009-nine is no text git can show, so the note leaves it out.";
     expect(rangeSays("v0.7.0", { since: "v0.6.0", fragments: 2, unread })).toBe(`The note holds the changelog fragments of 2 pull requests merged since v0.6.0. ${unread}`);

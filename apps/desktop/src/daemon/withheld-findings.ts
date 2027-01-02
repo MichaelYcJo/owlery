@@ -13,7 +13,7 @@
 // the records told already from `public-records.ts`, and the list of a
 // release, which reads a working tree with no native module, takes them from
 // `settle.ts#readSettle`. A text made of words no work item's records stand
-// beside, as the note of a release, is told against `ANY_FINDING`.
+// beside, as the body of a settle's pull request, is told against `ANY_FINDING`.
 //
 // What a finding costs a person is the word an orchestrator said, and the end
 // of a decision's `grounds:` line keeps it (`chain/costs-told.ts`). No other
@@ -43,6 +43,7 @@ import { FILING_STEP_OPENS } from "../shared/filing-step";
 import { returnedOf } from "../shared/returned-step";
 import { COSTS_TOLD, costsTaken } from "./chain/costs-told";
 import { ownDecided, ownHeavy } from "./chain/own-lines";
+import { findingsNamed } from "./finding-names";
 import { rulesOn } from "./chain/stage-rulings";
 import type { DecisionBlock, DecisionRecord, DecisionState, QuestionBlock, StageQuestion, StepBlock } from "./decision-record-text";
 import { gfmLines, walk } from "./markdown-walk";
@@ -72,13 +73,10 @@ const GROUNDS_TELL = "these grounds tell of a finding that the person reads in O
 /** What it says in the place of a line that names a withheld finding in a role's own words. `says` opens with what the line is. */
 const tellsOf = (says: string): string => `${says} of a finding that the person reads in Owlery.`;
 
-/** A finding's name, in either case of its letter, since a sentence may open with one. */
-const NAME = /round-[1-9][0-9]*#[1-9][0-9]*/giu;
 /** Each finding of a decision's list with its value, as `chain/own-lines.ts#settlementDecided` writes them. */
 const ITEM = /(round-[1-9][0-9]*#[1-9][0-9]*) (fix|reject|defer|follow-up)(?![\w-])/gu;
 
 const nameOf = (round: number, finding: number): string => `round-${String(round)}#${String(finding)}`;
-const namesIn = (text: string): string[] => [...text.matchAll(NAME)].map(([name]) => name.toLowerCase());
 const putsOff = (value: string): boolean => value === "defer" || value === "follow-up";
 
 /** The findings a decision's grounds mark: each whose cost is `exposes`, and where the end that says the costs does not read, each that end names and each the decision put off. */
@@ -87,7 +85,7 @@ function marked({ decided, grounds }: Pick<DecisionBlock, "decided" | "grounds">
   if (at === -1) return [];
   const { costs } = costsTaken(grounds);
   if (costs.size > 0) return [...costs].flatMap(([name, cost]) => (cost === "exposes" ? [name] : []));
-  return [...namesIn(grounds.slice(at)), ...[...decided.matchAll(ITEM)].flatMap(([, name = "", value = ""]) => (putsOff(value) ? [name] : []))];
+  return [...findingsNamed(grounds.slice(at)), ...[...decided.matchAll(ITEM)].flatMap(([, name = "", value = ""]) => (putsOff(value) ? [name] : []))];
 }
 
 /**
@@ -133,8 +131,8 @@ export function findingsWithheld(decisions: readonly Pick<DecisionBlock, "id" | 
   return new Map([...withheld].map((name) => [name, applied.has(findings.get(name)?.close?.home ?? "") ? "reversed" : "put off"]));
 }
 
-/** Whether a text names a withheld finding. */
-const tells = (text: string, withheld: Withheld): boolean => namesIn(text).some((name) => withheld.has(name));
+/** Whether a text names a withheld finding, in any spelling `finding-names.ts` reads. `round` is the round of a finding it names with none. */
+const tells = (text: string, withheld: Withheld, round: number | null = null): boolean => findingsNamed(text, round).some((name) => withheld.has(name));
 
 /** What a `grounds:` line opens with that ties its block to another: to the stage's question it rules on (`chain/stage-rulings.ts`), or to the returned decision it stands beside (`shared/returned-step.ts`). The words that give way leave it, so the two are still read as one matter. */
 const TIES = /^On (?:question|the reversal of decision) [1-9][0-9]*: /u;
@@ -215,7 +213,8 @@ export function recordTold(record: DecisionRecord, withheld: Withheld): Decision
   const blocks = [
     ...decisions.map((decision) => ({ block: decision as object, tells: decisionTells(decision, withheld), ties: [`decision ${String(decision.id)}`, rulesOn(decision.grounds)] })),
     ...questions.map((question) => ({ block: question, tells: words(...questionWords(question)), ties: [rulesOn(question.grounds)] })),
-    ...stageQuestions.map((question) => ({ block: question, tells: words(...questionWords(question)), ties: [question.id] })),
+    // A review and a fix pass ask of the findings of their round, and a build of none.
+    ...stageQuestions.map((question) => ({ block: question, tells: questionWords(question).some((line) => tells(line, withheld, question.at.stage === "build" ? null : question.at.number)), ties: [question.id] })),
     ...steps.map((step) => ({ block: step, tells: words(step.does, step.how, step.grounds), ties: [rulesOn(step.grounds), returnedOf(step.grounds) === null ? null : `decision ${String(returnedOf(step.grounds))}`] })),
   ];
   const told = new Set<object>();
@@ -282,7 +281,12 @@ const depthOf = (line: string): number => /^(#{1,6})(?:[ \t]|$)/u.exec(line)?.[1
  * fence with the paragraph before it. Every other line stands as it was.
  */
 export function textTold(text: string, withheld: Withheld): string {
-  if (!tells(text, withheld)) return text;
+  return partsTold(text, withheld).text;
+}
+
+/** The text of `textTold` with how many of its parts gave way. */
+export function partsTold(text: string, withheld: Withheld): { text: string; gone: number } {
+  if (!tells(text, withheld)) return { text, gone: 0 };
   const lines = gfmLines(text);
   const { kinds } = walk(lines);
   const parts: { depth: number; lines: string[] }[] = [];
@@ -297,20 +301,22 @@ export function textTold(text: string, withheld: Withheld): string {
     else last.lines.push(line);
   }
   const told: string[] = [];
-  let under = 0;
+  let [under, gone] = [0, 0];
   for (const { depth, lines: part } of parts) {
     if (under > 0 && depth > under) continue;
     under = 0;
-    if (!part.some((line) => tells(line, withheld))) {
+    // Read whole, since a name may run over a line's end.
+    if (!tells(part.join("\n"), withheld)) {
       told.push(...part);
       continue;
     }
     if (depth > 1) under = depth;
+    gone += 1;
     // The item of a list stays one, and the blank lines at the part's end still set the next part off.
     const end = part.findLastIndex((line) => line.trim() !== "") + 1;
     told.push(`${/^(?:[-+*]|[0-9]{1,9}[.)])[ \t]+/u.exec(part[0] ?? "")?.[0] ?? ""}${tellsOf("This part tells")}`, ...part.slice(end));
   }
-  return `${told.join("\n")}${/[\r\n]$/u.test(text) ? "\n" : ""}`;
+  return { text: `${told.join("\n")}${/[\r\n]$/u.test(text) ? "\n" : ""}`, gone };
 }
 
 /**

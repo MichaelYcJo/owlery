@@ -30,7 +30,7 @@ export interface PublishTarget {
 }
 
 /** What the daemon answered the ask for the note with (H1). */
-export type NoteRead = Pick<ReleaseNoteComposed, "note" | "body" | "since" | "fragments" | "unread" | "latest" | "prerelease">;
+export type NoteRead = Pick<ReleaseNoteComposed, "note" | "body" | "since" | "fragments" | "leftOut" | "unread" | "latest" | "prerelease">;
 
 /** A refusal of the daemon's, whose `unknown` says it does not know the request. */
 export interface Refusal {
@@ -72,15 +72,23 @@ function fragmentsOf(count: number): string {
   return count === 1 ? "the changelog fragment of 1 pull request" : `the changelog fragments of ${String(count)} pull requests`;
 }
 
+/** What the note leaves out of the fragments, and why. */
+function leftOutSays(count: number): string {
+  return count === 1
+    ? "It leaves out 1 part, which names a finding put off to you that no record says is fixed. The field shows where."
+    : `It leaves out ${String(count)} parts, each of which names a finding put off to you that no record says is fixed. The field shows where.`;
+}
+
 /**
  * The sentence of the note's range: the tag the range starts after and how
  * many pull requests' fragments the note holds, that no earlier release tag
  * stands, so the range is the tag's whole history, that the range adds no
- * fragment, and what could not be read. Where nothing was composed, the
+ * fragment, how many parts of the fragments the note leaves out and why, and
+ * what could not be read. Where nothing was composed, the
  * sentence of `unread` alone says why.
  */
-export function rangeSays(tag: string, read: Pick<NoteRead, "since" | "fragments" | "unread">): string {
-  const { since, fragments, unread } = read;
+export function rangeSays(tag: string, read: Pick<NoteRead, "since" | "fragments" | "leftOut" | "unread">): string {
+  const { since, fragments, leftOut = 0, unread } = read;
   if (fragments === 0 && unread !== null) return unread;
   const count =
     fragments === 0
@@ -90,7 +98,7 @@ export function rangeSays(tag: string, read: Pick<NoteRead, "since" | "fragments
       : since === null
         ? `No earlier release tag stands, so the note holds ${fragmentsOf(fragments)} from the whole history of ${tag}.`
         : `The note holds ${fragmentsOf(fragments)} merged since ${since}.`;
-  return unread === null ? count : `${count} ${unread}`;
+  return [count, ...(leftOut === 0 ? [] : [leftOutSays(leftOut)]), ...(unread === null ? [] : [unread])].join(" ");
 }
 
 /**
