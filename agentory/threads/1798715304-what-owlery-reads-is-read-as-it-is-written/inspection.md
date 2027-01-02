@@ -2,6 +2,8 @@
 
 The first verdict covers phases 2 and 7, which merged as one pull request for #2104 and #2237 (#2256), and the later ones phase 3, for #2080. The next three sentences are of the first. Every command ran in a clone. The rows that name no commit were taken at `37ff72338`, and what came after it was read and run again at `3e123b533`. "The small runner" bundles one file of cases and runs it outside the suite, whose whole run is the broad gate's.
 
+Of phase 3, each command ran in a clone of its own, in `apps/desktop`. `<clone scratch>` is that run's own folder for the output. Its rows that name no commit ran at 2ab6ff054, and the others at the commit they name. No commit since changed a file whose unit they break.
+
 ## Claims re-run
 
 | Claim | Source | Command | Result |
@@ -14,7 +16,7 @@ The first verdict covers phases 2 and 7, which merged as one pull request for #2
 | No run that the page hides reads as the newest verdict | `trail/phases/phase-7.md:45` | the same inspections rendered with `commonmark`, each cleared one searched for its verdict on the page | holds: 683 read cleared, and none of them is hidden |
 | The check refuses a newer section with no readable verdict | `trail/phases/phase-7.md:47` | `chain_check.py` on scratch repositories, at the base and at HEAD | holds: the base lets the older `cleared` stand with no word, and HEAD names the newer run's heading |
 | Round 24: the four mends of `78d8d6992` hold | `trail/rounds/round-24.md:7` | the small runner at `3e123b533` on `inspection-runs` and `record-lines`, and the 12,000 texts at `37ff72338` and at `3e123b533` | holds: 16 and 6 cases pass, no text moves between refused and read, and the 76 that changed are refused in both, now with the sentence of the quoted heading alone |
-| `63c8ea477`, which no round read: a closing memo with a comment reads, and one with quoted code left open does not | `frame/plan.md:90` | the small runner on `plan-parts` at `3e123b533`, and on the file as it stood before that commit | holds: 19 of 19 pass, and the earlier file fails at the one case the gate named. The case follows the rule of this work, one behaviour in one test file, and no product code changed |
+| `63c8ea477`, which no round read: a closing memo with a comment reads, and one with quoted code left open does not | `frame/plan.md:89` | the small runner on `plan-parts` at `3e123b533`, and on the file as it stood before that commit | holds: 19 of 19 pass, and the earlier file fails at the one case the gate named. The case follows the rule of this work, one behaviour in one test file, and no product code changed |
 | The removals of phases 2 and 7 | `frame/design.md` *Removes* | `git grep` for the unit, the names of the cases, and the sentences that said a record carries no HTML | holds: the second reading of fences is gone, the cases hold that the block is read or refused as their row says, and no sentence still states the old rule |
 | The breaks of the shared rule go red | `trail/phases/phase-3.md`, *Seen red* | `agentic mutate src/shared/idle-merge-patterns.ts` with five breaks (`~DEFAULT_BRANCH` judged as any pattern, a remote's name kept, the local branches left out, one word of the text, a text said of none) `--tests "node scripts/test-in-electron.mjs test/idle-merge-patterns.test.ts --bail 1" --out <clone scratch>/m1` | holds: 5 red, 0 survived |
 | The settings' hint always empty goes red | `trail/phases/phase-3.md`, *Seen red* | `agentic mutate src/renderer/view/settings.ts`, `idleMergesHint` answering `""`, `--tests "node scripts/test-in-electron.mjs test/view-settings.test.ts --bail 1"` | holds: red |
@@ -22,9 +24,10 @@ The first verdict covers phases 2 and 7, which merged as one pull request for #2
 | `branchOf` keeping the remote's name goes red | `trail/phases/phase-3.md`, *Seen red* | `agentic mutate src/shared/protocol-route.ts`, `branchOf` answering `base`, `--tests "node scripts/test-in-electron.mjs test/protocol.test.ts --bail 1"` | holds: red |
 | A remote's branches left out, and git asked for `~DEFAULT_BRANCH` alone, go red | `trail/phases/phase-3.md`, the table of breaks | `agentic mutate src/daemon/idle-merges.ts`, `remoteBases: []`, and the early return taken out, `--tests "node scripts/test-in-electron.mjs test/idle-merges.test.ts --bail 1"` | holds: 2 red, 0 survived |
 | At a Save, a word said of patterns a later Save replaced, the patterns never asked for, and the lists sent only after the reading go red | `trail/phases/phase-3.md`, the table of breaks | at e3fd22c6f, `agentic mutate src/daemon/daemon-repositories.ts` with the three breaks, `--tests "node scripts/test-in-electron.mjs test/daemon-idle-merges.test.ts --bail 1"` | holds: 3 red, 0 survived. The first fails in the case of both kinds of patterns, the other two in the case of a Save kept and told. Each read of the two cases waits for the daemon's answer, its lists or the file the stand-in for git writes |
-| The status line keeping the words beside the open settings goes red | `trail/rounds/round-25.md`, the close of finding 1 | at e3fd22c6f, `agentic mutate src/renderer/renderer.ts`, the line of `done` that calls `untell` taken out, `--tests 'node scripts/test-in-electron.mjs test/menu-dialogs.test.ts -t "registers a repository alone\|stays open at a Save of a branch pattern"'` | holds: red at the read of the status line beside the answer |
+| The status line keeping the words beside the open settings goes red | `trail/rounds/round-25.md`, the close of finding 1 | at 9720eb418, which holds the base's change of that file (#2254), `agentic mutate src/renderer/renderer.ts`, the line of `done` that calls `untell` taken out, `--tests 'node scripts/test-in-electron.mjs test/menu-dialogs.test.ts -t "registers a repository alone\|stays open at a Save of a branch pattern"'` | holds: red at the read of the status line beside the answer |
 | The settings opening with another repository's patterns goes red | `trail/rounds/round-25.md`, the close of finding 2 | at e3fd22c6f, `agentic mutate src/renderer/repository-dialogs.ts`, the call of `showIdleMerges` in `openSettings` taken out, the same `--tests` | holds: red on `[true, ""]` |
 | The text under the hint drawn beside an answer goes red | `trail/phases/phase-3.md`, the table of breaks | at e3fd22c6f, the same call, `showIdleMerges` drawing whatever stands | holds: red. Each act and read of the case waits for the answer's text, the dialog's closing or the plan's sentence, or shares one turn of the page with its press |
+| With the window that connects by itself (#2254), a Save's answer is said where `changelog.md` says it | `changelog.md`, the point "What a Save says stays in the settings" | at 9720eb418, a probe of the built app, not committed: a daemon stopped at its start and let go, then a Save read in the open settings, one whose settings closed before the answer, one whose daemon was ended before it answered, and one after the page had loaded again | holds: the settings say it and the status line does not, also after they close. Where they closed before the answer, the status line says it. While the window looks for a daemon it draws no repository, so no settings open and no Save waits. Where the daemon ended under a Save, the page loads again, no answer comes, and the settings name what is stored at their next opening |
 
 ## The change against the issue
 
@@ -46,6 +49,7 @@ The first verdict covers phases 2 and 7, which merged as one pull request for #2
 | The other sentences of the diff in the documents and the code | `docs/product.md:75` and `docs/product.ko.md:75`, lines 624 and 664 of both editions of `docs/design.md`, the comments of `setRepository` and `done` in `apps/desktop/src/shared/protocol.ts`, and the changed comments of the other files under `apps/desktop` | holds |
 | `changelog.md` against HEAD and the issue | each sentence, read against the code named above and `apps/desktop/src/daemon/chain/pull-request.ts` | holds. It says that the line at the sidebar's foot says the answer where the settings closed before it came. In a clone whose remote's name has a slash, the pull request's merge judges by GitHub's own name, as it says |
 | `## Removes` of `frame/design.md` | its rows | no row is of this phase |
+| The records as the merge 29e3170b1 joined them, and both sections of `changelog.md` against HEAD | each record of both parents, line by line against HEAD; `git show --remerge-diff` of 29e3170b1 and of 4bfbcc1b4 | holds. Nothing of either part that a later step acts on is lost, and each `confirms:` line of `round-25` to `round-29` names its finding by the new number. The first merge's resolution changed this directory alone, and the second resolved nothing by hand. No commit since #2256 changed the readers of the records, in the daemon or in `pr-check/`, which its section speaks of, and the lines phase 3 changes outside this directory are the ones cleared before |
 
 ## Notes
 
@@ -57,6 +61,7 @@ Phase 3 (#2080):
 |---|---|
 | `trail/phases/phase-3.md`, *What decides, and by which value*: "the name of a remote's branch comes from `protocol-route.ts#branchOf` alone" | `apps/desktop/src/daemon/merge-into-base.ts:41` cuts the remote's name once more by hand, for the sentence that says why it refuses. #2243 names it. Both cuts give one name |
 | `gaps.md`, *Not done*: `origin/release/*` "holds no merge there", of a remote named `team/origin` | True of the pull request's merge. `apps/desktop/src/daemon/merge-into-base.ts` refuses that pattern where a work item is made on the base `team/origin/release/1.4` or its route is changed, as #2243 says |
+| `frame/plan.md`, *Judgments of the run* | the join left out the other part's row on the prefix of its pull request's title, `fix:`. That pull request is merged as #2256, so no step reads it |
 
 ```aicd
 target: 3e123b533f36ea16198ecbf1637490f023fb8ca7 against a0b87d113f9cdd772c26ddeda4b100a8d4dcffa4
@@ -70,5 +75,10 @@ Verdict: withheld reason: two sentences the build wrote in line 549 of `docs/des
 
 ```aicd
 target: e3fd22c6f57b027fb1f7432847953e1688a698fd against ab20ec7acd3c0b319c106ef379356972eb0c2492
+Verdict: cleared
+```
+
+```aicd
+target: fc1e120e808303cb2b5697449115da0598da64b9 against f5b040ecda41561f6a5578aede79d6f1071a9c4e
 Verdict: cleared
 ```
