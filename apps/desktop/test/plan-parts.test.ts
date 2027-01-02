@@ -123,7 +123,9 @@ describe("the rows of a closing memo that name a later part", () => {
     expect(laterPartRows(partMemo("open")).map(({ id, line }) => [id, line])).toEqual([[1, 3]]);
     expect(laterPartRows(partMemo("closed"))).toEqual([]);
     expect(laterPartRows(partMemo("open").replace("a later part:", "the person:"))).toEqual([]);
-    expect(laterPartRows(`${partMemo("open")}\n<!-- a comment -->\n`)).toEqual([]);
+    // A comment leaves the memo readable, and quoted code left open at its end does not.
+    expect(laterPartRows(`${partMemo("open")}\n<!-- a comment -->\n`).map(({ id }) => id)).toEqual([1]);
+    expect(laterPartRows(`${partMemo("open")}\n\`\`\`\n`)).toEqual([]);
     expect(laterPartRows("")).toEqual([]);
   });
 });

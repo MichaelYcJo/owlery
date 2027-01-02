@@ -2,13 +2,14 @@
 // The settings a person sets on a repository, decided from a client's
 // `setRepository` (`src/daemon/repository-settings.ts`): its name, icon,
 // base, hidden, account, the branches the person merges and whether Owlery
-// settles its releases, or the first refusal. Each case gives the function
+// settles its releases, or the first refusal, and what the answer to a
+// carried-out Save opens with. Each case gives the function
 // the message and a stand-in for the read of the account, notes each read it asks for, and reads what it
 // returns or the sentence it refuses with; none starts a command. The cases
 // that store a setting and send it through a daemon stand in
 // `daemon-repositories.test.ts` and `daemon-route-work-item.test.ts`.
 import { describe, expect, it } from "vitest";
-import { type SettingMessage, type SettingReads, repositorySettings, SETTLES_RELEASES_REFUSED, SETUP_APPROVED_REFUSED, SETUP_OWN_REFUSED } from "../src/daemon/repository-settings";
+import { type SettingMessage, type SettingReads, repositorySettings, savedSays, SETTLES_RELEASES_REFUSED, SETUP_APPROVED_REFUSED, SETUP_OWN_REFUSED } from "../src/daemon/repository-settings";
 
 const TYPES = "a repository's name, its icon and its base are each a text or null, and whether it is hidden is true or false";
 const UNREAD = (patterns: string): string => `Owlery does not read ${patterns}: of a GitHub ruleset's syntax it reads *, ** and ~DEFAULT_BRANCH, and no ?, no [ ], no backslash, no other ~ name and no refs/heads/. The settings were not changed.`;
@@ -92,5 +93,13 @@ describe("the settings a person sets on a repository", () => {
   it("takes each text of the person's own setup as sent, whole, or null to clear it, leaves the one not sent, and refuses anything else before it reads the account (#1094)", () => {
     for (const [setupOwn, taken] of [[{ command: " make\n" }, { command: " make\n", patterns: undefined }], [{ command: null, patterns: ".env\n" }, { command: null, patterns: ".env\n" }], [{}, { command: undefined, patterns: undefined }]]) expect(settings({ setupOwn }).taken).toEqual({ ...NOTHING, setupOwn: taken });
     for (const setupOwn of [null, "make", 7, true, [], ["make"], { command: 7 }, { patterns: [".env"] }, { command: "make", patterns: false }]) expect(settings({ setupOwn, accountId: 3 }), JSON.stringify(setupOwn)).toEqual({ taken: SETUP_OWN_REFUSED, read: [] });
+  });
+});
+
+describe("savedSays", () => {
+  it("opens with that the settings are saved, holds each part in its order with an empty line between two, and says nothing where no part does", () => {
+    expect(savedSays(["One.", undefined, "Two:\n\"a\""])).toBe('The settings are saved. One.\n\nTwo:\n"a"');
+    expect(savedSays([undefined, "Two."])).toBe("The settings are saved. Two.");
+    expect([savedSays([undefined, undefined]), savedSays([])]).toEqual([undefined, undefined]);
   });
 });

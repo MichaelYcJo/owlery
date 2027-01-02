@@ -1,5 +1,5 @@
 // Where a program that git's configuration names runs, at a git Owlery starts
-// in a linked worktree, in a repository inside one, or for the making of one
+// for a linked worktree, in a repository inside one, or for the making of one
 // (#314). A role session writes such a worktree, and git starts the program at
 // its top: a script of the tree runs as a stage left it, and so does a file of
 // the tree that a program from elsewhere loads by its working folder, as

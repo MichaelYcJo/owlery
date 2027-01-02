@@ -24,9 +24,6 @@ import { ownPath } from "./own-repository";
 export const RUN = process.env.OWLERY_SCREENSHOTS === "1";
 export const APP_DIR = join(__dirname, "..");
 
-/** The pane's process of the run. */
-export const SAMPLE_PANE = join(__dirname, "fixtures", "sample-pane.sh");
-
 /** What the agent of the work item whose setup failed said last, an invented example longer than its line's second row. */
 export const UPLOADS_SAYS = "A failed upload now retries with a growing wait between tries, and a file that still fails stays in the queue with its error beside it.";
 

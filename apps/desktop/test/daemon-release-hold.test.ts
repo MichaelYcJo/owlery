@@ -58,7 +58,7 @@ async function waiting(release: Release) {
   const stood = await standing(cleanups, TITLES, { world: twoWork });
   await stood.d.close();
   const [first, second] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
-  const turn = turnGh(stood.made.base);
+  const turn = turnGh(cleanups, stood.made.base);
   const folder = join(stood.made.base, "release-gh");
   mkdirSync(folder);
   const gh = join(folder, "gh");
@@ -123,7 +123,7 @@ async function beside(files: Record<string, string>, close: Release["close"], op
   // The remote holds the default branch too, which the release's pull request merges into.
   git(stood.made.repo, "push", "--quiet", "origin", "main");
   const tip = baseMoved(stood.made, stood.remote, files);
-  const turn = turnGh(stood.made.base);
+  const turn = turnGh(cleanups, stood.made.base);
   const folder = join(stood.made.base, "close-gh");
   mkdirSync(folder);
   settleGh(folder, stood.remote);

@@ -6,7 +6,7 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { basename, delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join, relative } from "node:path";
 import type { TestContext } from "vitest";
 import { slugFor } from "../src/daemon/worktrees";
 import { WINDOW_SIZE } from "../src/main/window-size";
@@ -60,11 +60,14 @@ function quoted(word: string): string {
  * The folder that holds the `gh` the app's daemon is to find first (issue #855): the folder of the case's own stand-in,
  * `gh`, where the case names one, and otherwise `suite-gh` under `userData`, whose `gh` answers no call. That stand-in notes
  * the call's arguments in `GH_CALLS` of the daemon's run folder, says on its error stream that it is the suite's stand-in,
- * and exits 1, so no case reaches GitHub or the machine's login through the person's own `gh`.
+ * and exits 1, so no case reaches GitHub or the machine's login through the person's own `gh`. A stand-in of the tree
+ * itself is refused: where the tree is a linked worktree, the daemon takes the main checkout's in its place
+ * (`src/daemon/worktree-starts.ts`).
  */
 function ghFolderOf(userData: string, gh: string | undefined): string {
   if (gh !== undefined) {
     if (basename(gh) !== "gh") throw new Error(`a case names its own stand-in for gh by a file named gh, and ${gh} is not one`);
+    if (!relative(join(__dirname, ".."), gh).startsWith("..")) throw new Error(`${gh} stands in the tree, and where that is a linked worktree the daemon starts the main checkout's in its place, so a case makes its stand-in for gh outside (stand-ins.ts#standInFrom)`);
     return dirname(gh);
   }
   const folder = join(userData, "suite-gh");

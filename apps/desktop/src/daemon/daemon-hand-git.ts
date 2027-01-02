@@ -54,7 +54,7 @@ export interface HandGitUses {
   commitBounds: () => CommitBounds;
   /** The environment the pull request stage's push runs with (`daemon-pull-request.ts#PullRequestSubject.commandEnvironment`), which the commit and the push run with. */
   commandEnvironment: () => Promise<Record<string, string>>;
-  /** The person's `gh` in a worktree, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`), which the push asks for only where it lists the pull requests of a branch of another name. */
+  /** The person's `gh` for a worktree, or the sentence that says none stands there (`daemon-pull-request.ts#PullRequestSubject.githubCli`), which the push asks for only where it lists the pull requests of a branch of another name. */
   githubCli: (env: Record<string, string>, worktree: string, does: PushDoes) => GitHubCli;
   /** Whether the daemon closed. */
   isClosed: () => boolean;

@@ -101,13 +101,13 @@ describe("idleKeepOuts", () => {
 describe("idleSays", () => {
   const line = (text: string) => ({ line: text, leavesOut: text.startsWith("!") });
 
-  it("says that the settings are saved and names each line whole between quotation marks, that a file it was meant to keep out may be copied, and that the line can stay (S1, S3)", () => {
-    expect(idleSays({ lines: [line(" !config/prod.env")], failure: null })).toBe('The settings are saved. This line of "Your files to copy" does nothing now:\n" !config/prod.env"\nA file such a line was meant to keep out may be copied into new worktrees. The line can stay for a file that does not exist yet.');
-    expect(idleSays({ lines: [line("!a"), line("b")], failure: null })).toBe('The settings are saved. These lines of "Your files to copy" do nothing now:\n"!a"\n"b"\nA file such a line was meant to keep out may be copied into new worktrees. The line can stay for a file that does not exist yet.');
+  it("names each line whole between quotation marks, that a file it was meant to keep out may be copied, and that the line can stay (S1, S3)", () => {
+    expect(idleSays({ lines: [line(" !config/prod.env")], failure: null })).toBe('This line of "Your files to copy" does nothing now:\n" !config/prod.env"\nA file such a line was meant to keep out may be copied into new worktrees. The line can stay for a file that does not exist yet.');
+    expect(idleSays({ lines: [line("!a"), line("b")], failure: null })).toBe('These lines of "Your files to copy" do nothing now:\n"!a"\n"b"\nA file such a line was meant to keep out may be copied into new worktrees. The line can stay for a file that does not exist yet.');
   });
 
-  it("says that the settings are saved and why the lines could not be read (S10), and nothing where each line does something (S9)", () => {
-    expect(idleSays({ lines: [], failure: "fatal: no answer here" })).toBe('The settings are saved. Owlery could not tell what the lines of "Your files to copy" name: fatal: no answer here');
+  it("says why the lines could not be read (S10), and nothing where each line does something (S9)", () => {
+    expect(idleSays({ lines: [], failure: "fatal: no answer here" })).toBe('Owlery could not tell what the lines of "Your files to copy" name: fatal: no answer here');
     expect(idleSays({ lines: [], failure: null })).toBeUndefined();
   });
 });

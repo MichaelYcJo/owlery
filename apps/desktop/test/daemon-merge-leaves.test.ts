@@ -51,7 +51,7 @@ describe("the order of the merges into a base, under the pull requests held on i
     const stood = await standing(cleanups, THREE, { world: threeWork, gateCommand: "false" });
     await stood.d.close();
     const [first, second, third] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number], (typeof stood.workItems)[number]];
-    const gh = turnGh(stood.made.base);
+    const gh = turnGh(cleanups, stood.made.base);
     const file = join(stood.runDir, "repositories.json");
     const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; worktree: string; pullRequest: PullRequest | null }[] }[] };
     for (const item of store.repositories[0]!.workItems) {

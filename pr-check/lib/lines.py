@@ -3,11 +3,12 @@
 Every script that reads markdown or a record by line asks this module:
 which cells a table row holds (`split_row`, `is_separator`), what a cell
 shows (`visible`), which lines a fenced block holds (`fence_spans`,
-`blank_fences`), which line of a record opens an HTML comment
+`blank_fences`), which line opens an HTML comment
 (`comment_lines`), whether a line begins live (`liveness`,
 `live_pieces`, `live_lines`), which ATX heading a line is
-(`heading_level`, `headings`, `sections`), and which lines of a record a
-reader judges (`readable`). The scripts load it through `lib/sibling.py`.
+(`heading_level`, `headings`, `sections`), and which lines of a plan a
+reader of its tables judges (`readable`). Which lines of a record hold its
+blocks and its headings is `lib/record_lines.py`'s. The scripts load it through `lib/sibling.py`.
 
 The fence delimiter rule and the GFM line split are `lib/blocks.py`'s,
 imported beside it. `lib/blocks.py#walk` is the other walk of a markdown
@@ -33,10 +34,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # `live_pieces`
 # and `tests/behaviour/test_a_section_marked_for_one_role_reaches_only_that_role.py`;
 # and `lib/blocks.py#walk` adds a line-start HTML comment block to it for
-# `lib/config.py`, `lib/routing.py` and `lib/fields.py`, apart from
+# `lib/config.py` and `lib/routing.py`, apart from
 # `live_lines` on purpose, since a row they read is safe at its base reading
-# where the walk is unsure, and `fields.py` refuses a fence line the walk cannot
-# place. Readers that keep a rule of their own, each on purpose:
+# where the walk is unsure. Readers that keep a rule of their own, each on
+# purpose: `lib/record_lines.py`, by which the blocks of a record and the
+# headings of a round record are found, since a block prose may be quoting
+# is refused there and neither read nor passed over;
 # `tests/behaviour/test_docs_line_wrap.py#fenced_numbers`,
 # which strips a line's indentation first; and the oracle walk in
 # `tests/lib/test_lines.py`. A new reader
@@ -68,8 +71,8 @@ SEPARATOR = re.compile(r"^:?-+:?$")
 # The two delimiters of an HTML comment. `live_lines` scans for them directly
 # for the callers that read files other than records: it holds the comment
 # state itself, so neither is looked for while it is inside a fence or a code
-# span. A record carries no comment, and `comment_lines` finds a record line
-# that begins with OPENER for the reader that refuses it.
+# span. A design's `## Rule changes` carries no comment, and `comment_lines`
+# finds a line that begins with OPENER for the reader that refuses it.
 OPENER = "<!--"
 CLOSER = "-->"
 # A run of backticks. `live_lines` needs it as it scans for code spans.
@@ -155,15 +158,15 @@ def blank_fences(lines):
 
 def comment_lines(lines):
     """The indices of LINES whose text, leading whitespace removed, begins
-    with `OPENER` — the lines a reader of a record refuses with
-    `COMMENT_LINE`.
+    with `OPENER` — the lines `rule_changes.py#parse` refuses with
+    `COMMENT_LINE` in a design's `## Rule changes`.
 
-    LINES are `readable`'s, so a line inside a fence is blank and never
-    found. A record carries no HTML comment, and its readers keep no comment
-    state, so a comment they met would read as text; this is where they
-    find one instead. An `OPENER` anywhere later in a line is text, in a code
+    LINES are `blank_fences`', so a line inside a fence is blank and never
+    found. That section carries no HTML comment, and its reader keeps no
+    comment state, so a comment it met would read as text; this is where it
+    finds one instead. An `OPENER` anywhere later in a line is text, in a code
     span or not, and is not found: refusing it would need a code-span state
-    in `readable` and every reader of a record through it."""
+    in `blank_fences`."""
     return [n for n, line in enumerate(lines) if line.lstrip().startswith(OPENER)]
 
 
@@ -456,8 +459,7 @@ def live_lines(lines, comments=True):
     block is the one deliberate omission with a shape that could.
 
     **What this may not touch.** `blank_fences` and `readable` keep no
-    comment state, because a record carries no comment, and they serve the
-    readers of a record. Neither is on this path. What this scan and
+    comment state: a comment is text to them. Neither is on this path. What this scan and
     `blank_fences` DO share is the fence delimiter, `fence_opener` and
     `fence_closes`, because two spellings of it drift: a change to the
     three-space bound lands in one and not one function over. They share
@@ -472,21 +474,19 @@ def live_lines(lines, comments=True):
 
 
 def readable(text):
-    """The lines a reader of a record should judge: no fenced blocks.
+    """The lines a reader of a plan's tables should judge: no fenced blocks.
 
     A line a record's rows are counted on is blanked, the third of the three
     answers `docs/checks/the-fold.md` *The fold, and what tells it from a
     deletion* gives: a fence nobody closed is blanked to the end, and the
-    readers that judge a record refuse the table it hid as absent, while
+    readers that judge a table refuse the one it hid as absent, while
     `broad_gate.py`'s label, which never stops a run that passed, is
     printed without it.
 
-    **A comment is text here.** A record carries no HTML comment, so this
-    keeps no comment state, and the reader of a record refuses a line that
-    begins with `OPENER` at its line (`comment_lines`).
+    **A comment is text here**, so this keeps no comment state.
 
-    Every read of a record starts here, on disk and at a ref alike, so every
-    reader counts the same table. Its lines are `gfm_lines(text)`, so an
+    `lib/first_part.py#prefix_row` reads a `frame/plan.md` here. A record's
+    blocks and headings are read by `lib/record_lines.py`. Its lines are `gfm_lines(text)`, so an
     index into what this returns is an index into `gfm_lines(text)` and into
     no other split."""
     return blank_fences(gfm_lines(text))

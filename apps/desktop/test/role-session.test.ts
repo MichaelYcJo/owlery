@@ -580,7 +580,7 @@ describe.skipIf(!RUN && !REFUSAL && !FRAMER_RUN && !CRAFTER_RUN && !CUT_RUN && !
       };
       const restartAt = Date.now();
       daemon = new Daemon({ token: TOKEN, runDir: run, paneKinds: PANE_KINDS, roleAdapter: adapter, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: repository.root, bundleDir });
-      // `daemon-chain-start.ts#ChainStartSubject.resumeCut` enters the cut stage in the ledger once `daemon-chain-start.ts#ChainStartSubject.endCut` has answered, and before the chain starts again.
+      // `daemon-chain-start.ts#ChainStartSubject.resumeCut` enters the cut stage in the ledger once `cut-stage-end.ts#endCut` has answered, and before the chain starts again.
       const entry = await until(() => ledgerIn(run).find((each) => each.workItemId === workItem.id && each.chain?.kind === "build" && each.startedAt === stage.startedAt), "the ledger entry of the cut stage", { ms: CUT_WAIT_MS, poll: 500 });
       const enteredMs = Date.now() - restartAt;
       const groupAfter = groupOf(pid).length;

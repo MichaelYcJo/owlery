@@ -636,13 +636,15 @@ function under(directory: string, path: string): string {
  * Reads what a pull request's body is composed from, at the commit given,
  * through the daemon's own readers. `directory` is the work item's directory
  * from the worktree's top. It throws where `inspection.md` holds no verdict
- * block there. The inspection sheet is composed apart
+ * block there, and where the reader refuses a line of it. The inspection sheet is composed apart
  * (`../shared/inspection-sheet#composeBack`), since it reads the ledger too.
  */
 export async function bodyRecords(worktree: string, head: string, directory: string): Promise<BodyRecords> {
   const at = (path: string): Promise<string | null> => fileAt(worktree, head, under(directory, path));
   const inspection = (await at("inspection.md")) ?? "";
-  const verdict = readInspection(inspection).verdicts.at(-1);
+  const { verdicts, refusals: [refused] } = readInspection(inspection);
+  if (refused !== undefined) throw new Error(`${under(directory, "inspection.md")} holds a line Owlery cannot read at the head commit, line ${String(refused.line)}: ${refused.why}`);
+  const verdict = verdicts.at(-1);
   if (verdict === undefined) throw new Error(`${under(directory, "inspection.md")} holds no verdict block at the head commit`);
   const gateText = (await at("trail/gate.md")) ?? "";
   // The body carries the broad gate's newest run, the newest block with no `check:` line, whichever check ran last.

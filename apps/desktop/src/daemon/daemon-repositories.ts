@@ -30,8 +30,9 @@ import { type ReadyKeeper, keepReadySetting } from "./ready-worktree";
 import type { ReleaseRemovals } from "./release-removal";
 import { onOwlChain, planRecords, readRecordsPlace, rootOf, setUpRecords } from "./records-place";
 import type { RepositoryStore, StoredRepository } from "./repositories";
-import { repositorySettings } from "./repository-settings";
+import { repositorySettings, savedSays } from "./repository-settings";
 import { repositoryOf } from "./worktree-repository";
+import { idleMergesSaid } from "./idle-merges";
 import { idleLines, idleSays } from "./idle-patterns";
 import { changedPersonSetup, personSetupOf, textOrNone } from "./person-setup";
 import { refuseMovedApproval } from "./worktree-setup";
@@ -185,7 +186,7 @@ export class RepositoriesSubject {
     void add();
   }
 
-  /** Sets a repository's name, icon, base, account, the branches the person merges, whether Owlery settles its releases, the setup command the person approves, the setup of their own and whether it keeps a worktree ready at a client's `setRepository`, and answers it. An approval of a command `.worktreesetup` does not hold now is refused first, then a switch the setup does not allow, as the message leaves that setup, and a refusal of either sets nothing of the message. No other message sets the person's own setup. A message that sets the person's patterns to a text is carried out first, and its answer then says which of their lines do nothing now, or why they could not be read (`idle-patterns.ts#idleSays`), and says nothing of them where the repository holds other patterns by then. */
+  /** Sets a repository's name, icon, base, account, the branches the person merges, whether Owlery settles its releases, the setup command the person approves, the setup of their own and whether it keeps a worktree ready at a client's `setRepository`, and answers it. An approval of a command `.worktreesetup` does not hold now is refused first, then a switch the setup does not allow, as the message leaves that setup, and a refusal of either sets nothing of the message. No other message sets the person's own setup. A message that sets patterns, of the files the person has copied or of the branches the person merges, is carried out first, and its answer then says which of them do nothing now, or why that could not be read: of the files' lines `idle-patterns.ts#idleSays`, and of the branches `idle-merges.ts#idleMergesSaid`. It says nothing of either where the repository holds others by then. */
   setRepository(socket: WebSocket, message: Extract<ClientMessage, { type: "setRepository" }>): void {
     const set = async (): Promise<void> => {
       try {
@@ -210,12 +211,17 @@ export class RepositoriesSubject {
         else if (settings.setupApproved !== undefined || settings.setupOwn !== undefined) void this.ready.refresh(repository.folder);
         const done: Extract<ServerMessage, { type: "done" }> = { type: "done", requestId: message.requestId };
         const patterns = textOrNone(settings.setupOwn?.patterns);
-        if (patterns !== null) {
-          // The lists go before the reading, which walks the folders the patterns name, so settings opened again meanwhile hold what this Save set.
+        const merges = settings.personMerges ?? null;
+        if (patterns !== null || merges !== null) {
+          // The lists go before the reading, which asks git and walks the folders the files' patterns name, so settings opened again meanwhile hold what this Save set.
           if (changed) this.broadcastInbox();
-          const idle = await idleLines(repository.folder, patterns);
-          // A later message may have set other patterns during the reading, and a word of this one's lines would then be of lines the repository no longer holds.
-          const said = personSetupOf(this.store.repository(message.id)?.setupOwn).patterns === patterns ? idleSays(idle) : undefined;
+          const [idleMerges, idle] = await Promise.all([merges === null ? undefined : idleMergesSaid(repository.folder, merges), patterns === null ? undefined : idleLines(repository.folder, patterns)]);
+          // A later message may have set other patterns during the reading, and a word of this one's would then be of patterns the repository no longer holds.
+          const now = this.store.repository(message.id);
+          const said = savedSays([
+            JSON.stringify(now?.personMerges) === JSON.stringify(merges) ? idleMerges : undefined,
+            idle !== undefined && personSetupOf(now?.setupOwn).patterns === patterns ? idleSays(idle) : undefined,
+          ]);
           this.send(socket, said === undefined ? done : { ...done, said });
           return;
         }
