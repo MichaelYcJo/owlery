@@ -7,8 +7,9 @@
 // real pseudo-terminal, ended by an ask on the daemon's turn socket, stands
 // in `ready-setup-run-pty.test.ts`.
 import { describe, expect, it } from "vitest";
+import { inLoginShell } from "../src/daemon/login-shell";
 import { MachineTurns } from "../src/daemon/machine-turns";
-import { LEFT_UNREAD, READY_SETUP_BOUND_MS, type ReadyCommand, type ReadyStart, boundSays, groupsOf, runReadySetup } from "../src/daemon/ready-setup-run";
+import { LEFT_UNREAD, READY_SETUP_BOUND_MS, type ReadyCommand, type ReadyStart, boundSays, groupsOf, readySetupCommand, runReadySetup } from "../src/daemon/ready-setup-run";
 import { type HeavyRunTaken, turnGiver } from "../src/daemon/turn-socket";
 import { until } from "./waits";
 
@@ -79,6 +80,12 @@ describe("the run of a ready worktree's setup", () => {
     if (end.state !== "stopped") expect(end.endedAt).toBeGreaterThan(end.startedAt);
     expect(kept).toMatchObject([{ repo: SETUP.repo, folder: SETUP.folder, name: "Ready worktree", exitCode: 0, peakFootprint: 4_096, beside: false, alone: false }]);
     expect(turns.queue()).toEqual([]);
+  });
+
+  it("starts the command as the login shell takes a line, beside the block of ports, where that shell is no POSIX shell (S2 and S3 of #2099)", () => {
+    const { env, ...launch } = inLoginShell({ SHELL: "/bin/tcsh" }, "pnpm install");
+    expect(readySetupCommand({ SHELL: "/bin/tcsh" }, "pnpm install", null)).toEqual({ ...launch, env });
+    expect(readySetupCommand({ SHELL: "/bin/tcsh" }, "pnpm install", SETUP.ports).env).toMatchObject({ ...env, OWLERY_PORT: "41000" });
   });
 
   it("runs the command under `/bin/zsh` where the daemon's environment names no shell", async () => {

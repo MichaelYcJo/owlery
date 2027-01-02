@@ -1,7 +1,7 @@
 // The `gh` that a `PATH` holds, and what a person reads where Owlery starts
-// none: the `PATH` is the one of the person's login shell as
-// `worktree-starts.ts#outsideWorktrees` maps it, and that can pass over the
-// folder their one `gh` stands in.
+// none: the `PATH` is the one of the person's login shell, or the daemon's own
+// where that shell gave none, as `worktree-starts.ts#outsideWorktrees` maps
+// it, and that can pass over the folder their one `gh` stands in.
 import { accessSync, constants, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -20,9 +20,11 @@ export function findOnPath(name: string, path: string | undefined): string | nul
   return null;
 }
 
-/** Why no `gh` starts, where `worktree-starts.ts#outsideWorktrees` leaves none on the `PATH`: none stands on it, or Owlery passed over the folder that holds the one that does. `does` says what Owlery cannot do without it. */
-export function noGhSays(path: string | undefined, does: string): string {
+/** Why no `gh` starts, where `worktree-starts.ts#outsideWorktrees` leaves none on the `PATH`: none stands on it, or Owlery passed over the folder that holds the one that does. `does` says what Owlery cannot do without it, and `silent` names the login shell where it gave no `PATH`, so that `path` is the one Owlery was started with. */
+export function noGhSays(path: string | undefined, does: string, silent: string | null = null): string {
   const passed = findOnPath("gh", path);
-  if (passed === null) return `no gh stands on the PATH of the login shell, so Owlery cannot ${does}; GitHub's CLI is at https://cli.github.com`;
-  return `Owlery does not start ${passed}, the gh on the PATH of the login shell, since its folder leads into a linked git worktree or holds a git or a gh that is a link into one, so Owlery cannot ${does}; a gh in a folder of that PATH outside every linked worktree is started`;
+  const gave = silent === null ? "" : `the login shell (${silent}) gave Owlery no PATH, and `;
+  const on = silent === null ? "the PATH of the login shell" : "the PATH Owlery was started with";
+  if (passed === null) return `${gave}no gh stands on ${on}, so Owlery cannot ${does}${silent === null ? "; GitHub's CLI is at https://cli.github.com" : ""}`;
+  return `${gave}Owlery does not start ${passed}, the gh on ${on}, since its folder leads into a linked git worktree or holds a git or a gh that is a link into one, so Owlery cannot ${does}; a gh in a folder of that PATH outside every linked worktree is started`;
 }
