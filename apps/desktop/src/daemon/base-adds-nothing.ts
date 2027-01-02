@@ -17,9 +17,10 @@
 // behind GitHub: GitHub merges into its own tip. The names are compared and
 // not the counts, which two tips can share. Git reads the commits as they
 // were made (`as-made.ts`), since a replacement ref or a grafts file of the
-// clone shows it another tree or other parents under the same name. The close of a release asks
-// it in the turn of its merge (`release-merge.ts#delegatedMerge`). A work
-// item's merge and a settle's do not: their bases move by changes.
+// clone shows it another tree or other parents under the same name. The close
+// of a release asks it in the turn of its merge
+// (`release-merge.ts#delegatedMerge`). A work item's merge and a settle's do
+// not: their bases move by changes.
 import { joinedWithAnd } from "./daemon-text";
 import type { GitHubCli } from "./github";
 import { fetchTip, releaseGit } from "./release-close-github";

@@ -311,6 +311,7 @@ function waysTo(file: string, whole: boolean): string[] {
   const places: string[] = [];
   const left = names(file);
   let at: string = sep;
+  let links = 0;
   for (let name = left.shift(); name !== undefined; name = left.shift()) {
     const place = join(at, name);
     if (name === "..") places.push(join(at, HELD));
@@ -318,7 +319,8 @@ function waysTo(file: string, whole: boolean): string[] {
       const is = name === ".." ? null : lstatSync(place);
       if (is?.isSymbolicLink() === true) {
         places.push(place);
-        if (places.length > MOST_LINKS) return places;
+        links += 1;
+        if (links > MOST_LINKS) return places;
         const to = readlinkSync(place);
         if (isAbsolute(to)) at = sep;
         left.unshift(...names(to));
