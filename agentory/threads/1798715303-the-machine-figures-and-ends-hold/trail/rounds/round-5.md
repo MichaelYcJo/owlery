@@ -37,6 +37,12 @@ apps/desktop/src/daemon/gate-limit.ts, in the comment of `gateLimit`, in place o
 The time after the last line counts, so a program that writes no more, as a suspended one, comes to the limit too. One whose lines go on is never stopped here.
 ```
 
+```aicd
+verdict: fixed 6422a0b78
+answer: Both editions, the comment of `gateLimit` and the release note now say that a program that writes no more comes to the limit, that the waits themselves have none, and that a person ends such a gate, by "Stop" on its line in the window or by ending the command in a pane. The documents also say that the gate keeps its turn among the heavy commands meanwhile. The text is the fix's in its own words, since "until it is stopped" named nobody. `gaps.md` *Not done* holds the limit, the two programs at once of which one waits and one hangs, and a wait the Mac slept through, which is `unverified` and a person's to answer. 76fe3dbf9 words the title of the case of S14 by a suspended program. The finding's `git grep` prints nothing now. Cases that drive another program: none in `apps/desktop/test/gate-limit.test.ts`, a title alone.
+location: `docs/architecture.md:599`, `docs/architecture.ko.md:599`, `apps/desktop/src/daemon/gate-limit.ts:53`, `apps/desktop/test/gate-limit.test.ts:65`, `agentory/threads/1798715303-the-machine-figures-and-ends-hold/gaps.md`, `agentory/threads/1798715303-the-machine-figures-and-ends-hold/changelog.md`
+```
+
 ### 2. The release note leaves out where a line begins, and a command written by it is stopped after half a minute of its wait is left out
 
 ```aicd
@@ -54,6 +60,11 @@ In place of the bullet's third sentence and of its last one:
 A program that waits and does nothing else adds a line `<from> <to>` to that file at least every 10 seconds and once as its wait ends, both times in milliseconds since 1970, and each line begins where the one before it ended. A line that covers more than 30 seconds counts for nothing.
 
 A command that says nothing is stopped after 60 minutes as before, and one that stops writing while it waits still comes to its limit. The waiting itself has no limit, so a gate that waits behind a run that never ends goes on until you stop it.
+```
+
+```aicd
+verdict: fixed 6422a0b78
+answer: The release note says that each line begins where the one before it ended, that a line of more than 30 seconds counts for nothing, and that the waiting has no limit. 9f0bd5cb4 puts the sentence on this repository's test suite directly after the form it speaks of.
 ```
 
 ### 3. A pipe at the path of the waits holds the background process's one thread
@@ -84,6 +95,12 @@ Its reach is small: a program of the gate's command has to put such a thing ther
     }
   };
 // and a case in apps/desktop/test/gate-folder.test.ts: a folder, and a pipe made with /usr/bin/mkfifo, at the path give null for the notes and "" for the waits. Run the pipe's read in a child process with a timeout, since a read that waits would hold the case's own thread.
+```
+
+```aicd
+verdict: fixed e742cbf23
+answer: The notes and the waits are read through `repositoryFileText`, the repository's reader of a plain file, which now takes a bound from its caller: no second reader stands beside it, which the finding's fix would have added. The replaced read handled these: a missing file, held by the case "is made under `/tmp` by its real path"; a link to a file, a file of any size, a folder, a link to nothing and a file that may not be read, each held for both files by the new case "gives the command's notes and its waits through a link and however long they are" of `gate-folder.test.ts`, green before the change and red with the old read's handling of each broken alone. Dropped: the wait at a pipe, which is the finding, and the read of a device, which now gives nothing as the reader's other callers have it. The new cases "does not wait on a pipe a check's command left in place of the file of its notes" and "of its waits" failed before the change, and fail with `O_NONBLOCK` taken out. No mutant survived. They stand in `repository-file.test.ts`, since `gate-folder.test.ts` may start no process, and hold the read with a later opener as the file's other case does, and not with a child process. 94f03dc01 gives the case of `chain-gate.test.ts` that the round's confirmations name 6 s in place of 3 s, and both breaks of it are red still. Cases that drive another program: none in `apps/desktop/test/gate-folder.test.ts`, files the case writes itself; `apps/desktop/test/repository-file.test.ts`, whose opener acts alone and which no act or read of a case stands on; `apps/desktop/test/chain-gate.test.ts`, whose case keeps the statement this round gives it and changed in its times alone.
+location: `apps/desktop/src/daemon/gate-folder.ts:194`, `apps/desktop/src/daemon/repository-file.ts:43`, `apps/desktop/test/repository-file.test.ts:75`, `apps/desktop/test/gate-folder.test.ts:50`, `apps/desktop/test/chain-gate.test.ts:435`
 ```
 
 ## Confirmations
