@@ -12,7 +12,7 @@ import { type DaemonChild, childrenOf, endChildren } from "../daemon/daemon-chil
 import { readDiscovery } from "../daemon/discovery";
 import { PS_LIMIT_MS, runPs } from "../daemon/process-list";
 import { type HoldLook, lookAtHold } from "../daemon/run-folder-hold";
-import { stoppedSince } from "../daemon/stop-record";
+import { cutUnread, stoppedSince } from "../daemon/stop-record";
 
 /** How long, in milliseconds, two looks at the hold stand apart at the least before a process is signalled: a daemon writes its id right after it took the hold, and until then the file names an earlier one. */
 export const LOOKS_APART_MS = 1000;
@@ -166,21 +166,27 @@ function signals(runDir: string, holder: Holder, name: NodeJS.Signals): boolean 
   return true;
 }
 
-/** Whether the run folder's log holds the line of a stop of this holder, which a daemon writes as its stop begins. */
-function wroteItsStop(runDir: string, { pid, wroteAt }: Holder): boolean {
+/** The end of the run folder's log, or nothing where it cannot be read. */
+function logTail(runDir: string): string {
   let log: number | undefined;
   try {
     log = openSync(join(runDir, "daemon.log"), "r");
     const { size } = fstatSync(log);
     const tail = Buffer.alloc(Math.min(size, LOG_TAIL_BYTES));
     const read = readSync(log, tail, 0, tail.length, size - tail.length);
-    return stoppedSince(tail.toString("utf8", 0, read), pid, wroteAt);
+    return tail.toString("utf8", 0, read);
   } catch {
-    return false;
+    return "";
   } finally {
     if (log !== undefined) closeSync(log);
   }
 }
+
+/** Whether the run folder's log holds the line of a stop of this holder, which a daemon writes as its stop begins. */
+const wroteItsStop = (runDir: string, { pid, wroteAt }: Holder): boolean => stoppedSince(logTail(runDir), pid, wroteAt);
+
+/** Whether the run folder's log says that the last stop of the daemon `pid` ended the process without what it had started. */
+export const endedAlone = (runDir: string, pid: number): boolean => cutUnread(logTail(runDir), pid);
 
 /**
  * Asks the holder to stop, with SIGTERM, and waits until its process is gone.
@@ -203,8 +209,9 @@ export async function askHolder(runDir: string, holder: Holder, stopMs: number):
   if (!(await doneBy(gone, from + stopMs))) throw outlived(holder.pid);
 }
 
-/** The rejection of a stop whose daemon heard it and still stands once the wait is over. */
-export const outlived = (pid: number): DaemonStands => new DaemonStands(`Owlery's background process did not stop. It is process ${String(pid)}.`, pid);
+/** The rejection of a stop whose daemon heard it and still stands once the wait is over. A stop that a call holds can come to end the process without what it had started (`../daemon/held-stop.ts`), which no window could say at that moment, so the sentence says it before. */
+export const outlived = (pid: number): DaemonStands =>
+  new DaemonStands(`Owlery's background process did not stop. It is process ${String(pid)}. It can still stop by itself within eleven minutes, and you can try again then. If it does not stop, or the Mac gives no list of the programs it had started, an agent among them can go on working with no window that shows it. A restart of the Mac ends them all.`, pid);
 
 /**
  * Ends by force the daemon `pid` that did not hear a stop, at the person's

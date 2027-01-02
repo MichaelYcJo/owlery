@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildOf, type Discovery, readDiscovery } from "../src/daemon/discovery";
 import { DaemonEnded, daemonForLoad, ensureDaemon, otherBuild, stopDaemon } from "../src/main/daemon-client";
-import { DaemonStands } from "../src/main/held-daemon";
+import { DaemonStands, outlived } from "../src/main/held-daemon";
 import { alive } from "./built-app";
 import { asDaemonScript } from "./held-daemon-process";
 import { recordReading } from "./recorded-times";
@@ -366,7 +366,7 @@ describe("stopDaemon", () => {
     const { pid, port } = await standingIn(dir, "t", `require("node:fs").appendFileSync(require("node:path").join(process.env.OWLERY_RUN_DIR, "signals"), "t");`);
     names(dir, { port, token: "t", pid });
     const started = Date.now();
-    await expect(stopDaemon(dir, 400)).rejects.toThrow(new DaemonStands(`Owlery's background process did not stop. It is process ${pid}.`, pid));
+    await expect(stopDaemon(dir, 400)).rejects.toThrow(outlived(pid));
     expect(Date.now() - started).toBeGreaterThanOrEqual(400);
     expect(alive(pid)).toBe(true);
     expect(readFileSync(join(dir, "signals"), "utf8")).toBe("t");
@@ -523,7 +523,7 @@ describe("daemonForLoad", () => {
     const dir = scratch();
     const stays = await standingIn(dir, "stays", NOTES_SIGTERM, IDLE);
     names(dir, { port: stays.port, token: "stays", pid: stays.pid });
-    await expect(load(dir, thisBuild(dir), new Set(), { stopMs: 400 })).rejects.toThrow(new DaemonStands(`Owlery's background process did not stop. It is process ${stays.pid}.`, stays.pid));
+    await expect(load(dir, thisBuild(dir), new Set(), { stopMs: 400 })).rejects.toThrow(outlived(stays.pid));
     expect(readFileSync(join(dir, "signals"), "utf8")).toBe("t");
     expect(existsSync(join(dir, "this-build-started"))).toBe(false);
     expect(readDiscovery(dir)?.pid).toBe(stays.pid);

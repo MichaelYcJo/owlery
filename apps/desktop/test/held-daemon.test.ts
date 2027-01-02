@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { STOP_WAIT_MS, stopDaemon } from "../src/main/daemon-client";
 import { daemonControl } from "../src/main/daemon-control";
-import { DaemonHeld, DaemonStands, endHeldDaemon, HEARD_MS } from "../src/main/held-daemon";
+import { DaemonHeld, endHeldDaemon, HEARD_MS, outlived } from "../src/main/held-daemon";
 import { endStarted, freed, heardSignals, heldDaemon, runFolder } from "./held-daemon-process";
 import { recordReading } from "./recorded-times";
 import { runs } from "./repositories";
@@ -99,7 +99,7 @@ describe("a stop of a daemon that is slow or at work", () => {
     await until(() => (existsSync(join(dir, "daemon.json")) ? undefined : true), "the stop the daemon began");
     const said = await refusal(dir, 1500);
     expect(said).not.toBeInstanceOf(DaemonHeld);
-    expect(said).toEqual(new DaemonStands(`Owlery's background process did not stop. It is process ${String(daemon.pid)}.`, daemon.pid));
+    expect(said).toEqual(outlived(daemon.pid));
     expect(daemon.over()).toBe(false);
   });
 
@@ -108,7 +108,7 @@ describe("a stop of a daemon that is slow or at work", () => {
     const daemon = await heldDaemon(dir, { named: true, answersAfterMs: 2000, stays: true, logs: false });
     const said = await refusal(dir, HEARD_MS + 500);
     expect(said).not.toBeInstanceOf(DaemonHeld);
-    expect(said).toEqual(new DaemonStands(`Owlery's background process did not stop. It is process ${String(daemon.pid)}.`, daemon.pid));
+    expect(said).toEqual(outlived(daemon.pid));
     expect([heardSignals(dir), daemon.over()]).toEqual([1, false]);
   });
 });
