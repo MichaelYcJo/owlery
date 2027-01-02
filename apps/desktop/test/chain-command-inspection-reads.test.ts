@@ -241,14 +241,16 @@ describe("the target line of a verdict given in a pane, where the base gains a c
     const moved = commitAll(on.repo, "feat: the base moves");
     git(on.repo, "checkout", "--quiet", "feat/greet");
     const before = head(on.repo);
-    const inspect = (target: string) => on.run(["inspect", on.answer("inspection.md", runSection({ ...given, target })), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
+    const inspect = (target: string, over = "") => on.run(["inspect", on.answer("inspection.md", runSection({ ...given, target }).replace(/^## Run 1$/mu, `## Run 1${over}`)), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
     for (const target of [`${on.built} against main@${on.main}`, `${inspected} against other@${on.main}`, `${inspected} against main@${on.main.slice(0, 12)}`, `${inspected} against main@${on.built}`, `${inspected} against main@${"a".repeat(40)}`, `${inspected} against main`, `${inspected} against ${on.main}`]) {
       const refused = await inspect(target);
       expect([refused.code, refused.out], target).toEqual([1, ""]);
       expect(refused.err, target).toContain(`its verdict's target line reads \`${target}\`, and the run was given \`${inspected} against main@${moved}\``);
     }
     expect([head(on.repo), status(on.repo)]).toEqual([before, []]);
-    expect(await inspect(given.target)).toMatchObject({ code: 0 });
+    // The section leaves a comment open above its verdict, which Owlery ends on its own line, and the target line is read all the same (S39 of #2237).
+    expect(await inspect(given.target, "\n\n<!-- a note\n")).toMatchObject({ code: 0 });
+    expect(read(join(on.repo, DIRECTORY, "inspection.md"))).toContain("## Run 1\n\n<!-- a note -->\n");
     expect(read(join(on.repo, DIRECTORY, "inspection.md"))).toContain(`\ntarget: ${given.target}\nVerdict: cleared\n`);
   });
 });

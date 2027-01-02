@@ -6,14 +6,15 @@
 // hands one set of texts to both walks and compares what they return. A change
 // to the walk is a change to both, with a text for it in that case.
 //
-// `record-blocks.ts` reads a record's `aicd` blocks through this walk, and
-// reads Python's white-space list and some of the patterns below from here.
+// The readers of tables go through this walk. A record's `aicd` blocks have a
+// rule of their own (`record-lines.ts`), which reads Python's white-space list
+// and some of the patterns below from here.
 //
 // It reads no file and imports nothing, so a test and the daemon read alike.
 
 /** What opens an HTML comment, as a comment block's first line or inline. */
 export const COMMENT_OPENER = "<!--";
-const COMMENT_CLOSER = "-->";
+export const COMMENT_CLOSER = "-->";
 
 /**
  * The characters Python's `str.strip`, `str.split` and `\s` take as white
@@ -32,8 +33,10 @@ export const SPACES = new RegExp(`[${SPACE}]+`, "u");
 
 /** The text without the white space at its start, as Python's `str.lstrip` gives it. */
 export const leftStripped = (text: string): string => text.replace(LEADING_SPACE, "");
+/** The text without the white space at its end, as Python's `str.rstrip` gives it. */
+export const rightStripped = (text: string): string => text.replace(TRAILING_SPACE, "");
 /** The text without the white space at its two ends, as Python's `str.strip` gives it. */
-export const stripped = (text: string): string => leftStripped(text).replace(TRAILING_SPACE, "");
+export const stripped = (text: string): string => rightStripped(leftStripped(text));
 /** The text without the spaces and tabs at its two ends, which is all CommonMark counts as blank. */
 const withoutBlanks = (text: string): string => text.replace(/^[ \t]+/, "").replace(/[ \t]+$/, "");
 
@@ -51,7 +54,7 @@ const BLOCK_LOOKING = /^(?:`{3,}|~{3,}|<)/u;
 /** Another kind of HTML block, at the top level. */
 const OTHER_HTML = /^<[A-Za-z/?!]/u;
 /** A fence run at the start of what follows a line's container run. */
-export const FENCE_RUN = /^(?:`{3,}|~{3,})/u;
+const FENCE_RUN = /^(?:`{3,}|~{3,})/u;
 /** Inline raw HTML other than a comment, by its opener: CDATA, a processing instruction, a declaration, or a tag. */
 const INLINE_HTML = /<(?:(!\[CDATA\[)|(\?)|(![A-Za-z])|\/?[A-Za-z])/gu;
 /** A tag's end: the first `>` outside a quoted attribute value. */

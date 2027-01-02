@@ -106,6 +106,18 @@ const FIXTURES: { name: string; text: string }[] = [
   { name: "a close deferred to an issue, one rejected, and a regression that names a round alone", text: record(ROUND, "## Findings", "### 3. A symptom", FINDING, block("verdict: deferred #42"), "### 7. Another", block("severity: should", "location: `a.ts`", "regression: round-2"), block("verdict: rejected", "answer:")) },
   { name: "a confirmation above the findings section and one below it", text: record(block("confirms: round-1#1"), ROUND, "## Findings", "## Confirmations", block("confirms: round-3#12")) },
   { name: "a finding that names its kind and the earlier finding whose unit it stands in", text: record(ROUND, "## Findings", "### 1. A symptom", block("severity: must", "kind: frame gap", "location: `a.ts`", "reopens: round-1#1", "recurs: round-1#2"), CLOSE) },
+  { name: "a finding whose block stands in a fence that never closes, between two that read", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, "### 2. Another", F, FINDING, F, "### 3. A third", FINDING, CLOSE) },
+  { name: "HTML, a closed <details>, a comment and a quoted fence above a finding's blocks", text: record(ROUND, "<div>", "## Findings", "### 1. A symptom", "<!-- a note -->", FINDING, "<details>", "", `> ${F}`, "> a", `> ${F}`, "</details>", CLOSE, "### 2. Another", FINDING) },
+  { name: "a findings heading inside a comment, beside the record's own", text: record(ROUND, "<!--", "## Findings", "-->", "## Findings", "### 1. A symptom", FINDING) },
+  { name: "a finding's heading below a longer fence that never closes, and one inside one that closes", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}\``, "### 2. Quoted", `${F}\``, "### 3. Another", FINDING, `${F}\`\``, "### 4. Below it", FINDING) },
+  { name: "a finding between two lines of tildes, whose number the findings outside them skip", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~~", "### 2. Lost", "", FINDING, "~~~~", "### 3. Another", FINDING) },
+  { name: "two findings between two longer fences, whose numbers the findings outside them skip", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}\``, "### 2. Lost", FINDING, "### 3. Lost too", FINDING, `${F}\``, "### 4. Another", FINDING) },
+  { name: "an example of a finding whose number the record holds, and one of a number none follows", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}\`md`, "### 1. Quoted", FINDING, "### 9. Quoted", FINDING, `${F}\``, "### 2. Another", FINDING) },
+  { name: "a heading quoted alone and a heading of another level quoted with a block, whose numbers the record skips", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", "### 2. Quoted", "~~~", "a", "~~~", "a", FINDING, "~~~", `${F}\``, "#### 3. Quoted", FINDING, `${F}\``, "### 4. Another", FINDING) },
+  { name: "a heading quoted with no block, whose number the record skips", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", "### 2. Quoted", "~~~", FINDING.map((line) => `> ${line}`), "### 3. Another", FINDING) },
+  { name: "a quotation with a heading below its block, whose number the record skips, above another with a block", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", FINDING, "### 2. Quoted", "a", "~~~", "", "~~~", FINDING, "~~~", "### 3. Another", FINDING) },
+  { name: "a finding's heading between two fences of prose that close", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, F, "### 7. Quoted", F, "### 2. Another", F, "a", F, FINDING) },
+  { name: "a block that never closes above a finding's heading", text: record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}iadd`, "verdict: rejected", "### 2. Another", FINDING) },
   { name: "a round block below the findings section's end", text: record("## Findings", "### 1. A symptom", FINDING, "## Probes", ROUND) },
 ];
 
@@ -357,10 +369,65 @@ describe("the reader of a round record", () => {
     expect(got.held).toEqual([4]);
   });
 
-  it("reads no block below a fence that never closes, and refuses the fence alone", () => {
-    const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", "### 2. Hidden", FINDING));
-    expect(got.refusals).toEqual([{ line: 11, why: "a fence opened here never closes, so every line after it is hidden from the reader" }]);
-    expect(got.findings.map(({ number }) => number)).toEqual([1]);
-    expect(got.held).toEqual([1]);
+  it("reads each finding below a closed fence, a line of HTML and a comment, and refuses no line (S8, S9 of #2104)", () => {
+    const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", "~~~", "<div>", "### 2. Below them", "<!-- a note -->", FINDING, CLOSE));
+    expect(got.refusals).toEqual([]);
+    expect(got.findings.map(({ number, close }) => [number, close?.verdict])).toEqual([[1, undefined], [2, "fixed"]]);
+  });
+
+  it("reads no close, no confirmation and no finding out of a fence of three backticks that shares the example's closing line, and refuses each at its line (S11 of #2104)", () => {
+    const quoted = (...lines: string[]): string[] => ["A fix pass would write:", `${F}md`, ...block(...lines)];
+    const got = readRoundRecord(record(ROUND, quoted("confirms: round-1#2"), "## Findings", "### 1. A symptom", FINDING, quoted("verdict: rejected", "answer: No."), "### 2. Another", FINDING));
+    expect(got.refusals.map(({ line, why }) => [line, why.replace(/ is still open here.*$/u, "")])).toEqual([
+      [6, "the block may be an example, since the fence at line 5"],
+      [18, "### 1. A symptom — the block may be an example, since the fence at line 17"],
+    ]);
+    expect([got.confirmations, got.findings.map(({ number }) => number)]).toEqual([[], [2]]);
+  });
+
+  it("takes no close out of an example whose longer fence is closed with too few marks or never, and refuses it at its line (S11 of #2104)", () => {
+    for (const [opener, ...closer] of [[`${F}\`md`, F], [`${F}\`md`], ["~~~md", F], [`${F}\`\`md`, `${F}\``]]) {
+      const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, opener ?? "", CLOSE, ...closer));
+      expect([got.findings, got.refusals.map(({ line }) => line)]).toEqual([[], [12]]);
+    }
+  });
+
+  it("takes no close out of an example whose fence's opening line was left out or stands behind four spaces, and refuses each block above the closing line that is left (S11 of #2104)", () => {
+    for (const opener of [[], [`    ${F}\`md`]]) {
+      const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, "A close would read:", ...opener, CLOSE, `${F}\``));
+      expect([got.findings, got.refusals.map(({ line }) => line)]).toEqual([[], [1, 6, 12 + opener.length]]);
+    }
+  });
+
+  it("refuses each finding that paste-ready fixes of four backticks closed with three hold between them, and each block above the bare fence they leave open, and a finding between two lines of tildes whose number the others skip (S10, S11 of #2104)", () => {
+    const fix = ["The fix:", `${F}\`ts`, "a();", F];
+    const slipped = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, fix, "### 2. Another", FINDING, "### 3. A third", FINDING, "The fix:", `${F}\``, "b();", F));
+    expect(slipped.refusals.map(({ line, why }) => [line, /the longer fence that opens at line \d+ and the fence at line \d+|the fence at line \d+ never closes/u.exec(why)?.[0]])).toEqual([
+      [1, "the fence at line 30 never closes"],
+      [6, "the fence at line 30 never closes"],
+      [16, "the longer fence that opens at line 12 and the fence at line 14"],
+      [22, "the longer fence that opens at line 12 and the fence at line 14"],
+    ]);
+    const tildes = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~~", "### 2. Lost", FINDING, "~~~~", "### 3. A third", FINDING));
+    expect(tildes.refusals).toEqual([{ line: 12, why: expect.stringMatching(/^### 2\. Lost — no finding 2 is read, since its heading stands between two lines of tildes .* or, for an example or a finding of another round, quote it behind `>`$/u) as string }]);
+    expect(tildes.findings.map(({ number }) => number)).toEqual([1, 3]);
+    // An example of a finding, of a number the record holds or of one that none follows, refuses nothing.
+    const example = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, `${F}\`md`, "### 1. Quoted", FINDING, "### 9. Quoted", FINDING, `${F}\``, "### 2. Another", FINDING));
+    expect([example.refusals, example.findings.map(({ number }) => number)]).toEqual([[], [1, 2]]);
+    const earlier = ["### 2. Of round 1", ...FINDING].map((line) => `> ${line}`);
+    const behind = readRoundRecord(record(ROUND, "## Findings", "### 4. A symptom", FINDING, "Round 1 said:", earlier));
+    expect([behind.refusals, behind.findings.map(({ number }) => number)]).toEqual([[], [4]]);
+    // A heading in one quotation and a block in the next are no finding.
+    const parted = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, F, "### 2. Quoted", F, "", "~~~", FINDING, "~~~", "### 3. Another", FINDING));
+    expect([parted.refusals, parted.findings.map(({ number }) => number)]).toEqual([[], [1, 3]]);
+    const below = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, "~~~", FINDING, "### 2. Quoted", "a", "~~~", "", "~~~", FINDING, "~~~", "### 3. Another", FINDING));
+    expect([below.refusals, below.findings.map(({ number }) => number)]).toEqual([[], [1, 3]]);
+  });
+
+  it("names the block of a second finding that may be an example at its opener, led by the finding's heading, once, and returns the findings around it with their closes (S11 of #2104)", () => {
+    const got = readRoundRecord(record(ROUND, "## Findings", "### 1. A symptom", FINDING, CLOSE, "### 2. Another", F, FINDING, "### 3. A third", FINDING));
+    expect(got.refusals).toEqual([{ line: 17, why: expect.stringMatching(/^### 2\. Another — the block may be an example, since the fence at line 16 is still open here/u) as string }]);
+    expect(got.findings.map(({ number, close }) => [number, close?.verdict])).toEqual([[1, "fixed"], [3, undefined]]);
+    expect(got.held).toEqual([1, 2, 3]);
   });
 });

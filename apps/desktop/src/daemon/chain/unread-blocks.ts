@@ -20,7 +20,7 @@ import type { LeavesStep } from "./answers";
 import { cutText } from "../daemon-text";
 import { ACCOUNT_BLOCK, ASK_BLOCK, CLOSING_BLOCK, CONVERGENCE_BLOCK, FAILURE_CLOSE_BLOCK, FOLD_BLOCK, KINDS, type Kind, LEAVES_BLOCK, NO_MERGE_BLOCK, QUESTION_BLOCK, RECOMMEND_ANSWER_BLOCK, REVERSAL_BLOCK, ROUND_RECORD, ROUTE_ANSWER_BLOCK, RULING_BLOCK, SETTLEMENT_BLOCK, STAGE_QUESTION_BLOCK, STEP_BLOCK, VERDICT_BLOCK } from "../record-blocks";
 
-/** The kinds of block Owlery reads in the answers of a role, but for a finding's (`met-findings.ts`): those it takes from the answer itself, and those of the record the answer holds, whose own reader refuses what it cannot place. */
+/** The kinds of block Owlery reads in the answers of a role, but for a finding's (`met-findings.ts`): those it takes from the answer itself, and those of the record the answer holds, whose own reader refuses a block that may be a quotation or stands in a list. */
 export interface AnswerKinds {
   takes: readonly Kind[];
   record: readonly Kind[];

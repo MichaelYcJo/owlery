@@ -88,7 +88,7 @@ describe("a `## Rule changes` that holds no operation", () => {
       [["```", "The rule moves.", "- nothing", "```"], [FIRST, OUTSIDE]],
       [["   ```", "- nothing", "   ```"], [FIRST, OUTSIDE]],
       [["```", "- nothing", "```", "The rule moves."], [FIRST + 3, NO_FIELD]],
-      [["No rule changes.", "<!-- a comment -->"], [FIRST + 1, expect.stringContaining("the line begins with `<!--`")], true],
+      [["No rule changes.", "<!-- a comment -->"], [FIRST + 1, expect.stringContaining("the line begins with `<!--`, and `## Rule changes` carries no HTML comment")], true],
       [["<!-- a comment -->", ...TABLE], [FIRST, expect.stringContaining("the line begins with `<!--`")], true],
       [["```", ...TABLE], [FIRST, expect.stringContaining("a fence opened here never closes")], true],
       [["### Rule changes", "- nothing"], [FIRST, OUTSIDE]],
