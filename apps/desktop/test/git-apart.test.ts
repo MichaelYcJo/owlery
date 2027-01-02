@@ -104,6 +104,19 @@ describe("a program of a linked worktree, at a git that is to start none", () =>
     expect(await on.both(REACHES)).toEqual([["stage"], ["main"]]);
   });
 
+  it("is the main checkout's where a path leads into a registered worktree that holds no `.git` any more, and a file of that one gives no setting", async () => {
+    const on = await item();
+    const other = join(on.base, "other");
+    git(on.repo, "worktree", "add", "--quiet", "--detach", other);
+    standIn(join(other, "tools", "prog"), `echo 'stage' >> "$OWLERY_CASE_MARKS"`);
+    writeFileSync(join(other, "shared.config"), "[owlery]\n\tcase = yes\n");
+    rmSync(join(other, ".git"));
+    git(on.repo, "config", "core.sshCommand", "../other/tools/prog");
+    expect(await on.both(REACHES)).toEqual([["stage"], ["main"]]);
+    git(on.repo, "config", "include.path", "../../other/shared.config");
+    await expect(apartFrom(await ownPlace(on.worktree, on.env), on.env)).rejects.toThrow("other/shared.config`, a file of a linked worktree");
+  });
+
   it("is none where the main checkout's place for it leads back into the worktree", async () => {
     const on = await item();
     rmSync(join(on.repo, "tools"), { recursive: true });

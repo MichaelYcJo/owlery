@@ -1,48 +1,45 @@
 # Inspection: 1798752123-what-a-session-wrote-stays-where-it-belongs
 
-The tables are the audit of phase 3 (#2086, first part). Phases 1 and 2 (#2201) and phase 7 (#2107) were audited by the earlier blocks below and merged on their own. `D` stands for `apps/desktop/src/daemon`, and `T <files>` for `node scripts/test-in-electron.mjs <files>` in `apps/desktop`, each file below `test/`. `M <file>` stands for `agentic mutate <file>`, with one `--replace` for each break and `--tests` as the row gives it. Each command ran in a clone of the repository at cf6ca5b39.
+The tables are the audit of phase 8 (#2163, first part) and phase 11 (#2075). Phases 1 and 2 (#2201), phase 7 (#2107) and phase 3 (#2086, first part) were audited by the earlier blocks below and merged on their own. `D` stands for `apps/desktop/src/daemon`, `R` for `apps/desktop/src/renderer`, and `T <files>` for `node scripts/test-in-electron.mjs <files> --bail 1` in `apps/desktop`, each file below `test/`. `M <file>` stands for `agentic mutate <file>`, with one `--replace` for each break and `--tests` as the row gives it. The commands ran in a clone of the repository. Those on `machine-paths.ts` and `index.html` ran at 719bedf66, or at 38ce6e284, which only records follow. The others ran at 3374456ba, and no later commit changed a file they break or the cases they name.
 
 ## Claims re-run
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
-| The push starts in the main checkout, and so does the ask before it | `trail/phases/phase-3.md` *What each new case shows* | `M D/pull-request-push.ts`, `cwd: place.folder, env };` to `env };` and `cwd: at.folder, env:` to `cwd: cli.cwd, env:`, `T pull-request-push.test.ts --bail 1` | holds: 2 red, in "runs the main checkout's hook of the tree once" and "asks the remote from the main checkout before each push" |
-| Git's configuration is read again right before the push | `trail/rounds/round-8.md` finding 2 | the same file and cases, the `apartFrom` of `withHooks` to `place.cli.env` | holds: red in "pushes nothing where a file of the worktree that the configuration includes gives its first setting while the remote is asked" |
-| A hook, or a hooks folder, that leads into a worktree is the main checkout's. A refusal of the remote is told from the hook's, and a hook of the worktree alone is said to have run nowhere | `trail/phases/phase-3.md` *What each new case shows* | the same file and cases, 4 breaks: `led.has(file) ? led.get(file) : file` to `file`, `there === undefined ? env` to `true ? env`, the look for ` ! [` taken out, and the first `hookStands(here` after the push to `hookStands(inWorktree` | holds: 4 red, each at its own fact |
-| A branch that stands at the head already is not pushed, and the ask for a person's marks has the same place and environment | `trail/phases/phase-3.md` *What each new case shows* | `M D/pull-request-send.ts`, `if (!stands)` to `if (true)`, `if (there !== head) given.pushed` to `given.pushed`, and `place.cli` of the marks to `cli`, the same cases | holds: 3 red |
-| The push sends the commit the stage checked, by its id | `trail/phases/phase-3.md` *What ran* | `M D/pull-request-send.ts`, the head of `pushFrom` to the branch's ref, `T chain-pull-request.test.ts -t between.the.check` | holds: red |
-| A path that comes to a worktree is found by other letters' cases, by `..`, and where its place in the main checkout leads back | `trail/phases/phase-3.md`, `changelog.md` *Owlery pushes for a pull request from your main checkout* | `M D/worktree-starts.ts`, 3 breaks of `ledInto`: folders told by name, a path that comes to none kept, and no second look at the place, `T git-apart.test.ts --bail 1` | holds: 3 red |
-| Settings from a worktree's file stop the ask and the push, and a configured hook whose file the main checkout lacks is off | `frame/design.md` S7 and S8 | `M D/git-hooks.ts`, `if (file !== undefined) throw new ConfigurationLed(` to `if (false) throw ...`, and `namesMissing(...)` to `false`, `T pull-request-push.test.ts --bail 1` | holds: 2 red |
-| A hook that is turned off counts as none, and a git that lists no hooks is asked for the file | `trail/phases/phase-3.md` *What each new case shows* | `M D/hook-stands.ts`, the look for `disabled` taken out, and `file.code === 0` to `false`, the same cases | holds: 2 red |
-| The work item keeps the sentence at the stage's push, at a person's press and at the marks, and drops it once the person pushed the commit | `trail/phases/phase-3.md` *What each new case shows* | `M` on `D/daemon-pull-request-stage.ts`, `D/daemon-open-pull-request.ts` and `D/pull-request-follow.ts` with `pushed` made to do nothing, and on `D/daemon-hand-git.ts` with its condition made `false`, `T daemon-push-hook.test.ts` | holds: 4 red, each in its own case |
-| The window draws the sentence | `trail/phases/phase-3.md` *What each new case shows* | `M apps/desktop/src/renderer/column.ts` with the line that sets `pull-request-push-hooks` taken out, `T merge-left-view.test.ts` | holds: red |
-| The lists carry `pushHooks`, and the last look does not keep it | commit 73bbf7863, which no round read | `M D/daemon-work-items.ts` with `pushHooks: hookShown(item),` taken out, and `M D/last-look.ts` with the field kept by `lookOf`, `T daemon-inbox.test.ts daemon-creation-panes.test.ts` | holds: 2 red, the first in 2 cases and the second in 3 |
-| A look that an earlier build wrote still reads | commit 73bbf7863 | a probe over `LastLook`: a file with no `pushHooks`, one with a text and one with null | holds: each was read whole, none was set aside, and none gave the field |
-| With `push.recurseSubmodules`, Owlery's push goes though no remote holds the submodule's commit, with no word of it, where git in the worktree does not push | `changelog.md:59` | a probe over the set-up of `test/pull-request-push.test.ts`, with `check` and with `on-demand` | holds for both: the branch was sent, and the submodule's remote did not hold the commit |
-| A worktree's own push address counts at its own push and not at Owlery's | `changelog.md:60` | the same probe, with `remote.origin.pushurl` set by `git config --worktree` | holds |
-| A hook that lets nobody push from `main` refuses Owlery's push. After a push from the worktree the pull request opens | `changelog.md:57`, `changelog.md:52` | the same probe | holds: the reason names the folder, what the hook printed and the way on |
-| The person's own push does not change a refusal over settings from a worktree's file, and the end of that setting does | `changelog.md:58` | the same probe | holds |
+| Each part of the rule on the machine's folders has a case: the other spelling of the data disk, the project's name of Claude Code, the longest folder first, a path of an address, and the lines the head holds | `trail/phases/phase-8.md`, commit b53f57612 | `M D/machine-paths.ts`, 5 breaks, `T machine-paths.test.ts` | holds: 5 red |
+| The home gives way beside a Korean or Japanese word and before the signs of a sentence, and a checkout ends as it did | commits bc3f01197 and 69144aaa2, `trail/rounds/round-57.md` | the same file and cases, 4 breaks: the old end, no beginning after a word of another script, the home's end given to a checkout, and any letter taken as what parts a path | holds: 4 red |
+| The same through a real commit | `changelog.md:62` to `changelog.md:85` | a probe through `writeRecord`, `commitPaths` and `commitSwept`, whose texts put the home before a Korean particle, in a Korean sentence and before signs | holds: every text was committed with `~`. At 3374456ba the home before a particle had stayed, which bc3f01197 repairs |
+| The look over the records reads the records root alone, tells a text from bytes, writes a new blob and keeps the head's lines | `trail/phases/phase-8.md` | `M D/respelled-records.ts`, 4 breaks, `T respelled-records.test.ts` | holds: 4 red |
+| The look reads a file git's attributes call binary | `trail/rounds/round-51.md` finding 1 | the same file and cases, `"-a"` of the `git grep` to `"-I"` | holds: red. The cases pass with `"-a"` only taken out, which the close does not claim |
+| The commit after a writing stage takes the whole directory, a commit of named paths and a kept change are written without the folders too | `trail/phases/phase-8.md` | `M D/stage-commit.ts`, 3 breaks, and `M D/worktree-stands.ts` with its `respellNamed` taken out, `T respelled-records.test.ts` | holds: 4 red |
+| A record whose change fails halfway holds the text that stood, and a file with a second name is not written in place | commit e68aaf88f | `M D/record-writer.ts`, 2 breaks, `T record-writer.test.ts` | holds: 2 red |
+| The settle's judgment, the record of an issue and the record of a command left running hold no folder of the machine | `trail/phases/phase-8.md`, commit 984ec5d8c | `M` on `D/release-settle-worktree.ts`, `D/issue-record.ts` (2 breaks) and `D/chain-command-left.ts`, `T` with `release-settle-worktree.test.ts`, `issue-record.test.ts` and `machine-paths-commit.test.ts` | holds: 4 red |
+| S26 is red without the change | `trail/phases/phase-8.md` | `agentic red` with `D` from 23cbe4525, `T chain-machine-paths.test.ts -t S26` | holds: 6 of 6 cases red |
+| A record's reader and the inspection's binding read what the agent wrote | `trail/phases/phase-8.md` | `T machine-paths-readers.test.ts respelled-records.test.ts` at 38ce6e284 | holds: 19 passed |
+| The cases of the signs are red without the change, but the one of the copy | `trail/phases/phase-11.md` | `agentic red` with `R` from 23cbe4525, `T unseen-signs.test.ts -t S3` | holds |
+| Each part of the signs fails its case once it is taken out | commit 2b1771dcf | `M R/unseen-signs.ts` (2 breaks), `M R/diff-editor.ts` and `M R/index.html`, `T unseen-signs.test.ts` | holds: 4 red |
+| An edit at a sign takes the sign alone, and a selection is replaced whole | `trail/rounds/round-55.md` finding 1, commits e0b7e9daa and 90acbd9ad | `M R/unseen-signs.ts`, 5 breaks, `T unseen-edits.test.ts` | holds: 5 red, each in its own case |
+| The Files tab saves the text the person typed and sees | `changelog.md:87` to `changelog.md:100` | a probe in the built app: 15 sequences of keys at 5 kinds of sign, each against the same line with `#` in the sign's place, a double click with typing, and a text the page inserts | holds: no character was lost, and each saved file is the text on the screen |
 
 ## The change against the issue
 
 | Item of the issue | Read against | Result |
 |---|---|---|
-| *Done when* 1, for the second row of the table: at Owlery's push for a pull request no program a stage wrote runs | `D/pull-request-push.ts`, `D/git-hooks.ts` `apartFrom`, `D/git-programs.ts`, and both callers in `D/pull-request-send.ts` | holds: the push and the ask before it start in the main checkout, whatever was read. What the rule does not reach is listed in both editions of `docs/architecture.md`, line 173, under this issue, which stays open |
-| The same for the push of a person's marks (the first comment) | `D/pull-request-send.ts` `sendMarks` | holds |
-| *Done when* 1, for the other three rows | `frame/plan.md` phases 4, 5, 6 and 12 | not this part's: the pull request says `Part of #2086`, and no commit of the branch closes the issue |
-| *Done when* 2: the person's own hooks still check the commit and the push they make | `D/hand-push.ts` and `D/hand-commit.ts`, whose git this part leaves as it was | holds |
-| *Done when* 2: a repository whose push hook uploads its files still does | `apps/desktop/test/pull-request-push.test.ts` "runs the main checkout's hook of %s once", whose hook hands the remote a file of the pushed commit | holds |
-| *Done when* 3: a case holds the act | `apps/desktop/test/pull-request-push.test.ts`, `apps/desktop/test/git-apart.test.ts` and `apps/desktop/test/daemon-push-hook.test.ts` | holds for this act |
-| The release note | `changelog.md:44` to `changelog.md:60`, against HEAD and the issue | holds. The two sections before it are the base's, unchanged |
-| The documents | `docs/architecture.md` and `docs/architecture.ko.md`, lines 164, 167, 170 and 173; `docs/design.md` and `docs/design.ko.md`, lines 508 and 650 | holds: each says what the code does, and the two editions agree |
-| The merges of the base | 31dee1d82, which git merged alone, and ebdf9d647, whose resolution changed both editions of `docs/architecture.md` and records | holds: each edition has every change of both parts and none besides. No file of this part's push changed but the comments of `D/git-hooks.ts`, which are true of both |
-| Commit 73bbf7863, which no round read | `D/last-look.ts` `lookOf` and `isWorkItem`; each reader of the look in `apps/desktop/src/renderer` | holds: it changes cases and no behaviour. The look keeps what the window tells changes by, and no reader asks it for the hook. Each changed case waits for the daemon's message before it reads |
+| #2163 *Done when* 1: no path under the home, a worktree or Owlery's own folders reaches a commit of the records Owlery makes | `D/machine-paths.ts`, `D/respelled-records.ts`, `D/stage-commit.ts` `commitSwept`, `D/worktree-stands.ts` `commitPaths`, `D/release-settle-worktree.ts` and each other place of `D` that commits a record | holds for the commits Owlery makes. What a crafter commits itself is phase 9's, and the pull request says `Part of #2163`. The spellings that stay are named in `changelog.md:76` to `changelog.md:85` and `gaps.md` |
+| #2163 *Done when* 2: no reader of a record and no binding of the inspection reads another thing | `apps/desktop/test/machine-paths-readers.test.ts` and `apps/desktop/test/machine-paths-commit.test.ts`, and the order of writing, hashing and committing in `D` | holds |
+| #2075 *Done when* 1: a sign with the code at each such character in both tabs, and a copy is the file's text | `R/unseen-signs.ts`, `R/diff-editor.ts`, `R/diff-view.ts` and `R/file-tree.ts` | holds: the sign is drawn over the character and the text of the editor stays the file's |
+| #2075 *Done when* 2: emoji and scripts that join letters stay readable, by #2044's rule | `apps/desktop/src/shared/unseen-text.ts`, which the dialogs and the two tabs share | holds |
+| #2075 *Done when* 3: a case in the built app, red without the change | `apps/desktop/test/unseen-signs.test.ts` | holds |
+| The release note | `changelog.md:62` to `changelog.md:100`, against HEAD and both issues | holds. The sections before them are as they were |
+| The documents | both editions of `docs/architecture.md` (lines 476 and 482 to 484), `docs/design.md` (lines 512, 513 and 729 to 731), `docs/aicd.md` (line 107) and `docs/product.md` (line 78), and the three texts of `apps/desktop/role-bundle` | holds: each says what the code does, and the two editions agree |
+| The merges of the base and of phase 11 | ef8d1a1fc, 73efe50bb, 1a070ab0e and 38ce6e284 | holds: the resolutions touch two imports of `D/release-settle-worktree.ts` and records, and both sides' changes stand |
+| The commit after the broad run | 719bedf66 | holds: it changes `changelog.md`, `gaps.md` and `trail/gate.md` alone, and its sentence on a word that ends in a digit is what the rule does |
 
 ## Notes
 
 | Record | What HEAD or the issue gives |
 |---|---|
-| `routing.md` *Why this way*, which reads the mode for release 0.25.0 | #2086 stands in the milestone of release 0.24.1 |
+| `routing.md` *Why this way*, which reads the mode for release 0.25.0 | #2163 and #2075 stand in the milestone of release 0.24.1 |
 
 ```aicd
 target: 489b85d9bce6c4cf6aee9f7e91cbf87ec620c12f against ab20ec7acd3c0b319c106ef379356972eb0c2492
@@ -66,5 +63,10 @@ Verdict: cleared
 
 ```aicd
 target: cf6ca5b39fb372e115af7511d7dfb72ecd590293 against 23cbe452513269d7fb8c901c0e24049c8f95e074
+Verdict: cleared
+```
+
+```aicd
+target: 719bedf6666921c2839d33cdb1524d6a317db71f against f1585f8ac1df4d6430625aa66f82891793cf93e6
 Verdict: cleared
 ```

@@ -26,6 +26,7 @@ import type { ReadsSubject } from "./daemon-reads";
 import type { WordSubject } from "./daemon-word";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { workItemDirectory } from "./decision-record";
+import { recordRespelling, respelledOver } from "./machine-paths";
 import { writeRecordFile } from "./record-writer";
 import type { RepositoryStore } from "./repositories";
 import { repositoryFileText } from "./repository-file";
@@ -194,8 +195,10 @@ export class WaitWordSubject {
     if (before === null || files === null) return { refused: `Nothing was written: ${paths.plan} or ${paths.routing} cannot be read in the worktree.` };
     const edited = (["plan", "routing"] as const).filter((each) => before[each].text !== files[each].text).map((each) => paths[each]);
     if (edited.length > 0) return { refused: looseSays(edited) };
-    const texts = wordWritten(word, files, again.chain.waitsFor, dayOf((this.options.now ?? Date.now)()));
-    if ("refused" in texts) return texts;
+    const written = wordWritten(word, files, again.chain.waitsFor, dayOf((this.options.now ?? Date.now)()));
+    if ("refused" in written) return written;
+    // The commit would write the person's grounds by the same rule, and the take-back reads the file against this text.
+    const texts = { ...written, routing: respelledOver(written.routing, files.routing.text, recordRespelling(worktree)) };
     const [plan, routing] = [join(worktree, paths.plan), join(worktree, paths.routing)];
     try {
       writeRecordFile(worktree, plan, texts.plan);

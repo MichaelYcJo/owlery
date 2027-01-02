@@ -60,7 +60,7 @@ describe("a stage's prompt", () => {
       `- Earlier round records: \`${DIRECTORY}/trail/rounds/round-1.md\`, \`${DIRECTORY}/trail/rounds/round-2.md\``,
       `- The decisions and the answers to hold to: \`${DIRECTORY}/decisions.md\``,
       "",
-      `Your answer is the round record, whole, from its heading to its end. Owlery writes it unchanged to \`${DIRECTORY}/trail/rounds/round-3.md\` and commits it. Write no file of that worktree: read its files.`,
+      `Your answer is the round record, whole, from its heading to its end. Owlery writes it to \`${DIRECTORY}/trail/rounds/round-3.md\` and commits it. Write no file of that worktree: read its files.`,
       "",
       "The reviewed commits changed these paths:",
       "- `src/a.ts`",
@@ -731,7 +731,7 @@ describe("the inspection's prompt", () => {
 
   it("names the record of the issue the work item was picked from where it stands, in place of the line that the work item names none", () => {
     const lines = inspectionPrompt({ ...given, issue: true }).shown.split("\n");
-    expect(lines).toContain(`- The issue the work item was picked from, as \`gh\` gave it at the work item's creation: \`${DIRECTORY}/issue.md\``);
+    expect(lines).toContain(`- The issue the work item was picked from, as it stood at the work item's creation: \`${DIRECTORY}/issue.md\``);
     expect(lines.filter((line) => line.startsWith("- The issue"))).toHaveLength(1);
     expect(lines.indexOf(`- The changelog fragment: \`${DIRECTORY}/changelog.md\``) + 1).toBe(lines.findIndex((line) => line.startsWith("- The issue")));
   });

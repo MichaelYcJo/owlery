@@ -40,6 +40,7 @@ import { idleMergeSettings, keepNoneReady, noMerges, ownNone, ownSettings, ready
 import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
 import type { DaemonView } from "./screenshots-daemon";
 import type { FilterView } from "./screenshots-filter";
+import type { UnseenView } from "./screenshots-unseen";
 import type { HeldView } from "./screenshots-held";
 import type { MergeLeftView } from "./screenshots-merge-left";
 import type { BoardView } from "./screenshots-board";
@@ -230,7 +231,7 @@ const publishDraft = publishDraftViews(() => show.drafts());
 const recordsEarlier = recordsViews(() => show.inbox());
 const adoptions = adoptionViews(() => show.inbox(), writeAccepted);
 
-export const show: Record<Exclude<View, UsageView | UpdateView | DaemonView | HeldView | MergeLeftView | WaitView | SubmoduleView | FilterView | PathView | BoardView | RenameWaitsView>, () => Promise<void>> = {
+export const show: Record<Exclude<View, UsageView | UpdateView | DaemonView | HeldView | MergeLeftView | WaitView | SubmoduleView | FilterView | UnseenView | PathView | BoardView | RenameWaitsView>, () => Promise<void>> = {
   summary: async () => {
     await app.click("#nav-summary");
     // The window chooses the summary's work items once, after a load, so a wrong choice stays, and the failure says what it chose.

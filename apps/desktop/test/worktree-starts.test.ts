@@ -222,6 +222,18 @@ describe("a `git` that starts the program a file of its folder names", () => {
   });
 });
 
+describe("a worktree whose git folder stands in it", () => {
+  it("has its git start in the main checkout, as where a `.git` file names that folder", async () => {
+    const on = shimmed();
+    const own = git(on.worktree, "rev-parse", "--absolute-git-dir").trim();
+    rmSync(join(on.worktree, ".git"));
+    renameSync(own, join(on.worktree, ".git"));
+    writeFileSync(join(on.worktree, ".git", "commondir"), `${join(on.repo, ".git")}\n`);
+    expect(git(on.worktree, "rev-parse", "--path-format=absolute", "--git-common-dir").trim()).toBe(join(on.repo, ".git"));
+    expect(await gitStart(on.worktree)).toMatchObject({ cwd: on.repo, first: ["-C", on.worktree] });
+  });
+});
+
 describe("a `gh` that starts the program a file of its folder names", () => {
   /** What each pick of `gh` prints: the folder it stands in and the repository its remote names, with the answer a call reads before it where the call reads one. */
   const TELLS = (on: string): string => `printf '%s\\n%s\\n' "$(pwd -P)" "$(git config remote.origin.url)" >> '${on}'\ncase "$1 $2" in "pr list") echo '[]' ;; *) echo '{}' ;; esac`;
