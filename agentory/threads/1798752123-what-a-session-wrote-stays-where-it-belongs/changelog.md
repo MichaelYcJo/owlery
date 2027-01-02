@@ -58,3 +58,22 @@ Issue #2086, first part. A repository can have git run a program at each push, i
 - If git's configuration names a hook or a program by a path into a worktree of the repository, Owlery's push uses the main checkout's file at that place. If the configuration takes settings from a file of a worktree, Owlery opens no pull request there and names the file. Your own push does not change that. Owlery can go on once the configuration takes no settings from that file.
 - If you have git check or push submodules at a push (`push.recurseSubmodules`), it does neither for a commit an agent made in a submodule of the worktree when Owlery pushes, and Owlery does not say so. The remote can then hold a branch whose submodule names a commit no remote has. At a push from the Changes tab git does as you set it, so push there before the pull request opens.
 - If a worktree has git settings of its own, by `git config --worktree` or by an `includeIf` for its branch, Owlery's push for a pull request does not read them. It goes to the address your main checkout has for the remote, and not to one you set for the worktree alone. A push from the Changes tab reads them.
+
+## A pull request no longer tells how to reach a hole that a review put off
+
+Issue #2088. When a review finds something that exposes a secret or lets somebody past a permission, and no fix is made in that work item, Owlery puts the finding off and leaves it to you. The pull request's text then held the finding's title, its place in the code and the grounds of the decision. In a public repository, everybody could read there how to reach what nobody had fixed.
+
+### What is different
+
+- **The pull request's text names such a finding and tells nothing more of it.** It holds the finding's number, its severity and that it is deferred, and in place of the rest the sentence "This finding is put off to the person, who reads it in Owlery." The grounds of the decision that put it off say the same there, and the grounds of other findings stay.
+- **The list of a release's decisions, which `settle --list` prints, and the document of "Copy ledger as Markdown" do the same**, because both are written to be published.
+- **You read the finding in Owlery as before.** The inspection sheet, the decisions and the steps of the work item show its own words. Once a later review round found the finding fixed, the texts above give its words again.
+- **The orchestrator now says what a finding costs you for each finding it defers to you too.** Until now it said so only for the smaller findings. The word `exposes` is what decides that a finding stays out of these texts, also where the orchestrator misspells it or a later decision says another word.
+
+### What to know
+
+- **The finding is not hidden from people who can read the branch.** The work item's records, its review rounds and its `decisions.md`, are committed to the branch with the finding's own words, and in a public repository everybody can open them there. What changed is that the pull request no longer leads a reader to it. Fix such a finding soon, or keep the work item's branch from the remote until it is fixed.
+- A finding for which the orchestrator said no cost, or another cost than `exposes`, stands in the pull request with its own words. Read the findings that a pull request shows as deferred before you publish it.
+- Owlery does not search what an agent wrote in the changelog, in a commit's message or in the line that says what was decided. Those stand as they were written.
+- In a pull request that is already open, Owlery rewrites its own sections, the inspection sheet among them, at the next cleared inspection. It does not rewrite the list "Decided without asking" below them, and GitHub shows the earlier versions of a text to everyone who can read it. Edit that list yourself where it tells too much, and delete the earlier version in GitHub's list of edits.
+- The step that asks you to file an issue for the finding gives you its title. An issue in a public repository is public, so report such a finding where only the people who fix it can read it.

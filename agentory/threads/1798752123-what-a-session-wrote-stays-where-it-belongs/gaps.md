@@ -98,6 +98,20 @@ state: closed
 closure: ran `pnpm run screenshots` at `d273ea892836d8a48e48a66ff90f530fc90c3916`: the run passed with its 3 cases, and `merge-left` was opened in both themes: the line stands whole under the merge's own sentence, and nothing is cut or overlaps. The merge of the base after it changed no file the window draws
 ```
 
+```aicd
+unverified: 13
+item: The whole suite, the lint and the typecheck of the repository at phase 10's tree
+answerer: the broad run
+state: open
+```
+
+```aicd
+unverified: 14
+item: A real orchestrator gives the word exposes to a finding that tells of a hole, and writes grounds that name neither what it exposes nor how (S32): the cases read the prompts and the role's text alone
+answerer: before the preflight: the proofer judges whether the change stands without a run of Claude Code
+state: open
+```
+
 ## Not done
 
 Phase 1:
@@ -135,3 +149,13 @@ Phase 3:
 Phase 7:
 
 - A document the person changed and did not commit is not told to the person at a proposal, though the judgment does not read it. `frame/plan.md` chose the commit's files alone, and `changelog.md` says it.
+
+Phase 10:
+
+- **The records on the branch hold the finding whole.** The round records and `decisions.md` are committed with its title, its place and its grounds, and everybody who can read the branch can open them. `frame/questions.md` Q1 gives this to the owner, and its default holds here. The changelog and both editions of `docs/architecture.md` say so.
+- **The mark is the orchestrator's word, and nobody checks it.** A finding that exposes something and that the orchestrator gave another word, or none, stands in the pull request with its own words. The prompts and the role's text say what the word does. No run with a real orchestrator showed how often it is missed.
+- **Words on the hole outside the findings and the grounds are not read.** The changelog, a commit's message, the title, a `decided:` or a `heavy:` line a role wrote, the inspector's verdict, a step that holds no finding and a person's message in the list of decisions stand as they were written. So do grounds that tell of the finding without its name.
+- **A pull request that is open keeps its "Decided without asking" and its "Read before merging".** Owlery rewrites its marked sections alone. GitHub also keeps each earlier version of a body.
+- **The texts a person files hold the finding.** The step that files an issue gives the finding's title, and the draft that "Carry to an issue…" makes of a reversed decision holds its grounds with the costs. The person presses or writes each.
+- **A finding that a person had fixed by reversing the decision stays withheld.** The record says that the fix pass applied the reversal, and not which finding its commit fixed. The body then says less than it could.
+- **Records from before this phase say no cost of a deferred finding.** Such a finding stands with its words.
