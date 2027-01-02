@@ -13,9 +13,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { nodeFolder, nodeSignature } from "./claude-look-cases";
 import { cleanups } from "./daemon-run";
+import { startModelStandIn } from "./model-stand-in";
 import { removeFolder } from "./remove-folder";
 import { runs } from "./role-session-cases";
-import { type Left, leftAfterKill, saysLeft } from "./role-session-left";
+import { buildApart, type Found, type Left, leftAfterKill, saysLeft } from "./role-session-left";
 import { standIn } from "./stand-ins";
 import { STATE_MS } from "./waits";
 
@@ -24,7 +25,9 @@ type Does = "ends" | "ends its command" | "goes on";
 
 /** The stand-in's program, which the Node of the machine runs. It ends by itself after two minutes, where nothing else ends it. */
 const program = (does: Does): string => `const { spawn } = require("node:child_process");
-require("node:fs").mkdirSync(process.env.CLAUDE_CODE_TMPDIR + "/claude", { recursive: true });
+const { CLAUDE_CODE_TMPDIR: temporary, HOME: home } = process.env;
+// It keeps a temporary file where it is told to, and only where its home is the run's too, so the run says so only where both reached it.
+if (home === require("node:path").join(temporary, "..", "home")) require("node:fs").mkdirSync(temporary + "/claude", { recursive: true });
 const does = ${JSON.stringify(does)};
 const say = (line) => process.stdout.write(JSON.stringify(line) + "\\n");
 const said = new Map();
@@ -76,15 +79,18 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (t
 });
 `;
 
-/** The run against a stand-in that does `does`, with a first command that ends `seconds` after the kill and three later ones. It looks on for the suite's own bound where nothing ends the looking. */
-async function leftBy(does: Does, seconds: number, enough?: (left: Left) => boolean) {
+/** A stand-in that does `does`, as the login shell finds it, with what its program satisfies in the place of Claude Code's own signature. */
+function standsFor(does: Does): { found: Found; signature: string } {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), "owlery-left-stand-in-")));
   cleanups.push(() => removeFolder(folder));
   const node = nodeFolder();
   writeFileSync(join(folder, "program.js"), program(does));
   const cli = standIn(join(folder, "claude"), `exec '${join(node, "node")}' '${join(folder, "program.js")}' "$@"`);
-  return leftAfterKill({ found: { cli, path: `${node}:/usr/bin:/bin` }, signature: nodeSignature(node), commandSeconds: seconds, laterSeconds: 1, laterCalls: 3, lookMs: STATE_MS, enough });
+  return { found: { cli, path: `${node}:/usr/bin:/bin` }, signature: nodeSignature(node) };
 }
+
+/** The run against a stand-in that does `does`, with a first command that ends `seconds` after the kill and three later ones. It looks on for the suite's own bound where nothing ends the looking. */
+const leftBy = (does: Does, seconds: number, enough?: (left: Left) => boolean): ReturnType<typeof leftAfterKill> => leftAfterKill({ ...standsFor(does), commandSeconds: seconds, laterSeconds: 1, laterCalls: 3, lookMs: STATE_MS, enough });
 
 describe("the run that shows what a session does once its daemon's process alone was killed (S11 of #2227)", () => {
   it("follows a session that goes on through its later commands to the end of its turn, and then ends it", async () => {
@@ -105,11 +111,23 @@ describe("the run that shows what a session does once its daemon's process alone
   });
 
   it("tells a command that was ended with its session from one that ran to its end", async () => {
-    const { left, lines, kept } = await leftBy("ends its command", 60);
+    const { left, lines } = await leftBy("ends its command", 60);
     expect(left).toMatchObject({ stoodMs: expect.any(Number), endedMs: null, goneMs: expect.any(Number) });
     expect(JSON.parse(lines.at(-1)!)).toMatchObject({ commandEnded: false });
+  });
+
+  it("leaves no process and no folder where it fails before the kill, with a session at work", async () => {
+    const model = await startModelStandIn(() => "", undefined, undefined, undefined, () => ({ held: "one two three" }));
+    cleanups.push(() => model.close());
+    let at: { pid: number; worktree: string } | undefined;
+    const fails = (stage: { pid?: number }, worktree: string): boolean => {
+      at = { pid: stage.pid!, worktree };
+      throw new Error("the run fails here");
+    };
+    await expect(buildApart({ ...standsFor("goes on"), url: model.url, script: "role:run:left", reached: fails })).rejects.toThrow("the run fails here");
+    expect([runs(at!.pid), existsSync(at!.worktree)]).toEqual([true, true]);
     for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-    expect(existsSync(kept)).toBe(false);
+    expect([runs(at!.pid), existsSync(at!.worktree)]).toEqual([false, false]);
   });
 });
 

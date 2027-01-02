@@ -188,12 +188,12 @@ const textOf = (result: Record<string, unknown>): string => (typeof result.conte
  * model asks for `laterCalls` commands after the first, whatever became of
  * each, and then ends the turn. The first command ends `commandSeconds` after
  * the kill, and each later one that leaves marks takes `laterSeconds`
- * (`commandOf`). Last it ends everything the run had started. It gives what the session did, the lines
- * that say it, the id of the session's process and the run's own folder. It
- * throws where the run does not come to the kill, and for nothing the session
- * does after it.
+ * (`commandOf`). Last it ends everything the run had started. It gives what
+ * the session did, the lines that say it and the id of the session's process.
+ * It throws where the run does not come to the kill, or cannot end all it
+ * started, and for nothing the session does.
  */
-export async function leftAfterKill({ found, signature, commandSeconds, laterSeconds, laterCalls, lookMs, enough = () => false }: { found: Found; signature?: string; commandSeconds: number; laterSeconds: number; laterCalls: number; lookMs: number; enough?: (left: Left) => boolean }): Promise<{ left: Left; lines: string[]; pid: number; kept: string }> {
+export async function leftAfterKill({ found, signature, commandSeconds, laterSeconds, laterCalls, lookMs, enough = () => false }: { found: Found; signature?: string; commandSeconds: number; laterSeconds: number; laterCalls: number; lookMs: number; enough?: (left: Left) => boolean }): Promise<{ left: Left; lines: string[]; pid: number }> {
   /** Each time the session asked the model for its next step, with the results it told it. */
   const asks: { at: number; results: Record<string, unknown>[] }[] = [];
   let worktree = "";
@@ -284,5 +284,5 @@ export async function leftAfterKill({ found, signature, commandSeconds, laterSec
   const read = await readWithArguments(WITHIN_MS);
   if ("processes" in read) left = { ...left, stillRan: runProcesses(read.processes, { folder: kept }).length };
   await endsAll(kept);
-  return { left, lines: saysLeft(left), pid, kept };
+  return { left, lines: saysLeft(left), pid };
 }
