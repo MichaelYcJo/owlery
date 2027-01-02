@@ -21,7 +21,8 @@
 // of the draft releases took the stand-in's first number. The last three end
 // a call after its count, with an `rmdir` first on its `PATH`, and the last
 // with an `mv` too: the call keeps its notes, renames its count and lets the
-// lock go once, and removes no lock a later call holds.
+// lock go once, and removes no lock a later call holds. One case holds whose
+// head a read of a pull request answers, and that no folder decides it.
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -31,7 +32,7 @@ import { VIEW_FIELDS } from "../src/daemon/github";
 import { issueDoneArgs } from "../src/daemon/issue-done";
 import { reviewsArgs } from "../src/daemon/merge-reviews";
 import { callKind, ghStandIn, NO_REVIEWS, OPEN_ISSUE, PULL_REQUEST_URL } from "./chain-run";
-import { type Cleanups } from "./chain-work-item";
+import { type Cleanups, head } from "./chain-work-item";
 import { until } from "./waits";
 import { removeFolder } from "./remove-folder";
 import { git, temporaryRepository } from "./repositories";
@@ -107,6 +108,14 @@ function startedView(gh: ReturnType<typeof ghStandIn>, repo: string, bin?: strin
   return startedCall(gh, repo, ["pr", "view", PULL_REQUEST_URL, "--json", VIEW_FIELDS], bin).ended;
 }
 
+/** The number, the address and the head that a call of `gh pr view` of the address prints, started in the folder. */
+async function viewed(gh: ReturnType<typeof ghStandIn>, from: string, url: string): Promise<unknown[]> {
+  const { code, out, err } = await startedCall(gh, from, ["pr", "view", url, "--json", VIEW_FIELDS]).ended;
+  if (code !== 0) return [code, err];
+  const { number, url: address, headRefOid } = JSON.parse(out) as Record<string, unknown>;
+  return [number, address, headRefOid];
+}
+
 /** Ends a call started `detached` as the daemon's close does, with SIGTERM to its process group, and waits for it to end. */
 async function endedByClose(started: { ended: Promise<Ended>; call: ChildProcess }): Promise<Ended> {
   signalledByClose(started.call);
@@ -122,6 +131,39 @@ function signalledByClose(call: ChildProcess): void {
 }
 
 describe("the stand-in for gh", () => {
+  it("answers a read of a pull request with the head of the worktree the case told it, of the branch it was opened of, or of the only work item where there is one, whichever folder the call starts in, and fails the call and the case where more than one could be meant (#2201)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const gh = ghStandIn([], made.base);
+    const worktree = (name: string, ...branch: string[]): string => {
+      const at = join(made.base, name);
+      git(made.repo, "worktree", "add", "--quiet", ...branch, at);
+      git(at, "-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", name);
+      return at;
+    };
+    const first = worktree("first", "-b", "first");
+    // A worktree on no branch, as one Owlery makes for a step of its own, is no work item's where one stands on a branch.
+    const step = worktree("step", "--detach");
+    const SECOND_URL = PULL_REQUEST_URL.replace(/1$/u, "2");
+    for (const from of [made.repo, first, step]) expect(await viewed(gh, from, PULL_REQUEST_URL), from).toEqual([1, PULL_REQUEST_URL, head(first)]);
+    const second = worktree("second", "-b", "second");
+    await startedCall(gh, made.repo, ["pr", "create", "--head", "second", "--title", "t"]).ended;
+    for (const from of [made.repo, first]) expect(await viewed(gh, from, PULL_REQUEST_URL), from).toEqual([1, PULL_REQUEST_URL, head(second)]);
+    // The head stays what it was once its branch is gone, as GitHub keeps it, and is not the work item's left.
+    const closed = head(second);
+    git(made.repo, "worktree", "remove", second);
+    git(made.repo, "branch", "--quiet", "-D", "second");
+    expect(await viewed(gh, made.repo, PULL_REQUEST_URL)).toEqual([1, PULL_REQUEST_URL, closed]);
+    git(made.repo, "worktree", "add", "--quiet", "-b", "second", second, closed);
+    gh.pullRequestOf(1, first);
+    gh.pullRequestOf(2, second);
+    for (const from of [made.repo, first, second]) expect([await viewed(gh, from, PULL_REQUEST_URL), await viewed(gh, from, SECOND_URL)], from).toEqual([[1, PULL_REQUEST_URL, head(first)], [2, SECOND_URL, head(second)]]);
+    expect(gh.calls().length).toBe(13);
+    const other = PULL_REQUEST_URL.replace(/1$/u, "3");
+    expect(await viewed(gh, second, other)).toEqual([97, `the stand-in for gh is not told whose pull request ${other} is\n`]);
+    expect(() => gh.calls()).toThrow(`gh pr view was asked for ${other}, and more than one worktree could be its work item's: tell the stand-in with pullRequestOf`);
+  });
+
   it("ends a call that waits at its lock once its folder is removed, with an exit code other than 0 and nothing printed", async () => {
     const { folder, ended } = await waitingCall();
     // The folder goes in one step, its lock with it, so the call cannot take the lock between the removal of the lock and that of the folder.

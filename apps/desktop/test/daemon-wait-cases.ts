@@ -54,9 +54,10 @@ export async function waiting(cleanups: Cleanups, options: { pullRequest?: PullR
   const file = join(stood.runDir, "repositories.json");
   const stored = () => JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; chain: Chain | null; pullRequest: PullRequest | null }[] }[] };
   const items = stored();
-  for (const item of items.repositories.flatMap(({ workItems }) => workItems)) {
+  for (const [index, item] of items.repositories.flatMap(({ workItems }) => workItems).entries()) {
     if (item.id === 1) Object.assign(item, { chain: { state: "rested", says: waitOn(7, 8).says, stages: [], since: NOW, waits: "prerequisites" }, pullRequest: options.own ?? null });
     else item.pullRequest = options.pullRequest ?? MERGED;
+    if (item.pullRequest !== null) stood.gh.pullRequestOf(item.pullRequest.number, stood.workItems[index]!.worktree);
   }
   writeFileSync(file, JSON.stringify(items));
   const worktree = stood.workItems[0]?.worktree ?? "";

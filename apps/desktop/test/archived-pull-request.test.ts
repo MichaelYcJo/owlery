@@ -50,6 +50,8 @@ function reading(pullRequest: PullRequest | null) {
   const base = mkdtempSync(join(tmpdir(), "owlery-archived-pull-request-"));
   cleanups.push(() => rmSync(base, { recursive: true, force: true }));
   const gh = ghStandIn(cleanups, base);
+  // The folder holds no repository the stand-in could read a head from.
+  gh.answer("view", viewed("OPEN"));
   const item = { id: 1, worktree: base, branch: "owlery/first", baseBranch: null, baseCommit: null, archivedAt: 5 as number | null, pullRequest };
   const on = { kept: true, waited: true, closed: false, asks: 0, settled: [] as string[][] };
   const ending = new AbortController();
