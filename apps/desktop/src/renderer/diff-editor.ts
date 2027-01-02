@@ -2,9 +2,9 @@
 // ./unseen-signs, which draws a sign in every drawing in the place of what a
 // person cannot see, are the two of the window that import CodeMirror 6
 // (`@codemirror/*`), so a choice of another component replaces them alone. A
-// file's diff is git's hunks
-// drawn as one read-only document: each hunk's head, a row that holds git's
-// `@@` line, then the hunk's lines, with the old and the new line numbers in
+// file's diff is git's hunks drawn as one read-only document: each hunk's head,
+// a row that holds git's `@@` line, then the hunk's lines, with the old and the
+// new line numbers in
 // two gutters and the added and removed lines marked. A file's text is drawn
 // whole with its line numbers, its marked lines set apart, read-only, or in a
 // drawing that takes typing, undo and redo where the Files tab edits the file
