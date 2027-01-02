@@ -44,7 +44,7 @@ Read on 2026-12-31. Nothing of release 0.25.0 merges before `v0.24.0` is tagged,
 
 ## Operational impact
 
-A gate's command has one more variable, `OWLERY_GATE_WAITS`, from phase 4 on. A command that does not read it runs as before. The runs' file `heavy-runs.jsonl` gains a field, and the runs an earlier build kept show their memory as "not read". A stage in `repositories.json` gains the optional field `boot`, the mark of the Mac's start it ran under, and a stage without it is judged as before. No dependency and no migration. No pull request of this work moves the version: the release's settle does.
+A gate's command has one more variable, `OWLERY_GATE_WAITS`, from phase 5 on. A command that does not read it runs as before. The runs' file `heavy-runs.jsonl` gains a field, and the runs an earlier build kept show their memory as "not read". A stage in `repositories.json` gains the optional field `boot`, the mark of the Mac's start it ran under, and a stage without it is judged as before. No dependency and no migration. No pull request of this work moves the version: the release's settle does.
 
 ## Judgments of the run
 
@@ -52,4 +52,4 @@ A gate's command has one more variable, `OWLERY_GATE_WAITS`, from phase 4 on. A 
 |---|---|---|---|
 | 2027-01-01 | A cut stage starts again only where nothing of it still stands. Where `ps` gives no list, or says the stage's leading process ended, Owlery asks whether the stage's process group stands, and where it does the chain stays stopped and the view names the process and what to do. S2 of `frame/design.md` says so from here on, in place of the restart it asked for | Finding 1 of `trail/rounds/round-1.md`: with the restart a second agent wrote in the worktree beside the first, and only the daemon's log said so. A group's id is not given out again while the group stands, so the question has one answer | `docs/architecture.md`, "one worktree does not hold two agents" |
 | 2027-01-01 | In which parts does the work merge? Phases 1 and 2 first, as one pull request, which finishes the work of #402 and #2226, and phases 3 to 5 after it. None merges before `v0.24.0` is tagged | *Phases*; the owner's word of this day to bring what is built to its pull request and to start nothing new | `CLAUDE.md`, *A unit of work stays small enough to finish* |
-| 2027-01-01 | Which prefix the pull request's title takes: `fix:`. A gate no longer stops where macOS cannot list the programs, and a cut stage no longer starts beside what it left | #402; the changelog | the plugin's `skills/commit-pr-convention/SKILL.md`, *Commit messages* |
+| 2027-01-02 | Which prefix the pull request's title takes: `fix:`. A gate was stopped at its limit for time its command had only waited | #2224; the changelog's section on phase 5 | the plugin's `skills/commit-pr-convention/SKILL.md` |
