@@ -25,6 +25,11 @@ Why it matters: it is the sentence of round 10's finding at three places its sea
 
 The search joined the lines of each comment first, and then read every sentence that names `gh` with a worktree, and every one that says a `git` starts, runs or is started in one. It took the tracked documents, the code, the tests, the scripts and the role texts, in both languages, and not the records of work items. What states the fact in words of another kind would escape it.
 
+```aicd
+verdict: fixed 13bc0a910
+answer: The three comments take the round's words. No line that runs changed, and no case holds a comment. Cases that drive another program: none, since the fix changes no test file.
+```
+
 ## Confirmations
 
 ```aicd
