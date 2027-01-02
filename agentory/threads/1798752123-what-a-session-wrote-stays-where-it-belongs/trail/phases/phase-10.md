@@ -2,7 +2,7 @@
 
 ## What this phase found
 
-The phase puts off a finding with the cost `exposes` and takes its words out of the three texts that Owlery composes and that can be public. `apps/desktop/src/daemon/withheld-findings.ts` decides which findings, and `inspection-sheet-records.ts#withheldAt` and `settle.ts` read the records for it. The body of a pull request, the file the chain command's `body` writes, the ledger's document and `settle --list` each take the decision from there.
+The phase puts off a finding with the cost `exposes` and takes its words out of the texts that Owlery composes and that can be public. `apps/desktop/src/daemon/withheld-findings.ts` decides which findings, and `public-records.ts` and `settle.ts` read the records for it. *The composers of the texts others can read* below names each text and where its records come from.
 
 **Gaps of the frame, filled.** The proofer reads each.
 
@@ -13,6 +13,26 @@ The phase puts off a finding with the cost `exposes` and takes its words out of 
 - **When a marked finding counts as fixed (S33).** Where its own close reads `fixed` and no finding that stands reopens it, or where each finding that reopens it is fixed in the same sense. A rejected reopening undoes nothing.
 - **Grounds that name the finding outside its own part.** H6 gives the part of a settlement's or a weighing's grounds. Where another finding's part names a withheld one, that part gives way too. Where the parts cannot be told apart, or the decision is of another kind, such as one on convergence, the grounds give way whole, to one sentence that says they tell of a finding put off to the person.
 - **A withheld finding whose own close put nothing off**, such as a fix that a later finding reopened, reads "This finding tells of one that is put off to the person, who reads it in Owlery.", since H6's words would be false of it. Its line names no commit either, because the commit of a fix that did not hold leads to the place.
+
+**The composers of the texts others can read**, as the fix pass over round 59 found them: each call of the daemon that hands GitHub a text, and each text made to be published. `public-text-composers.test.ts` names the modules, and fails where another one hands a text out, or where a composer reads a record itself.
+
+| Text | Composer | Where its records come from |
+|---|---|---|
+| A pull request's body, opened: "Read before merging", the inspection's section, the inspection sheet, "What changed", "Broad gate", "Decided without asking" | `pull-request-send.ts#clearedBody`, `github.ts#pullRequestBody` | `public-records.ts#PublicRecords`. The links of the screenshots are paths, and no record |
+| The drawing of the work's path in it | `path-section.ts#pathSectionOf` | `PublicRecords.path` |
+| The same body, rewritten at a later head | `github.ts#withSections` | the same records, by `clearedBody` |
+| The file the chain command's `body` writes | `chain-command-stages.ts#bodyAtRoute` | the same records |
+| A hotfix's body, and the commits that close an issue | `pull-request-send.ts#hotfixBody`, `closing-commits.ts` | no record: the prefix, and the closing words of the commits' messages |
+| The ledger a person copies out | `daemon-ledger-export.ts`, `ledger-export.ts` | `PublicRecords.back` |
+| The list of a release's decisions, `settle --list` | `settle.ts#listMarkdown` | `settle.ts#readSettle`, through `withheld-findings.ts#recordTold`. It reads a working tree and runs with none of the native modules `public-records.ts` loads, so it tells the records itself, in the one place it reads them |
+| The body of a settle's pull request | `release-settle.ts#settleBody`, `release-settle-judgment.ts#judgedBody` | the rows by `settle.ts#rowsOf` and `#memoRows`, and the settler's account. No rounds are read there, so each row and each part that names any finding gives way (`ANY_FINDING`) |
+| The note of a release | `release-note.ts#composeNote` | the changelog fragments of every work item of the release, each told against `ANY_FINDING` |
+| The body of a release's pull request, and its milestone's line on the number | `release-close.ts#pullRequestBody`, `release-number.ts` | the grounds an orchestrator gave for the number, told against `ANY_FINDING`; the titles are GitHub's own |
+| The message of a merge and of a tag | `merge-message.ts`, `release-close.ts#releaseTagOf` | no record: GitHub's own texts, and the version |
+| An issue a person opens by a press | `issue-opening.ts` | the draft holds the record's own words. It is left whole by name: the person reads it, changes it and presses, and the step that asks for it warns of a public repository first |
+| The commits Owlery makes | `chain/record-names.ts` and the writers of subjects | no record's words: fixed sentences with numbers |
+| The status and the summary of the check `inspection` | `pr-check/skills/code-review/scripts/chain_check.py` | not through `public-records.ts`: it runs in Python on GitHub over the pushed files. The status holds a fixed title. The summary holds the verdict's block, which holds no word on a finding where it clears, and each line the check refuses, which quotes the record. It is a run's page of a branch that holds the record itself |
+| A comment | none | Owlery posts none |
 
 **Departure from the frame.** None of H6's words changed. The rule change stands in its own paragraph after the one that opens "A review that does not converge" in both editions, and names the ledger beside the two texts of the frame's row.
 
