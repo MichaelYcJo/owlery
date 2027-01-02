@@ -41,12 +41,12 @@ import { type Leftovers, earlierLeftWords, leftParagraph, withLeftClause } from 
 import type { SignalHold } from "./chain-command-signals";
 import { type Again, GATE_LIMIT_SAYS, gateOutcome } from "./gate-outcome";
 import { branchClosings } from "./closing-commits";
+import { watchMemory } from "./command-memory";
 import { BODY_LIMIT, backSection, bodyRecords, inspectionSection } from "./github";
 import { BROAD_GATE_NAME } from "./machine-turns";
 import { THE_SESSION, isSessionId } from "./record-blocks";
 import { backRecords } from "./inspection-sheet-records";
 import { pathSectionAt, withPathBelow } from "./path-section";
-import { watchMemory } from "./heavy-runs";
 import { Ledger } from "./ledger";
 import { whyNoCommandOver } from "./loose-records";
 import { lastFailedWhy } from "./gate-stage";
@@ -776,7 +776,7 @@ async function gateRun(context: CommandContext, { worktree, branch }: Pick<Here,
     } catch (error) {
       // The daemon has ended the turn before the change of the route is asked for, since a gate that holds one holds that commit.
       told = true;
-      await turn.end({ exitCode: null, peakMemory: null });
+      await turn.end({ exitCode: null, peakFootprint: null });
       throw error;
     }
     try {
@@ -798,7 +798,7 @@ async function gateRun(context: CommandContext, { worktree, branch }: Pick<Here,
     clearTimeout(limit);
     noted = folder.notes();
     told = true;
-    ran = await turn.end({ exitCode: end.exitCode, peakMemory: memory.stop() });
+    ran = await turn.end({ exitCode: end.exitCode, peakFootprint: memory.stop() });
     // What the command left still running is read, and ended where it is shown to come from the run, before the run's folder is removed.
     left = await ending.own();
     // A signal counts as a stop, so what earlier runs left is not ended for a second run that does not come.

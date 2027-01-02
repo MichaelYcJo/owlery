@@ -101,7 +101,7 @@ export class CutSessionRecords {
     return is === "held" || is === "unread" || (is === "none" && item.pullRequest?.state !== "merged");
   }
 
-  /** Whether the process of the cut stage may still run: its id is taken off the stage once the daemon ended it (`daemon-chain-start.ts#ChainStartSubject.resumeCut`). */
+  /** Whether the process of the cut stage may still run: its id is taken off the stage once nothing of its group stands (`daemon-chain-start.ts#ChainStartSubject.endsCutStage`). */
   runs(item: Item): boolean {
     return cutStage(item.chain)?.pid !== undefined && this.holds(item);
   }

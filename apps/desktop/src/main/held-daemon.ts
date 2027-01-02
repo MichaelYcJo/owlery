@@ -6,11 +6,11 @@
 // process does not hear it the person decides: nothing here ends a process by
 // force but `endHeldDaemon`, which a person's press calls. The stop of a
 // daemon that answers is `./daemon-client.ts#stopDaemon`'s.
-import { execFile } from "node:child_process";
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { type DaemonChild, childrenOf, endChildren } from "../daemon/daemon-children";
 import { readDiscovery } from "../daemon/discovery";
+import { runPs } from "../daemon/process-list";
 import { type HoldLook, lookAtHold } from "../daemon/run-folder-hold";
 import { stoppedSince } from "../daemon/stop-record";
 
@@ -106,17 +106,14 @@ export const runsDaemon = (command: string): boolean => /\/(?:dist|builds\/[0-9a
  * runs Owlery's daemon (`runsDaemon`). The system gives the id of a process
  * that ended to a later one, and that one began after the write. A file on a
  * folder two Macs share can name a process of the other Mac, whose id any
- * process of this one can have. False where `/bin/ps` gives no such process
- * or nothing in the time. It signals nothing.
+ * process of this one can have. False where `/bin/ps` gives no such process,
+ * could not be started or gives nothing in the time. It signals nothing.
  */
-export function couldHaveWritten(pid: number, wroteAt: number, uid = process.getuid?.()): Promise<boolean> {
-  return new Promise((resolve) => {
-    execFile("/bin/ps", ["-ww", "-o", "uid=,lstart=,command=", "-p", String(pid)], { encoding: "utf8", timeout: IDENTITY_MS, killSignal: "SIGKILL", env: { LC_ALL: "C", TZ: "UTC" } }, (error, stdout) => {
-      const [, owner = "", began = "", command = ""] = error === null ? (/^\s*(\d+)\s+(\S+ +\S+ +\d+ +[\d:]+ +\d{4}) +(.*)\n$/su.exec(stdout) ?? []) : [];
-      const at = Date.parse(`${began} UTC`);
-      resolve(owner !== "" && Number(owner) === uid && at <= wroteAt && runsDaemon(command));
-    });
-  });
+export async function couldHaveWritten(pid: number, wroteAt: number, uid = process.getuid?.()): Promise<boolean> {
+  const { error, printed } = await runPs(["-ww", "-o", "uid=,lstart=,command=", "-p", String(pid)], { limitMs: IDENTITY_MS, env: { LC_ALL: "C", TZ: "UTC" } });
+  const [, owner = "", began = "", command = ""] = error === null ? (/^\s*(\d+)\s+(\S+ +\S+ +\d+ +[\d:]+ +\d{4}) +(.*)\n$/su.exec(printed) ?? []) : [];
+  const at = Date.parse(`${began} UTC`);
+  return owner !== "" && Number(owner) === uid && at <= wroteAt && runsDaemon(command);
 }
 
 /** Whether two looks gave the same process, by the id the file names and when it was written. */
