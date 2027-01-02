@@ -1,10 +1,10 @@
-# Review round 6: 1798715304-what-owlery-reads-is-read-as-it-is-written
+# Review round 27: 1798715304-what-owlery-reads-is-read-as-it-is-written
 
 ```aicd
 target: 51e3fd432, fixes aced25f53..51e3fd432
 ```
 
-This round reads the merge of release 0.24.0 into the branch of phase 3, issue #2080, whose resolution changed four files outside the records. It is numbered 6 because other parts of this work item run on branches of their own and use the numbers up to 5. Round 2 left no finding to answer. Before the merge, the range holds commits of the records alone.
+This round reads the merge of release 0.24.0 into the branch of phase 3, issue #2080, whose resolution changed four files outside the records. Its number was 6 on its own branch, because other parts of this work item ran on branches of their own and used the numbers up to 5. Round 26 left no finding to answer. Before the merge, the range holds commits of the records alone.
 
 ## Findings
 
@@ -19,7 +19,7 @@ evidence: executed `git grep -n -F "adds a view to the run adds it to this list"
 
 Why it matters: the paragraph that opens "A pull request that changes the window" lists every view of the run, and ends with the rule "The pull request that adds a view to the run adds it to this list, in both editions of this document". `apps/desktop/test/screenshots.ts` gains `settings-merges`, and the branch adds to neither edition's list. The second search prints line 664 alone in each edition, the paragraph on the scene, which does name the view.
 
-The gap stood before the merge, and rounds 1 and 2 did not name it. The merge makes it plain: the settle of release 0.24.0 put its own views into this list, `settings-setup` among them, so the list now goes from that view to the Accounts dialog, and the run draws `settings-merges` between the two. A review reads the shots of a later change by this list. No check reads it, so nothing else tells of the gap. The paragraph on line 664 stays as it is, and no other statement of the documents counts or lists the views.
+The gap stood before the merge, and rounds 25 and 26 did not name it. The merge makes it plain: the settle of release 0.24.0 put its own views into this list, `settings-setup` among them, so the list now goes from that view to the Accounts dialog, and the run draws `settings-merges` between the two. A review reads the shots of a later change by this list. No check reads it, so nothing else tells of the gap. The paragraph on line 664 stays as it is, and no other statement of the documents counts or lists the views.
 
 ```text
 docs/design.md, line 624. Between
@@ -60,11 +60,11 @@ What matched: whether the tests protect the change. With `waiting` comparing the
 
 The screenshot run was taken over the merged tree, as its input changed. Both shots of `settings-merges` were opened. The dialog is the one of the committed shots. What differs stands behind it: the sidebar's new entry "Board" and the ages of the scene. So the committed shots still show what the work changed.
 
-The line `case-candidates.mjs` prints: `unreached export apps/desktop/test/screenshots.ts:13 VIEWS`. It stands, as in round 1: `screenshot-command.test.ts` holds the count and the order of the shots, and the run draws each view.
+The line `case-candidates.mjs` prints: `unreached export apps/desktop/test/screenshots.ts:13 VIEWS`. It stands, as in round 25: `screenshot-command.test.ts` holds the count and the order of the shots, and the run draws each view.
 
 Cases that drive another program: none in `apps/desktop/test/screenshot-command.test.ts`: a function called; `apps/desktop/test/screenshots.ts`: the table of views
 
-The files `file-sizes-notice.mjs` names grew by the branch's own commits, which rounds 1 and 2 judged, and the resolution adds no subject to them.
+The files `file-sizes-notice.mjs` names grew by the branch's own commits, which rounds 25 and 26 judged, and the resolution adds no subject to them.
 
 ## Nits
 

@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lookAtHold } from "../src/daemon/run-folder-hold";
 import { stopLine } from "../src/daemon/stop-record";
 import { stopDaemon } from "../src/main/daemon-client";
-import { couldHaveWritten, endHeldDaemon, heldBy, KILLED_MS, runsDaemon } from "../src/main/held-daemon";
+import { couldHaveWritten, DaemonStands, endHeldDaemon, heldBy, KILLED_MS, runsDaemon } from "../src/main/held-daemon";
 import { endStarted, heldDaemon, runFolder, start } from "./held-daemon-process";
 import { leastSpan } from "./timer-bounds";
 
@@ -165,7 +165,7 @@ describe("whom the end at a person's press signals", () => {
       appendFileSync(join(dir, "daemon.log"), `${stopLine(pid, new Date(), "signal SIGTERM", { panesAlive: 0, agentsWorking: 0 })}\n`);
       return Promise.resolve([]);
     };
-    await expect(endHeldDaemon(dir, pid, 300, begins)).rejects.toThrow(new Error(`Owlery's background process did not stop. It is process ${String(pid)}.`));
+    await expect(endHeldDaemon(dir, pid, 300, begins)).rejects.toThrow(new DaemonStands(`Owlery's background process did not stop. It is process ${String(pid)}.`, pid));
     expect(sent).toEqual([]);
   });
 
@@ -174,9 +174,10 @@ describe("whom the end at a person's press signals", () => {
     const { pid } = await heldDaemon(dir);
     const from = performance.now();
     const child = { pid: 4_000_001, parent: pid, leads: false, name: "sleep", deletes: false };
-    await expect(endHeldDaemon(dir, pid, 100, () => Promise.resolve([child, { ...child, pid: 4_000_002, name: "git", deletes: true }]))).rejects.toThrow(
-      new Error(`Owlery ended its background process, process ${String(pid)}, but macOS still holds it. That comes of a disk or a network folder that does not answer. Eject or disconnect that one, or restart the Mac, and the process is gone.`),
-    );
+    await expect(endHeldDaemon(dir, pid, 100, () => Promise.resolve([child, { ...child, pid: 4_000_002, name: "git", deletes: true }]))).rejects.toMatchObject({
+      message: `Owlery ended its background process, process ${String(pid)}, but macOS still holds it. That comes of a disk or a network folder that does not answer. Eject or disconnect that one, or restart the Mac, and the process is gone.`,
+      pid,
+    });
     expect(performance.now() - from).toBeGreaterThanOrEqual(leastSpan(KILLED_MS));
     expect(sent).toEqual([[pid, "SIGKILL"], [child.pid, "SIGHUP"], [child.pid, "SIGTERM"], [child.pid, "SIGKILL"]]);
   });

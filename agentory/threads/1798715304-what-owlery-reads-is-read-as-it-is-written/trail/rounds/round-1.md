@@ -1,159 +1,325 @@
 # Review round 1: 1798715304-what-owlery-reads-is-read-as-it-is-written
 
 ```aicd
-target: d7dadc3f0 against 20d5c14d2
+target: f37bf27384f6f4d9ec6039a517025980e1f757fd against 129da2945
 ```
 
-This round reads phase 3 alone, issue #2080. Phases 1 and 2 stand on their own branches with their own rounds.
+The round reads the diff `129da2945..f37bf2738` alone, phase 2 of the work item. The commits below it hold the frame of all six phases, and phases 1 and 3 to 6 are not judged here.
+
+Findings 1, 2 and 3 each show in one text of the script below. It ran in a clone at the base and at the target, from the repository's root. The daemon's `round-record.ts#readRoundRecord` gave the same on the same shapes.
+
+```python
+import sys
+sys.path[:0] = ["pr-check/lib", "pr-check/skills/code-review/scripts"]
+import chain_check, lines
+F = "`" * 3
+found = lambda path: [F + "aicd", "severity: must", f"location: `{path}`", F]
+head = ["# Review round 1: x", F + "aicd", "target: 0123abc against main", F, "## Findings"]
+texts = {
+    "1": head + ["### 1. A", *found("a.ts"), "The fix:", F + "`ts", "a();", F,
+                 "### 2. B", *found("b.ts"),
+                 "### 3. C", *found("c.ts"), "The fix:", F + "`", "c();", F],
+    "2": head + ["### 1. A", *found("a.ts"), "A fix pass would write:",
+                 F + "md", F + "aicd", "verdict: rejected", "answer: No.", F],
+    "3": head + ["### 1. A", *found("a.ts"), "12   const a: string = 1;", " " * 11 + "~~~~~~~",
+                 "### 2. B", *found("b.ts"), "30   const b: string = 1;", " " * 11 + "~~~~~~~"],
+}
+for name, text in texts.items():
+    got = chain_check.round_read(lines, "\n".join(text), "round-1.md")
+    print(name, [(f.number, f.verdict[0]) for f in got.findings], [(n, why[:70]) for _, n, why in got.errors])
+```
+
+| Text | At the base | At the target | With the three fixes below |
+|---|---|---|---|
+| 1 | finding 1 read, line 28 refused as a fence that never closes | finding 1 read, nothing refused, findings 2 and 3 gone | both hidden blocks refused, lines 16 and 21 |
+| 2 | finding 1 `open`, nothing refused | finding 1 `rejected`, nothing refused | the quoted close refused, line 13 |
+| 3 | lines 12, 14, 17 and 19 refused | line 14 refused, finding 2 not read | findings 1 and 2 read |
 
 ## Findings
 
-### 1. After a Save that names an idle pattern, the sidebar's foot keeps the whole text in a failure's ink once the settings are closed
+### 1. Two findings of a review vanish with no word where a paste-ready fix opens with four backticks and closes with three, twice
+
+```aicd
+severity: must
+kind: decision changed
+location: `apps/desktop/src/daemon/record-lines.ts:243`, `pr-check/lib/record_lines.py:318`, `apps/desktop/role-bundle/agents/proofer.md:88`, `apps/desktop/role-bundle/agents/inspector.md:295`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/gaps.md:14`
+evidence: executed text 1 of the script above at 129da2945 and at the target, and `chain/answers.ts#roundRecordOf` on the same shape, bundled at each
+```
+
+Why it matters: this is the case the orchestrator asked about, and the base did better in it. The first fix opens with four backticks and closes with three, so it stays open. The second does the same, and its opener closes the first. Everything between, headings included, reads as one quotation. At the base the leftover last line of three backticks was refused as a fence that never closes, so the round failed with a line. At the target that line "holds its own line alone", nothing is refused, and `roundRecordOf` accepts the answer with finding 1 alone. Findings 2 and 3 are lost, and the merge goes on without them.
+
+The `chosen` row of `frame/plan.md` *Alternatives considered* says that a block prose may be quoting is "refused, and neither read nor passed over", because "a finding lost in silence is the worse end". The build filled this doubt for one sign alone, a third longer fence with none to pair with. An unpaired fence of three backticks inside the quotation is the same sign. The change also tells proofers and inspectors to use fences of four, and names no closing length, so the slip gets likelier.
+
+`gaps.md` *Not done* says that such a finding is not read "as before this change". That holds for two longer fences with nothing else odd, which the base also passed over. It does not hold for this text. The sentence is corrected with the fix.
+
+The fix keeps every quotation of a record whose longer fences hold only fences that pair, and refuses the others, the block of an ordinary example beside a mismatched one among them. With it, both readers agreed on 100,000 generated texts, no text of the 10,488 in the repository's history read otherwise, and `record-lines`, `round-record`, `inspection-records`, `closing-memo`, `prerequisites-record` and `record-closes` passed, 103 of 103. It owes a row for each reader's table, and the head comments of the two modules name the new refusal. It stops where the text gives no sign: two longer fences left open with nothing unpaired inside, two bare lines of tildes, and two mismatched fences with a fence of three left open between them, which pairs with the wrong closing line. Of the 125 texts of the round's combinations that lose a block the base refused, the fix leaves 21, most of them the lines of tildes.
+
+```diff
+--- a/apps/desktop/src/daemon/record-lines.ts
++++ b/apps/desktop/src/daemon/record-lines.ts
+@@ below `inOddFenceSays`
++export const inUnevenFenceSays = (fence: number, odd: number): string => `the block may be the record's own, since it stands in the longer fence that opens at line ${String(fence)} and the fence of three backticks at line ${String(odd)}, inside a longer fence, has no other to pair with: close the longer fence above the block with as many backticks as it opens with, or, for an example, close or delete the one at line ${String(odd)}`;
+@@ below `shortEnds`
++  /** The first fence of three backticks between two lines that pairs with no other there, or undefined. A longer fence opened with four backticks and closed with three leaves such a line inside the quotation it makes with the next one. */
++  const unevenIn = (first: number, last: number): number | undefined => {
++    const ends = shortEnds(first + 1, last);
++    const closers = new Set(ends.values());
++    for (let at = first + 1; at < last; at += 1) if (isShort(runs[at]) && !opensBlock(at) && !ends.has(at) && !closers.has(at)) return at;
++    return undefined;
++  };
++  let uneven: number | undefined;
+@@ where a longer fence that closes is hidden
+         hide(index, last, run.shifted);
++        if (!run.shifted) uneven ??= unevenIn(index, last);
+@@ the loop over `quotations`
+     for (let at = first + 1; odd === undefined && at < last; at += 1) if (opensToo(runs[at])) odd = at;
++    const says = odd === undefined ? inUnevenFenceSays : inOddFenceSays;
++    odd ??= uneven;
+     if (odd === undefined) continue;
+-      refusals.push({ index: at, why: inOddFenceSays(first + 1, odd + 1) });
++      refusals.push({ index: at, why: says(first + 1, odd + 1) });
+--- a/pr-check/lib/record_lines.py
++++ b/pr-check/lib/record_lines.py
+@@ below IN_ODD_FENCE
++IN_UNEVEN_FENCE = (
++    "the block may be the record's own, since it stands in the longer fence "
++    "that opens at line {fence} and the fence of three backticks at line "
++    "{odd}, inside a longer fence, has no other to pair with: close the longer "
++    "fence above the block with as many backticks as it opens with, or, for an "
++    "example, close or delete the one at line {odd}"
++)
+@@ below _short_ends
++def _uneven_in(lines, runs, first, last):
++    """The first fence of three backticks between FIRST and LAST that pairs
++    with no other there, or None. A longer fence opened with four backticks
++    and closed with three leaves such a line inside the quotation it makes
++    with the next one."""
++    pairs = _short_ends(runs, first + 1, last)
++    paired = {*pairs, *pairs.values()}
++    return next(
++        (
++            n
++            for n in range(first + 1, last)
++            if _is_short(runs[n]) and lines[n] not in OPENERS and n not in paired
++        ),
++        None,
++    )
+@@ record_lines
+-    quotations, strays = [], []
++    quotations, strays, uneven = [], [], None
+@@ where a longer fence that closes is hidden
+                 hide(index, last, run.shifted)
++                if not run.shifted and uneven is None:
++                    uneven = _uneven_in(lines, runs, index, last)
+@@ the loop over `quotations`, above its last `if odd is None: continue`
++        says = IN_ODD_FENCE
++        if odd is None:
++            odd = uneven
++            says = IN_UNEVEN_FENCE
+         if odd is None:
+             continue
+-            refusals.append((at, IN_ODD_FENCE.format(fence=first + 1, odd=odd + 1)))
++            refusals.append((at, says.format(fence=first + 1, odd=odd + 1)))
+--- a/apps/desktop/role-bundle/agents/proofer.md
++++ b/apps/desktop/role-bundle/agents/proofer.md
+@@ the sentence on the example, and the same one in inspector.md
+-An example of a block is quoted in a fence of four backticks that opens at the line's start, since the reader refuses a block that may be an example.
++An example of a block is quoted in a fence of four backticks that opens at the line's start and closes with four, since the reader refuses a block that may be an example, and a longer fence closed with three stays open over what stands below it.
+```
+
+```aicd
+verdict: fixed 156f02bf9
+answer: Done in the build's own words, wider than the paste-ready fix. A block in a closed longer fence is refused where a fence of three backticks stands alone in it or in a longer one above, where one is still open above its bare opener, where a bare one stands alone below it, and where a longer fence left open above can end at its opener. An earlier quotation than the odd one stays a quotation, unlike in the paste-ready fix. A round's record is also refused at a finding a quotation holds with its heading and block where the findings outside skip its number (`round-record.ts#skippedFindings`, `chain_check.py#skipped_findings`). The two roles, the form and the implement skill say that four close with four. Of 5,832 records made of three findings and 18 shapes of a fix after each, 1,079 lost a finding with no word at 129da2945 and 151 do now, each the last of its record; `gaps.md` *Not done* names what makes them. No record the base read clean among them is refused. Mutants: of 82 breaks of the changed lines in the four modules, 20 survived and one had no verdict at first. 19 of the 20 and the one are red against rows added in 15f298da5, and the last, a check of a quoted heading's level, decided nothing and is removed there; beside them 63 breaks of the older lines, of which the one that survived is red against a changed row. Cases that drive another program: none in `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`, `apps/desktop/test/left-steps.test.ts`: the Python readers, each run to its end; `apps/desktop/test/inspection-records.test.ts`, `apps/desktop/test/decision-record-text.test.ts`: functions called with values
+location: `apps/desktop/src/daemon/round-record.ts`, `pr-check/skills/code-review/scripts/chain_check.py`, `apps/desktop/role-bundle/docs/forms/the-round-record.md`, `apps/desktop/role-bundle/skills/implement/SKILL.md`, `docs/aicd.md`, `docs/aicd.ko.md`, `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`
+```
+
+### 2. An example of a block in a fence of three backticks is read as the record's own, so a quoted close closes a finding and a quoted confirmation confirms one
+
+```aicd
+severity: must
+kind: decision changed
+location: `apps/desktop/src/daemon/record-lines.ts:187`, `pr-check/lib/record_lines.py:252`, `docs/aicd.md:130`, `docs/aicd.ko.md:130`, `apps/desktop/role-bundle/docs/forms/the-round-record.md:15`, `apps/desktop/test/record-lines.test.ts:53`
+evidence: executed text 2 of the script above at 129da2945 and at the target, and `chain/answers.ts#roundRecordOf` on a verifying round that quotes a `confirms:` block, bundled at each
+```
+
+Why it matters: a fence of three backticks that holds a block and shares its closing line is complete in Markdown. A renderer shows the block as text, and the base read nothing from it. The target takes the fence for one left open and reads the block. In text 2 an open `must` reads `rejected`, in the daemon's reader and in the pull request check, and nothing is refused.
+
+The daemon's own chain is exposed too. A verifying round quoted `confirms: round-1#2` in such a fence and wrote below it that the fix left the defect. `roundRecordOf` accepted the record as naming finding 2. At the base it stopped with "its record names no `confirms:`, `reopens:` or `regression:` line for finding 2 of round 1". A fresh round with a quoted close is stopped by the daemon, since a round writes no close; a record from a pane or by hand, which the check alone reads, is not.
+
+The refusal exists only for the spelling with a second closing line. That contradicts the `chosen` row that finding 1 quotes, and the second #2104 row of `frame/design.md` *Cases left out*, which says that such a block "is refused at its opener's line". The form the diff rewrote tells the agent the same: "A block that may be a quotation, as one inside a fence of three backticks or inside a comment, is refused at its line."
+
+The frame pulls the other way in one place. S9 and H3 have a block read below "a fence of prose left open". The two texts are line for line the same, so the reader cannot tell them apart. Reading is the end that loses something. A refusal loses nothing against the base, which did not read a real block there either: it refused the finding for the block it lacked. The orchestrator settles S9 and H3 with this.
+
+The fix refuses a block only where the target's own pairing and Markdown's both have the fence open. Of the round's 29,791 combinations of prose around a block, the base read 2,660 clean. The target reads 2,657 of them, and so does the fix. No text of the history changes. These follow it: the clause "left open" of the rule in `docs/aicd.md` and `docs/aicd.ko.md`, the head comments of the two modules, H3 and S9, and the cases that hold a block read below a fence left open. The last are in `record-lines.test.ts`, `round-record.test.ts`, `inspection-records.test.ts`, `decision-record-text.test.ts` and `left-steps.test.ts`: 8 cases of 348 turned red with the three fixes, all of them for this one.
+
+```diff
+--- a/apps/desktop/src/daemon/record-lines.ts
++++ b/apps/desktop/src/daemon/record-lines.ts
++export const inShortFenceSays = (above: number): string => `the block may be an example, since the fence of three backticks at line ${String(above)} does not close above it and the block's own last line can be its end: close that fence above the block, or quote an example in a fence of four backticks that opens at the line's start`;
+@@ above `const placed`
++  // For each line, the opener of the fence of three backticks that Markdown has open there, or -1: it ends at the first bare run below it, a block's closer among them.
++  const fencedBy: number[] = [];
++  let fence = -1;
++  for (const [at, run] of runs.entries()) {
++    fencedBy.push(fence !== -1 && isShort(runs[fence]) ? fence : -1);
++    if (run === null || run.shifted) continue;
++    const opener = runs[fence];
++    if (opener === undefined || opener === null) fence = at;
++    else if (run.bare && run.character === opener.character && run.length >= opener.length) fence = -1;
++  }
+@@ where a block is placed
+-      const why = index < comment.last ? inCommentSays(comment.first + 1) : index < listFence.last ? inListFenceSays(listFence.first + 1) : null;
++      const why = index < comment.last ? inCommentSays(comment.first + 1) : index < listFence.last ? inListFenceSays(listFence.first + 1) : open !== -1 && (fencedBy[index] ?? -1) !== -1 ? inShortFenceSays((fencedBy[index] ?? -1) + 1) : null;
+--- a/pr-check/lib/record_lines.py
++++ b/pr-check/lib/record_lines.py
++IN_SHORT_FENCE = (
++    "the block may be an example, since the fence of three backticks at line "
++    "{above} does not close above it and the block's own last line can be its "
++    "end: close that fence above the block, or quote an example in a fence of "
++    "four backticks that opens at the line's start"
++)
+@@ above `placed, refusals, notices, shown`
++    # For each line, the opener of the fence of three backticks that Markdown
++    # has open there, or None: it ends at the first bare run below it, a
++    # block's closer among them.
++    fenced_by, fence = [], None
++    for index, run in enumerate(runs):
++        fenced_by.append(fence if fence is not None and _is_short(runs[fence]) else None)
++        if run is None or run.shifted:
++            continue
++        if fence is None:
++            fence = index
++        elif (
++            run.bare
++            and run.character == runs[fence].character
++            and run.length >= runs[fence].length
++        ):
++            fence = None
+@@ below the `elif index < list_fence[1]` of a block
++            elif above is not None and fenced_by[index] is not None:
++                why = IN_SHORT_FENCE.format(above=fenced_by[index] + 1)
+```
+
+```aicd
+verdict: fixed 156f02bf9
+answer: Refused at the block's line, as the orchestrator decided; S9 and H3 say so and `frame/plan.md` *Judgments of the run* holds the grounds. Done in the build's own words: the paste-ready fix refused only where the reader's own pairing had the fence open too, and this one refuses wherever Markdown has it open, a fence in a list whose closing line stands at the line's start among them, which opens a fence there. A fence of three that a longer run closes counts as closed where the text leaves none open. Every reader of the rule follows, `decisions.md` and its left steps among them. The 8 cases the round names say so. Two sentences of `trail/phases/phase-2.md` *Gaps of H3 filled* hold no longer: a step or a decision below a fence left open in `decisions.md` is refused again, and a line of three backticks alone is not the only lower end of an example, since the block's own last line is one too. Cases that drive another program: none in `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`, `apps/desktop/test/left-steps.test.ts`: the Python readers, each run to its end; `apps/desktop/test/inspection-records.test.ts`, `apps/desktop/test/decision-record-text.test.ts`: functions called with values
+location: `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/design.md`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/plan.md`, `apps/desktop/test/round-record.test.ts`, `apps/desktop/test/inspection-records.test.ts`, `apps/desktop/test/decision-record-text.test.ts`, `apps/desktop/test/left-steps.test.ts`
+```
+
+### 3. A sound review is still refused where its prose holds a compiler's underline above and below a block
 
 ```aicd
 severity: should
 kind: unforeseen defect
-location: `apps/desktop/src/renderer/renderer.ts:647`, `apps/desktop/src/renderer/renderer.ts:658`, `apps/desktop/src/shared/protocol.ts:431`
-evidence: executed `node scripts/test-in-electron.mjs test/test_tmp_settings.test.ts`, `git grep -n -e "status line, and also" -e "and in the settings that wait on it too" -- apps/desktop/src docs`
+location: `apps/desktop/src/daemon/record-lines.ts:84`, `pr-check/lib/record_lines.py:119`
+evidence: executed text 3 of the script above at the target, and the parser of `commonmark` on the same text, which shows both blocks as fenced blocks of the document
 ```
 
-Why it matters: the handler of `done` hands every `said` to the status line before the settings take it. In the built app, a Save of `relase/*, release/*` and then "Cancel" left twelve lines in the sidebar's foot. The status line grew from 17 to 199 pixels and the list of repositories shrank from 600 to 418. `#status.notice` draws the text in `--state-failed`. It does not name the repository, and its line ends collapse, so the pattern runs into the sentence after it. Opening the settings again and closing them did not clear it. Only a later answer of the daemon, another notice or a reload replaces it.
+Why it matters: the TypeScript compiler draws a line of tildes under the code it names, behind the width of the line's number. Pasted twice as plain text, or as code by indentation, the two lines read as the ends of a longer fence, and each block between them is refused as one that "may be an example". Markdown leaves no doubt there: an indented line of tildes is text or indented code and opens no fence. The issue asks that a well-formed block be read "whatever Markdown the prose above them holds", and its harm is this one, a session paid for and stopped over formatting. The base refused the same text.
 
-A person who keeps `release/2.*` on purpose is told in the settings that it can stay, and then reads the same text as a failure for as long as nothing replaces it, also after the branch stands and the sentence is no longer true. `docs/product.md` has the settings name it "as a hint and not as a fault" at each opening, and S36 of `frame/design.md` says that nothing is coloured as an error. The path is that of #2036 and older than this work. This work is what sends a text of this length through it, and for a pattern that is often right.
+A line of tildes behind a list mark, and backticks behind an indent, keep the refusal H3 gives them. H3's words "more than three spaces" then speak of backticks alone.
 
-The search printed the two statements of the fact, the comment above `tell` in `renderer.ts` and the comment of `done` in `protocol.ts`. It is a sample by its words. `docs/design.md` names the place of a refusal alone, which the fix makes true. The status line keeps the words where the settings closed before the answer, which `setup-approval-window.test.ts` holds. With this change in the clone, `menu-dialogs`, `setup-approval-window` and `work-item-menu` passed with the probe, 52 cases, and the status line read "Daemon running, no agent" after the settings closed. The assertion at the end of the block was not run itself.
-
-```ts
-// renderer.ts, in `done`. `dialogOpen` and `untell` are imported there already.
-    if (answered(message.requestId, null, message.said)) {
-      // A dialog that stays open shows the words itself. In the status line they would stand on in the ink of a failure after the person closed it.
-      if (dialogOpen()) untell(message.said ?? "");
-      return;
-    }
-// The comment above `tell(message.said ?? "")` ends: "is said here, or in the settings where they are open and wait on it."
-// protocol.ts, the comment of `done` ends: "which the window shows in its status line, or in a repository's settings where they are open and wait on it, which then stay open."
-// menu-dialogs.test.ts, the case of #2080, after the first `dialogClosed("settings-dialog")` that follows a Save:
-    expect(await value<string>(`document.getElementById("status").textContent`)).not.toContain("relase/*");
-```
-
-```aicd
-verdict: fixed c11e3f76c
-answer: the settings alone say it where they stay open, by the record's `untell`. It holds for an idle line of the files to copy too. A dialog that the answer closes, and settings closed before it, still leave the words to the status line: only the settings give their request words of their own, and every other dialog closes at `done`. The case of #2080 reads the status line while the answer stands and after "Cancel", and is red with the line taken out. The break that always takes the words back survived `setup-approval-window.test.ts`, so `branch-owed-window.test.ts` gained a case in `a157d2950`: a delete whose dialog the answer closes keeps the daemon's words in the status line. It is red on that break. `setup-approval-window.test.ts` holds the settings closed before the answer. Its comment that the line still says the first answer had become false and is rewritten, and both editions of `docs/design.md` say it. The record's search, run again, prints nothing. Cases that drive another program: `apps/desktop/test/menu-dialogs.test.ts` "stays open at a Save of a branch pattern that matches no branch": the read of the status line beside the answer stands on the Save's answer, shown reached by the wait for the answer's text and the button; the read after "Cancel" stands on the settings closed, shown reached by `dialogClosed`; `apps/desktop/test/setup-approval-window.test.ts`, the case whose comment changed: the read of the store stands on the answer told in the status line, shown reached by the wait for that text; `apps/desktop/test/branch-owed-window.test.ts` "says in the status line what git left of a delete": the press of "Delete" stands on the menu, shown reached by the wait for it; the press of the dialog's button stands on the loss read, shown reached by the wait for that button; the read of the dialog and of the status line stands on the answer, shown reached by the wait for the line gone, which the lists sent after the answer bring
-location: `apps/desktop/src/renderer/renderer.ts`, `apps/desktop/src/shared/protocol.ts`, `apps/desktop/test/menu-dialogs.test.ts`, `apps/desktop/test/setup-approval-window.test.ts`, `apps/desktop/test/branch-owed-window.test.ts`, `docs/design.md`, `docs/design.ko.md`
-```
-
-### 2. No case holds that the settings open without the patterns of the repository they were last open on
-
-```aicd
-severity: should
-kind: unforeseen defect
-location: `apps/desktop/src/renderer/repository-dialogs.ts:174`, `apps/desktop/test/menu-dialogs.test.ts:347`
-evidence: executed `node scripts/test-in-electron.mjs test/menu-dialogs.test.ts` with the call of `showIdleMerges` taken out of `openSettings`, once with the case as it stands and once with the case below
-```
-
-Why it matters: the call in `openSettings` is right, and with it the settings opened with an empty text also while git was held. Without it all 21 cases of `menu-dialogs.test.ts` pass, and the settings of one repository open with "No branch of this clone matches" and a pattern that only another repository holds. They say so until their own plan arrives, which is as long as git takes. `docs/design.md` says that the text stands "once the daemon has answered the settings' plan", so this is a stated behaviour of the change that a later edit can take back unseen. The builder names the gap in `trail/phases/phase-3.md`.
-
-The case below was run in the clone. It passed on the code as it stands and failed with the call taken out, on `[true, ""]`.
-
-```ts
-// menu-dialogs.test.ts, after line 347, where the settings of `second` last showed `release/*`
-    // The settings hold nothing of the last opening until their own plan arrives. The press and the read are one turn of the page, so no answer of the daemon stands between them.
-    await app.click(`${repository(1)} .repository-menu`);
-    await menuShown();
-    expect(await value<unknown[]>(`(() => { [...document.querySelectorAll('${MENU} [role="menuitem"]')].find((item) => item.textContent === "Settings").click(); return [document.getElementById("settings-dialog").open, document.getElementById("settings-merges-idle").textContent]; })()`)).toEqual([true, ""]);
-    await app.click("#settings-cancel");
-    await dialogClosed("settings-dialog");
+```diff
+--- a/apps/desktop/src/daemon/record-lines.ts
++++ b/apps/desktop/src/daemon/record-lines.ts
+@@ runOf
+   const marked = /[^ \t]/u.test(prefix);
++  // A line of tildes behind more than three spaces is what a compiler draws under the code it names.
++  if (run.startsWith("~") && !marked && width > 3) return null;
+--- a/pr-check/lib/record_lines.py
++++ b/pr-check/lib/record_lines.py
+@@ _run_of
+     marked = bool(prefix.strip(" \t"))
++    # A line of tildes behind more than three spaces is what a compiler draws
++    # under the code it names.
++    if run[0] == "~" and not marked and width > 3:
++        return None
 ```
 
 ```aicd
-verdict: fixed bf10acb89
-answer: the record's case stands in the case of #2080, after the openings that show `release/*`. It is red with the call of `showIdleMerges` taken out of `openSettings`. The sentence of `trail/phases/phase-3.md` that no case watches that call is true of its own commit and no more of HEAD. Cases that drive another program: `apps/desktop/test/menu-dialogs.test.ts` "stays open at a Save of a branch pattern that matches no branch": the press of "Settings" stands on the menu shown, shown reached by `menuShown`; the read of the text shares one turn of the page with that press, so it stands on no state of the daemon; the next opening stands on the settings closed, shown reached by `dialogClosed`
+verdict: fixed 156f02bf9
+answer: As the round gives it, in both readers, with a row of the table in S9 and one for tildes behind a nested list's mark, which stay refused. Cases that drive another program: none in `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`, `apps/desktop/test/left-steps.test.ts`: the Python readers, each run to its end; `apps/desktop/test/inspection-records.test.ts`, `apps/desktop/test/decision-record-text.test.ts`: functions called with values
+location: `apps/desktop/test/record-lines.test.ts`
 ```
 
-### 3. With a remote whose name holds a slash, a pattern that works is told as matching nothing, and one that does nothing is not told
+### 4. The changelog's list of what is still refused leaves out the cases of the longer fence and of a block with no end
 
 ```aicd
 severity: should
-kind: promise not shown
-location: `apps/desktop/src/shared/protocol-route.ts:122`, `apps/desktop/src/shared/idle-merge-patterns.ts:27`, `apps/desktop/src/daemon/worktrees.ts:132`
-evidence: executed `node scripts/test-in-electron.mjs test/test_tmp_idle.test.ts`, read `apps/desktop/src/daemon/chain/pull-request.ts:260`, `apps/desktop/src/daemon/worktree-bases.ts:170`
+kind: acted-on record
+location: `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/changelog.md:5`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/changelog.md:7`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/changelog.md:8`
+evidence: read `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/changelog.md:5`, `apps/desktop/src/daemon/record-lines.ts:64`
 ```
 
-Why it matters: S16 of `frame/design.md` has a remote's branch matched by its name without the remote. In a clone whose remote is `team/origin` and holds `hotfix/1`, `hotfix/*` is told as matching no branch, and `origin/hotfix/*` is not. The merge of a pull request reads GitHub's own name, `hotfix/1`, so `hotfix/*` holds that merge and `origin/hotfix/*` does not. A person who follows the text and changes the first to the second gets silence, and Owlery can then merge into the branch they meant to keep, which is the harm the issue reports.
+Why it matters: the first point says that prose keeps no block from being read "but for the cases the third point names", and the third point closes its list with "or one in a list". The code also refuses a block in a longer fence where another is left open or odd (`inOddFenceSays`), and one with no closing line (`NO_CLOSER`). A person whose review is refused for one of these reads a release note that says it is not. The text below is true of the target with findings 1 to 3 fixed as above.
 
-The severity is `should` and not `must`, although the second half misses the *Done when* there. It needs a remote with a slash in its name, the pattern is stored and works as typed, and `mergesInto` has read a base this way since before the work. The statement in `gaps.md` *Not done* holds, and names the first half alone. Where the orchestrator defers this finding, `changelog.md` *What to know* owes the limit, since its "Owlery compares the patterns with the branches your clone holds" is not true of such a remote.
+```md
+- **A line of HTML, a comment or quoted code above a block no longer keeps Owlery from reading it**, but for the cases the third point names. That is so for reviews and inspections, and for the other records Owlery keeps of a work item in the same form, such as the decisions and the runs of the broad gate.
 
-`worktree-bases.ts` already reads a base's remote against `git remote`, and `basesOf` holds the same list as `remoteNames`. The replaced line decides one kind of input, a base that is a remote's, and the fix keeps it for a plan that names no remotes.
+- **A block is still refused where it may be only an example, or where Owlery cannot tell.** That is a block inside a comment, one in a list, one below a fence of three backticks that was left open and can hold it, one in a longer fence while another fence of the record was left open, and one that has no closing line. The review or the inspection then still fails, and Owlery names the line and says what to change. A finding that went missing without a word would cost you more.
 
-```ts
-// protocol-route.ts. `remotes` is the names `git remote` gives, or none for a daemon of an earlier build.
-export function branchOf(base: string, remote: boolean, remotes: readonly string[] = []): string {
-  if (!remote) return base;
-  const name = remotes.filter((each) => base.startsWith(`${each}/`)).sort((a, b) => b.length - a.length)[0];
-  return base.slice((name === undefined ? base.indexOf("/") : name.length) + 1);
-}
-// worktrees.ts: `WorktreePlan` gains `remotes: string[]`, NAME NOT IN TREE, and `basesOf` returns `remotes: remoteNames`.
-// protocol.ts: `workItemPlan` gains `remotes?: string[]`, NAME NOT IN TREE.
-// idle-merge-patterns.ts, `mergesInto`, `mergeIntoBase` and `view/route.ts` hand it to `branchOf`, so the settings, the form and the creation read one name.
-// idle-merges.test.ts holds a clone whose remote is `team/origin`: `hotfix/*` is not named, and `origin/hotfix/*` is.
+- **An example is quoted in a fence of four backticks that also closes with four**, and nothing is read from it, as before. The agents that review and inspect are now told so.
 ```
 
 ```aicd
-verdict: deferred #2243
-answer: The fix changes what the making of a work item and a change of its route answer, which #2080 does not ask for. The issue holds all callers and the tried patch. The limit stands in `changelog.md` and `gaps.md`, in both directions.
+verdict: fixed 156f02bf9
+answer: The round's text with three changes: a block with something else before it on its first line and a longer fence closed with another length than its own are named too, and a point of its own names the finding whose number the others skip. Each sentence was read against each refusal of `record-lines.ts` and `round-record.ts`.
 ```
 
 ## Confirmations
 
-What matched: whether the change does what the issue asks. It was answered in these cases: a mistyped pattern, a pattern for a branch to come, a branch GitHub holds and the clone has not fetched, several patterns at once, `~DEFAULT_BRANCH` with a default branch known and unknown, loose and packed refs, a file system that folds case, a remote branch that a local branch's name hides, a local alias of another branch, no branch at all, and a stored pattern as the settings open. In each case of the probe `idleMergePatterns` and `mergesInto`, asked with that one pattern, gave the same answer. The one case that fails is finding 3.
+What matched: the change does what the issue asks in these cases of its words. A block is read below an open and a closed tag, a closed `details`, a placeholder, a comment that closes, a fence that closes, a fence behind a quote mark, one in a list with a bullet or a number, and an indented one. The round ran 31 kinds of prose in every order of two above a block and one below it, 29,791 texts, against the `commonmark` parser and the base. Where the parser shows the block, the target reads it in 19,607 and refuses or loses it in 760. Those come of a compiler's underline (finding 3), a lone indented line of four backticks, a sample that holds a line of three backticks and a word, an example closed by its block's own line, or a fence left open or closed with the wrong length elsewhere in the text.
 
-What matched: whether what worked before still works. A Save is stored before git is asked. With git held in the built app, the store held the pattern while the answer waited, "Save" was off and "Cancel" worked. Settings opened again meanwhile held the stored pattern, a second Save was stored, and the first answer closed nothing and said nothing of a pattern the store no longer held. An answer that came after the settings closed was told in the status line. A Save pressed before the plan arrived named each pattern once. Where the connection to the daemon closes, the window loads again (`apps/desktop/src/renderer/renderer.ts:879`), and the settings name the pattern at the next opening.
+What matched: the check's port reads as the daemon does. Three sets of 100,000 texts from a generator of the round's own gave the same blocks, refusals, notices and shown lines in both, with white space of other scripts, dotless and dotted letters, mixed line ends and digits of other scripts among them. 40,000 round records of headings, blocks and fences in random order gave the same findings and refused lines in `readRoundRecord` and `round_read`.
 
-What matched: whether each caller of `dialog.ts#waiting` reads what it read. Each `Asking` constant of `apps/desktop/src/renderer/` has a dialog of its own, `ask` forgets the dialog's earlier request, and only the settings ask under a copy. So for the callers in `adoptions.ts`, `conversations-dialog.ts`, `records.ts`, `release-dialog.ts`, `removal.ts`, `restore.ts`, `wait.ts` and `work-item-dialogs.ts` the comparison by dialog is the one by object. A `waiting` that never waits turns the case of #2080 red and no other of the four files run. That those callers wait at all is watched by none of those cases, at the base as here, so it is no gap of this change.
+What matched: a record that cannot be read fails with its line in each text of the table's S11. Findings 1 and 2 hold the texts where it does not.
 
-What matched: whether the tests protect the change, in a mistyped pattern, a pattern of a remote's branch, a Save a later one replaced, git that fails, the settings opening on a stored pattern and the text giving way to an answer. The one seam no case held is finding 2.
+What matched: what stood in the history reads as before. The round read each version of each Markdown text below a folder `threads/` that a ref of the repository holds, 10,488 in all, with the base's readers and the target's. No block differs, no line is newly refused, and none of the 1,623 versions of a round record reads otherwise. 30 other texts, of `frame/design.md` and of phase records, lose a refusal.
 
-The two shots were opened, and the text stands whole between the hint and the next field in both appearances. It is true, and it is long and hard to read: "it does not keep Owlery from merging there" is the warning the person needs, and it comes last, after two sentences that say all is well. No finding stands on it. This text says the same in fewer lines and puts the warning first: `If you mistyped it, it does not stop Owlery from merging a work item's pull request into the branch you meant to keep. If it is for a branch still to come, or for one on GitHub that this clone has not fetched, leave it: from then on Owlery merges no work item's pull request into that branch.`
+What matched: the tests protect the change at the seams the phase record names, read as claims with the case each names. The round broke one more, the question whether a stray record of the earlier form is moved (`records-migration.ts`, in `rewrite`), and no case failed. It concerns a record whose only opener of the earlier form is one the reader now refuses, in a form a past release already moved, so no finding is opened for it.
 
-The line `case-candidates.mjs` prints: `unreached export apps/desktop/test/screenshots.ts:13 VIEWS`. It stands, since `screenshot-command.test.ts` holds the count and the order of the shots this list gives, and the screenshot run draws each view of it.
+The choices of `trail/phases/phase-2.md`, judged as code: the longer fence left odd holds and stops short (finding 1). The bare fence as the only lower end holds for the end below a block and misses the block's own (finding 2). The opener behind words, the comment that ends inside a block, the headings by the same rule, the two bare fences around two blocks, `unplaced`, and the opener's word moved with a record hold as they stand. The step or the decision below a fence left open is read as S9 has it, and finding 2's fix refuses it again, as the base did.
+
+The rule changes stand in both editions of `docs/aicd.md` and `docs/architecture.md` with one meaning. An agent that follows the two definitions and the form writes a record both readers take, where it closes its fence of four with four (finding 1).
+
+`node apps/desktop/scripts/case-candidates.mjs --new 129da2945` printed seven lines, and each case stands:
+
+- `paired` by bodies, the four cases of `record-lines.test.ts` that hand a table to both readers: one helper asserts for all, and the four tables hold four scenarios, S8 to S11.
+- `paired` by titles, `chain-command-stages.test.ts:510` and `chain-gate.test.ts:564`: one drives the chain command in a pane, the other the daemon's chain, and each writes its own refusal.
+- `paired` by titles, `inspection-records.test.ts:50` and `:347`: one holds the gate's record and the other the inspection, by two writers.
+- `unasserted`, four lines, the same four cases of `record-lines.test.ts`: the assertions stand in `bothRead`, which each calls. With the fix of finding 2 in the clone, two of them failed.
+
+`node scripts/file-sizes-notice.mjs --grew 129da2945` named no file.
 
 Cases that drive another program:
-
-- `apps/desktop/test/menu-dialogs.test.ts` "stays open at a Save of a branch pattern that matches no branch": the typing at lines 324, 335, 342, 351 and 358 and the reads at lines 317, 332, 333 and 350 stand on the settings' plan read, shown reached by `openSettings`, which waits for the ready worktree's sentence that the same draw of the plan writes after the idle text; the reads at lines 327 and 338 stand on the Save's answer, shown reached by the waits at lines 326 and 337; the openings at lines 331, 341, 349 and 357 and in `reopened` stand on the settings closed, shown reached by `dialogClosed` before each; the reads of the store at lines 345 and 361 stand on the Save carried out, shown reached by `dialogClosed` at lines 344 and 360, which the answer alone brings
-- `apps/desktop/test/daemon-idle-merges.test.ts` "names each pattern that matches no branch once the Save is kept and told": the reads at lines 43 and 44 and the refused creation at line 47 stand on the Save carried out, shown reached by its answer at line 40; the branch of line 46 is made by a git that has ended
-- `apps/desktop/test/daemon-idle-merges.test.ts` "answers a Save of both kinds of patterns": the later Save at line 67 stands on the first one's branches being read, shown reached by the wait for the file `asked` at line 65; the release at line 69 stands on the later Save stored, shown reached by the `inbox` awaited at line 68
-- `apps/desktop/test/setup-approval-window.test.ts`, helper `tellsOf`: each read after a Save stands on its answer, shown reached by the wait for the whole text and the button in `tellsOf`
-- `apps/desktop/test/screenshots-ready.ts`, helpers `ownSettings`, `idleMergeSettings` and `noMerges`: each shot stands on the text drawn, shown reached by the wait for that text and the field; the next view stands on the pattern taken back, shown reached by the answer and the refresh
-- none in `apps/desktop/test/idle-merges.test.ts`, `apps/desktop/test/idle-patterns.test.ts`: git run to its end by each call; `apps/desktop/test/idle-merge-patterns.test.ts`, `apps/desktop/test/repository-settings.test.ts`, `apps/desktop/test/view-settings.test.ts`, `apps/desktop/test/screenshot-command.test.ts`: a function called; `apps/desktop/test/screenshots.ts`, `apps/desktop/test/screenshots-views.ts`, `apps/desktop/test/screenshots.test.ts`: the table of views and the comment that lists them
-
-One subject: `apps/desktop/src/renderer/index.html` the page's one document, which gains the element and the style of the text.
-
-One subject: `apps/desktop/test/menu-dialogs.test.ts` the dialogs the menus open over one start of the app, to which the settings of a repository belong.
-
-One subject: `apps/desktop/test/screenshots-views.ts` the table of how each view is reached and left, which gains one view.
+- `apps/desktop/test/chain-gate.test.ts` "gives the command `OWLERY_GATE_NOTES`, a file": the reads of the refusal, the file and the head stand on the stopped chain, shown reached by `c.chain(a.id, "stopped")` at 573; the second note at 579 stands on the same stop; the reads below stand on the chain at rest, shown reached by `again(c, a.id, "rested")` at 580
+- `apps/desktop/test/chain-gate-leftovers.test.ts` "are named in the failure of a pass whose record the reader refused": the reads stand on the stopped chain, shown reached by `c.chain(a.id, "stopped")` at 131
+- none in `apps/desktop/test/chain-command-gate-leftovers.test.ts`, `apps/desktop/test/chain-command-stages.test.ts`: the chain command, run to its end before each read; `apps/desktop/test/chain-standing.test.ts`: the reader of a head over files the case commits with git; `apps/desktop/test/left-steps.test.ts`, `apps/desktop/test/pr-check-folder.test.ts`, `apps/desktop/test/pr-check-writer.test.ts`, `apps/desktop/test/record-blocks.test.ts`, `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`: the Python readers, each run to its end; `apps/desktop/test/closing-memo.test.ts`, `apps/desktop/test/decision-record-text.test.ts`, `apps/desktop/test/gate-failure-record.test.ts`, `apps/desktop/test/inspection-records.test.ts`, `apps/desktop/test/issue-record.test.ts`, `apps/desktop/test/met-findings.test.ts`, `apps/desktop/test/prerequisites-record.test.ts`, `apps/desktop/test/record-blocks-text.test.ts`, `apps/desktop/test/record-closes.test.ts`, `apps/desktop/test/records-migration-texts.test.ts`, `apps/desktop/test/role-bundle-frame.test.ts`: functions called with values
 
 ## Nits
 
 | What differs | Location |
 |---|---|
-| H4 has the text say that Owlery "can merge into a branch that stands now and was meant by it". The build says that the pattern "does not keep Owlery from merging there", for the reason `trail/phases/phase-3.md` gives. A person reads the same fact | `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/design.md` *Data & interfaces* |
 
 ## Not judged
 
 | What | Location | Who answers |
 |---|---|---|
-| The whole suite, the lint and the repository's checks over the tree | `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/gaps.md` | the orchestrator's broad run |
-| Whether the settings hold the text at their width in the themes Register and Desk, whose shots nobody opened | `apps/desktop/test/screenshots-views.ts` | the orchestrator |
+| The whole suite, the files of the built app, the lint and the typecheck, which the round did not run | `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/gaps.md` *Not verified* | the orchestrator's broad gate |
+| Whether S9 and H3 keep a block below a fence of three backticks left open as read, or give way to finding 2 | `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/design.md` *Data & interfaces* | the orchestrator |
 
 ## Probes
 
 | Command | Result |
 |---|---|
-| `node scripts/test-in-electron.mjs test/test_tmp_idle.test.ts`, a clone with loose and packed refs, a branch whose folder differs in case, remotes `origin` and `team/origin`, a local alias and a local branch named `origin/qa`, each pattern judged by `idleMergePatterns` and by `mergesInto` | exit 0; the two agreed on every pattern. With the remote `team/origin` holding `hotfix/1`, `hotfix/*` was idle and `origin/hotfix/*` was not. Beside `Release/1.4` git made `release/1.5` as `Release/1.5`, and `release/*` was idle by both |
-| The same file, with 30,000 remote-tracking branches | git's list took 1.1 to 1.6 s, the judgment 33 ms for one pattern and 79 ms for six |
-| `node scripts/test-in-electron.mjs test/test_tmp_settings.test.ts`, the built app with a git that holds the list of branches on demand | exit 0; the results stand under finding 1 and the second `What matched:` line |
-| `node scripts/test-in-electron.mjs test/menu-dialogs.test.ts`, the call of `showIdleMerges` taken out of `openSettings` | exit 0, 21 passed: no case failed |
-| `node scripts/test-in-electron.mjs test/menu-dialogs.test.ts test/held-dialogs.test.ts`, `waiting` answering for any dialog | exit 0, 33 passed: no case failed. The comparison by object at the base was held by no case of these files either |
-| `node scripts/test-in-electron.mjs test/menu-dialogs.test.ts test/held-dialogs.test.ts test/merge-ask.test.ts test/work-item-menu.test.ts`, `waiting` always false | exit 1, 1 failed of 69: the case of #2080 in `menu-dialogs.test.ts` |
-| `node scripts/test-in-electron.mjs test/menu-dialogs.test.ts test/setup-approval-window.test.ts test/work-item-menu.test.ts test/test_tmp_settings.test.ts`, with the fix of finding 1 and the case of finding 2 | exit 0, 52 passed; the status line told of the daemon again once the settings closed |
-| `node scripts/test-in-electron.mjs test/menu-dialogs.test.ts`, with the case of finding 2 and the call of `showIdleMerges` taken out of `openSettings` | exit 1: the case failed on `[true, ""]` |
+| The script above, `python3 -B` from the root of a clone at 129da2945, at the target, and at the target with the fixes | the table under it |
+| `roundRecordOf` bundled with `esbuild` at both commits, on the shape of text 1 and on a verifying round that quotes `confirms: round-1#2` | `at the base:` `ChainStop` at the line of the open fence, and `ChainStop` for the finding no line names. `at the target:` both accepted |
+| 3 sets of 100,000 generated texts through `record-blocks.ts#read` and `fields.py#read`, and their shown lines | 0 differ |
+| 40,000 generated round records through `readRoundRecord` and `round_read` | 0 differ |
+| 10,488 texts of the history through both readers of the base and of the target | no block differs, 30 texts lose a refusal, the two readers of the target agree on each |
+| 29,791 combinations of prose against `commonmark`, the base and the target | the counts under `## Confirmations`; 125 texts lose a block with no word that the base refused, 850 read one that Markdown shows as text and the base passed over |
+| Two bare lines of three tildes or more, or two longer fences left open, around a finding with its heading | `at the base:` the finding is passed over with no word. `at the target:` the same |
+| `node scripts/test-in-electron.mjs` over `record-lines`, `round-record`, `inspection-records`, `closing-memo`, `prerequisites-record` and `record-closes`, with the fixes of findings 1 and 3 in the clone | 103 passed of 103 |
+| The same over 14 files, with the fix of finding 2 as well | 8 failed of 348, each a case that has a block read below a fence of three backticks left open |
+| `records-migration.ts`, the question of `rewrite` asked of placed blocks alone, against `records-migration-texts.test.ts` and `records-migration.test.ts` | 18 passed of 18, so no case holds it |
+| 40,000 lines of fences that close none of each other through `read` | 2.4 s; a record of that shape is not to be expected |

@@ -161,7 +161,7 @@ describe("a daemon of the built app that does not answer", () => {
     });
     await app.until(`(${STATUS} ?? "").startsWith(${JSON.stringify(SILENT)})`, "the status line's sentence for a daemon that does not answer");
     const holder = await until(holding, "the held daemon's id");
-    expect(await app.evaluate(STATUS)).toBe(`Owlery's background process does not answer. It is process ${String(holder)}. A disk or a network folder that does not answer can hold it up. Eject or disconnect that one, then quit Owlery and open it again. If the process still does not answer, choose "Quit Owlery Completely…" in the Owlery menu, which can end the process, and open Owlery again. See ${join(runDir, "daemon.log")}`);
+    expect(await app.evaluate(STATUS)).toBe(`Owlery's background process does not answer. It is process ${String(holder)}. A disk or a network folder that does not answer can hold it up. Eject or disconnect that one. Owlery connects by itself once the process answers. If it still does not answer, choose "Quit Owlery Completely…" in the Owlery menu, which can end the process, and open Owlery again. See ${join(runDir, "daemon.log")}`);
 
     expect(await choose(app, "quit-completely")).toBe(true);
     await app.until(OPEN, "the dialog before a complete quit");
