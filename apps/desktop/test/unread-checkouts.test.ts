@@ -145,6 +145,9 @@ describe("the reads of a judgment's commands in the folders Owlery keeps", () =>
     symlinkSync(repo, join(base, "link"));
     const worktree = join(root, basename(repo), "work");
     expect(await checkoutReads(folder, join(base, "home"), [root, join(base, "link"), repo, worktree], [join(base, "link", "bundle"), other])).toEqual({ unread: [root, repo, apart].map((place) => realpathSync(place)), again: [bundle] });
+    // The repository that is judged is refused also where Owlery's list no longer names it, and a judgment's folder is known through a link.
+    symlinkSync(folder, join(base, "judged"));
+    expect(await checkoutReads(join(base, "judged"), join(base, "home"), [], [])).toEqual({ unread: [repo, apart].map((place) => realpathSync(place)), again: [] });
   });
 
   it("leave a main checkout that is the home, or that holds it, whole, and refuse its git folder", async () => {
