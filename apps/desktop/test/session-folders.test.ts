@@ -200,8 +200,13 @@ describe("the commits a stage's end reads", () => {
         git(repo, "switch", "--quiet", "main");
         write(repo, "agentory/theirs.md", ranIn(repo));
         commitAll(repo, "docs: another work item's run");
+        git(repo, "switch", "--quiet", "--create", "theirs");
+        write(repo, "agentory/pushed.md", ranIn(repo));
+        commitAll(repo, "docs: a run a remote's branch holds");
+        git(repo, "push", "--quiet", "origin", "theirs");
         git(repo, "switch", "--quiet", "work");
         git(repo, "merge", "--quiet", "--no-edit", "main");
+        git(repo, "merge", "--quiet", "--no-edit", "theirs");
       }),
     ).toBeNull();
   });

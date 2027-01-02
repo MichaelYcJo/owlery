@@ -451,6 +451,20 @@ describe("the release's milestone and the body of its pull request once the rele
     await subject.close();
   });
 
+  it("names in the line it adds no folder of the person's machine that the grounds name, and leaves what stood in the description (#2163)", async () => {
+    const w = await settling();
+    const stood = `Read ${w.repo}/plan.md first.`;
+    const gh = milestoneGh(w, { title: "release: 0.8.0", description: stood });
+    const store = new ReleaseStore(undefined, () => NOW);
+    store.add({ repositoryId: 1, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers: OWLERY.answers, proposal: null });
+    store.set(1, { state: "open", milestone: MILESTONE });
+    store.takeNumber(1, "0.9.0", { grounds: `Read in ${w.repo}/src/a.ts.`, says: null, at: NOW });
+    const subject = new ReleaseNumberSubject({ now: () => NOW }, { releases: store, broadcastInbox: () => undefined } as unknown as ReleaseNumberUses);
+    await subject.rename(1, { gh: gh.gh, env: environment(), cwd: w.repo, limitMs: 20_000 });
+    expect(gh.description()).toBe(`${stood}\n\n${LINE.replace(GROUNDS.replace(/\.$/u, ""), "Read in src/a.ts")}`);
+    await subject.close();
+  });
+
   it("holds the read of the close while the rename runs, keeps nothing of a rename the daemon's close ended, and the next daemon renames the milestone (M5)", async () => {
     const w = await settling({ release: { ...OWLERY, milestone: MILESTONE } });
     const gh = milestoneGh(w, { title: "release: 0.8.0", description: "" });

@@ -20,6 +20,7 @@ import { join } from "node:path";
 import { pastSettings } from "./git-past-settings";
 import { type GitHubCli, createPullRequest, ghCall, runProcess, whyFailed } from "./github";
 import { isRecord, json } from "./json-values";
+import { recordRespelling } from "./machine-paths";
 import type { MergedPullRequest, OpenPullRequest } from "./release-close";
 import { releaseTagOf, closeSays } from "./release-close";
 import { type CloseWait, closeWait } from "./release-close-stops";
@@ -179,12 +180,13 @@ export async function findReleasePullRequest(cli: GitHubCli, given: { branch: st
   return found === undefined ? null : { number: found.number, url: found.url };
 }
 
-/** Opens the release's pull request from `branch` into `base`, ready and no draft, with the title and the body given, through `gh pr create` with the body in a file of the system's temporary folder, which it removes. The settle of a release opens its pull request through it too (`release-settle-github.ts#openSettlePullRequest`). */
+/** Opens the release's pull request from `branch` into `base`, ready and no draft, with the title given and the body, in which the folders of the person's machine are spelled as in a record (`machine-paths.ts`), through `gh pr create` with the body in a file of the system's temporary folder, which it removes. The settle of a release opens its pull request through it too (`release-settle-github.ts#openSettlePullRequest`). */
 export async function openReleasePullRequest(cli: GitHubCli, given: { branch: string; base: string; title: string; body: string }): Promise<ReleasePullRequest> {
   const folder = mkdtempSync(join(tmpdir(), "owlery-release-close-"));
   try {
     const bodyFile = join(folder, "body.md");
-    writeFileSync(bodyFile, given.body, { mode: 0o600 });
+    // The body holds words of an agent that no record held before: the grounds of the release's number and the settler's account.
+    writeFileSync(bodyFile, recordRespelling(cli.cwd)(given.body), { mode: 0o600 });
     const url = await createPullRequest(cli, { branch: given.branch, base: given.base, title: given.title, bodyFile });
     const number = /\/pull\/([1-9][0-9]*)(?:[/?#]|$)/u.exec(url)?.[1];
     if (number === undefined) throw new Error(`gh pr create printed ${url}, which is no address of a pull request`);
