@@ -218,7 +218,7 @@ export function commitRecords(place: Place, files: readonly [string, ...string[]
     };
     const given = [...(stage.texts ?? []), ...(stage.cell === undefined ? [] : [closedPlan(stage.cell, await worktreeHead(worktree))])];
     const whole = await Promise.all(given.map(async ([file, text]) => [file, respelledOver(text, await overHead(file, text), respell)] as const));
-    const texts = (): (readonly [file: string, text: string])[] => [...whole, ...(refused === undefined || refused.calls.length === 0 ? [] : [[refusals, respell(refusalsText(repositoryFileText(refusals), basename(directory), refused))] as const])];
+    const texts = (): (readonly [file: string, text: string])[] => [...whole, ...(refused === undefined || refused.calls.length === 0 ? [] : [[refusals, refusalsText(repositoryFileText(refusals), basename(directory), refused)] as const])];
     const gives = place.back?.() ?? [];
     // A branch git does not name, as one renamed meanwhile, owes them all: the commit reads them again.
     const back = await stillOwed(worktree, gives, `refs/heads/${branch}`).catch(() => [...gives]);

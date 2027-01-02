@@ -78,7 +78,7 @@ describe("a text by the rule", () => {
   it.each([
     ["another person's home that begins like this one", `${HOME}c/x, ${HOME}-old/x, ${HOME}_2, ${HOME}.old/x, ${HOME}é/x and ${HOME}@work`],
     ["a folder that begins like one of Owlery's", "/Volumes/work/trees-2/x and /Volumes/work/running"],
-    ["another home's project", "-Users-ada-bc-code and x-Users-ada-b9"],
+    ["another home's project", "-Users-ada-bc-code, -Users-ada-b9 and old-Users-ada-b-code"],
     ["a folder that holds the home", "/Users/ada and /Users"],
   ])("keeps %s", (_, text) => {
     expect(respell(text)).toBe(text);
@@ -87,6 +87,13 @@ describe("a text by the rule", () => {
   it("takes the longest folder first, whichever stands in which", () => {
     const nested = respelling({ worktree: "/Users/ada/app/.trees/greet", main: "/Users/ada/app", worktrees: "/Users/ada/app/.trees", run: "/Volumes/run", home: "/Users/ada" });
     expect(nested("/Users/ada/app/.trees/greet/a.ts /Users/ada/app/.trees/other/a.ts /Users/ada/app/a.ts /Users/ada/a.ts")).toBe("a.ts .trees/other/a.ts a.ts ~/a.ts");
+    const inside = respelling({ ...FOLDERS, worktrees: "/Volumes/owlery", run: "/Volumes/owlery/run" });
+    expect(inside("/Volumes/owlery/run/log /Volumes/owlery/app/greet")).toBe("$OWLERY_RUN_DIR/log $OWLERY_WORKTREES/app/greet");
+  });
+
+  it("writes Owlery's own two from the home where they stand in it", () => {
+    const own = respelling({ ...FOLDERS, worktrees: `${HOME}/.owlery/trees`, run: `${HOME}/.owlery/run` });
+    expect(own(`${HOME}/.owlery/trees/a ${HOME}/.owlery/run/log`)).toBe("~/.owlery/trees/a ~/.owlery/run/log");
   });
 
   it("meets a home at the disk's top only where a path opens, and a program's option like its project's name never", () => {
