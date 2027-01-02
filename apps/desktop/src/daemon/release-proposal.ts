@@ -144,7 +144,7 @@ export function lastTagShown(lastTag: string | null): string {
  */
 export function proposalPrompt(given: { checkout: string; changes: readonly Change[]; lastTag: string | null; held: readonly string[]; costs: readonly string[] }): StagePrompt {
   const shown = [
-    `The proposal of a release of the repository checked out at \`${given.checkout}\`, a git repository made for this session that holds the one commit the main checkout stands at, and no other: a judgment made for the repository, which belongs to no work item. Every path below is from that checkout's top.`,
+    `The proposal of a release of the repository checked out at \`${given.checkout}\`, a git repository made for this session that holds the one commit the main checkout stands at, and no other: a judgment made for the repository, which belongs to no work item. Owlery refuses the session's commands the files of the main checkout and of every other folder it keeps. Every path below is from that checkout's top.`,
     "",
     lastTagShown(given.lastTag),
     given.held.length === 0

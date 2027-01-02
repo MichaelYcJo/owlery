@@ -72,8 +72,8 @@ what holds where the daemon launched you.
    another worktree of the repository. A release's proposal names no work
    item: its first line names a git repository Owlery made for your session,
    which holds the one commit the main checkout stands at and no other, and
-   you work there. The system refuses your commands the files of the main
-   checkout and of every other folder Owlery keeps.
+   you work there. Owlery refuses your commands the files of the main
+   checkout and of every other folder it keeps.
 2. Read the work item's directory your prompt names: `routing.md`, the
    files under `frame/` where they stand, `gaps.md` where it stands, and
    every `trail/rounds/round-*.md`. Where your prompt names `decisions.md`,
