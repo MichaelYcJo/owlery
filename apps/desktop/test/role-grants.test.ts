@@ -511,7 +511,8 @@ describe("what stops a role session's start, and the folders its tools and comma
     const refused = (path: string, says: string) => ({ answer: "refuse", rule: "outside-worktree", reason: `Owlery lets the crafter write no file that git's configuration reads or starts, since git does either outside the sandbox, before any round reads the file. ${says}, and ${path} is there. Do not work around it: say in your report which step needed the write.` });
     const team = `The setting include.path names a file at or below ${join(worktree, "conf", "team")}`;
     for (const path of ["conf/team", join(worktree, "conf", "team"), "led/team", "sub/../conf/team", "CONF/Team"]) expect(answer(path), path).toEqual(refused(path, team));
-    expect(answer("new/other")).toEqual(refused("new/other", `The setting gpg.program names a file at or below ${join(worktree, "new")}`));
+    // A place that does not stand is folded too, since the volume would find a folder made as `NEW` by `new`.
+    for (const path of ["new/other", "NEW/other"]) expect(answer(path)).toEqual(refused(path, `The setting gpg.program names a file at or below ${join(worktree, "new")}`));
     expect(answer("own.config")).toEqual(refused("own.config", `Git reads its configuration at or below ${join(worktree, "own.config")}`));
     for (const path of ["conf/other", "conf/team.md", "newer", "README.md"]) expect(answer(path), path).toEqual({ answer: "allow" });
   });
