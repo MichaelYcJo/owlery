@@ -39,7 +39,7 @@
 import type { BigIntStats } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { FOLDERS, folderNamed } from "./git-programs";
-import { type Way, waysOf } from "./path-ways";
+import { everyFolderOn, type Way, waysOf } from "./path-ways";
 import { realOf, statsOf, type Steps, take, textsOf } from "./read-steps";
 
 /** Where a program starts: its working folder, and the arguments it is given before its own. */
@@ -222,7 +222,8 @@ export function* outside(path: string, left = NESTED): Steps<string | null> {
  * in whatever spelling, with the place that stands for it in the main
  * checkout `main`, or null where `main` is null or that place comes to one of
  * them again. A folder is told by what the system says it is, since macOS
- * finds one under other letters' cases too.
+ * finds one under other letters' cases too. A worktree that git lists counts
+ * with no `.git` in it too.
  */
 export function* ledInto(paths: readonly string[], worktrees: readonly string[], main: string | null): Steps<Map<string, string | null>> {
   const led = new Map<string, string | null>();
@@ -230,7 +231,7 @@ export function* ledInto(paths: readonly string[], worktrees: readonly string[],
   const tops = new Set((yield* take(statsOf(worktrees))).map(is).filter((top) => top !== ""));
   let asked = new Map(paths.map((path) => [path, path]));
   for (let turn = 0; turn < NESTED && tops.size > 0 && asked.size > 0; turn += 1) {
-    const ways = yield* waysOf([...asked.values()]);
+    const ways = yield* everyFolderOn([...asked.values()]);
     const folders = [...new Set(ways.flatMap(({ passed }) => passed.map(({ at }) => at)))];
     const stats = yield* take(statsOf(folders));
     const inside = new Set(folders.filter((_, at) => tops.has(is(stats[at]))));

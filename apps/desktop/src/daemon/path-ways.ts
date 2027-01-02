@@ -48,8 +48,9 @@ interface There {
 /** What was looked at once: null where nothing stood, and otherwise the disk it stood on and its time there. Another thing in its place has one or the other of its own, or the folder that holds it a new time. */
 type Stood = Pick<BigIntStats, "dev" | "ctimeNs"> | null;
 
-/** One reading of some ways: what it looked at that the sure ones stand on, and each path and each disk it asked for, which it asks once. */
+/** One reading of some ways: whether they give every folder they come to (`everyFolderOn`), what it looked at that the sure ones stand on, and each path and each disk it asked for, which it asks once. */
 interface Reading {
+  every: boolean;
   stood: Map<string, Stood>;
   asked: Map<string, Step<There>>;
   disks: Map<bigint, Step<boolean>>;
@@ -116,7 +117,7 @@ function* along(path: string, names: readonly string[], reading: Reading): Steps
   const rest: string[] = [];
   const goes = (text: string): void => void rest.unshift(...text.split("/").filter((part) => part !== "" && part !== "."));
   const comes = (at: string, there: There): { at: string; there: There } => {
-    if (there.mark !== "nothing") passed.push({ at, mark: there.mark, rest: [...rest] });
+    if (reading.every || there.mark !== "nothing") passed.push({ at, mark: there.mark, rest: [...rest] });
     return { at, there };
   };
   goes(path);
@@ -221,6 +222,21 @@ function* areStill(turns: Kept["turns"]): Steps<boolean> {
   return true;
 }
 
+/** What each of the steps gives, taken beside each other where they are waited for. */
+const allOf = <T>(steps: readonly Step<T>[]): Step<T[]> => ({ wait: (ended) => Promise.all(steps.map((step) => step.wait(ended))), now: (limitMs) => steps.map((step) => step.now(limitMs)) });
+
+/**
+ * The way along each full path, with every folder it comes to in `passed`, and
+ * not those alone that hold something by the name `.git`. `ledInto` of
+ * `worktree-starts.ts` compares them with the worktrees git lists, and one of
+ * those counts whatever stands in it. These are walked anew at each ask and
+ * not kept: no ordinary start asks for them, and the kept ones stay short.
+ */
+export function* everyFolderOn(paths: readonly string[]): Steps<readonly Way[]> {
+  const reading: Reading = { every: true, stood: new Map(), asked: new Map(), disks: new Map() };
+  return yield* take(allOf(paths.map((path) => once(along(path, [], reading)))));
+}
+
 /** The way along each full path. What stands at a place is asked once for all of them. */
 export function* waysOf(paths: readonly string[], names: readonly string[] = []): Steps<readonly Way[]> {
   const key = JSON.stringify([paths, names]);
@@ -228,12 +244,12 @@ export function* waysOf(paths: readonly string[], names: readonly string[] = [])
   const still = before !== undefined && (yield* areStill(before.turns)) ? before : null;
   const held = (still?.ways ?? []).filter((way) => way !== null);
   if (still !== null && held.length === paths.length) return held;
-  const reading: Reading = { stood: new Map(still?.turns.flat()), asked: new Map(), disks: new Map() };
+  const reading: Reading = { every: false, stood: new Map(still?.turns.flat()), asked: new Map(), disks: new Map() };
   const each = paths.map((path, at): Step<Way> => {
     const way = still?.ways[at] ?? null;
     return way === null ? once(along(path, names, reading)) : { wait: () => Promise.resolve(way), now: () => way };
   });
-  const ways = yield* take({ wait: (ended) => Promise.all(each.map((way) => way.wait(ended))), now: (limitMs) => each.map((way) => way.now(limitMs)) });
+  const ways = yield* take(allOf(each));
   const sure = ways.map((way) => (way.sure ? way : null));
   if (still !== null && sure.filter((way) => way !== null).length === held.length) return ways;
   kept.delete(key);
