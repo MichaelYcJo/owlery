@@ -19,6 +19,7 @@ import { createWorktree } from "../src/daemon/worktrees";
 import { branchedWorktree, git, temporaryRepository } from "./repositories";
 import { cleanups, logged } from "./daemon-run";
 import { standIn } from "./stand-ins";
+import { SUB, adds, initializes, library, plants } from "./submodule-worktrees";
 
 // No case can end the daemon part way through a removal or a copy, nor fill the disk, so a case swaps in an `rm` or a `cp` that stops or refuses there; every other case removes and copies as the system does.
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -235,6 +236,67 @@ describe("the store of an archive that removes a work item's folder", () => {
     expect(await removable(place.worktree)).toBeNull();
     writeFileSync(join(place.worktree, "sub", "notes.txt"), "a person's\n");
     expect(await removable(place.worktree)).toBe(HOLDS_SUB);
+  });
+
+  it("looks inside no submodule, so nothing the configuration of one that a stage brought in names runs, and keeps the folder", async () => {
+    const made = repository();
+    adds(made.repo, library(cleanups));
+    const place = await branchedWorktree({ folder: made.repo, title: "Work", root: made.root });
+    initializes(place.worktree);
+    const ran = plants(cleanups, join(place.worktree, SUB));
+    // The times git compares are stale, so a git that looked inside would start the filter too.
+    writeFileSync(join(place.worktree, SUB, "filtered.txt"), "changed\n");
+    const read = await readArchive(made.repo, place.worktree, { store: join(made.archives, "7"), sizes: true });
+    expect([read.removable, read.kept.changed]).toEqual([`The worktree holds the submodule ${SUB}, and an archive keeps neither its files nor its commits, so the archive keeps the folder.`, 0]);
+    expect(ran()).toEqual([]);
+  });
+
+  it("keeps a change in a file the index has git pass over, and a restore gives it back", async () => {
+    const made = repository();
+    const place = await branchedWorktree({ folder: made.repo, title: "Work", root: made.root });
+    const at = (path: string) => join(place.worktree, path);
+    git(place.worktree, "update-index", "--assume-unchanged", "README.md", "gone.txt");
+    git(place.worktree, "update-index", "--skip-worktree", "run.sh");
+    writeFileSync(at("README.md"), "a person's\n");
+    writeFileSync(at("run.sh"), "#!/bin/sh\necho a person's\n");
+    rmSync(at("gone.txt"));
+    expect(git(place.worktree, "status", "--porcelain")).toBe("");
+    const store = join(made.archives, "7");
+    const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    await removeArchived(store, manifest, read.held);
+    await restoreFromStore(store, manifest);
+    expect([readFileSync(at("README.md"), "utf8"), readFileSync(at("run.sh"), "utf8"), existsSync(at("gone.txt"))]).toEqual(["a person's\n", "#!/bin/sh\necho a person's\n", false]);
+    // The flags go with the index, so git names each change now.
+    expect(git(place.worktree, "status", "--porcelain")).toBe(" M README.md\n D gone.txt\n M run.sh\n");
+  });
+
+  it("plans a restore with each hook that runs as git makes the worktree, whose change moves the stamp, and with none where the restore cannot run", async () => {
+    const made = repository();
+    const place = await worktreeWithWork(made);
+    const store = join(made.archives, "7");
+    const read = await readArchive(made.repo, place.worktree, { store, sizes: false });
+    const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
+    await removeArchived(store, manifest, read.held);
+    const none = await planRestore(store, manifest);
+    expect(none.hook).toBeNull();
+    const ran = join(made.base, "ran.txt");
+    const folder = join(git(made.repo, "rev-parse", "--absolute-git-dir").trim(), "hooks");
+    const files = ["applypatch-msg", "commit-msg", "post-checkout", "post-commit", "post-index-change", "post-merge", "pre-commit", "reference-transaction"];
+    for (const name of files) standIn(join(folder, name), `echo '${join(folder, name)}' >> '${ran}'`);
+    git(made.repo, "config", "hook.lint.event", "post-checkout");
+    git(made.repo, "config", "hook.lint.command", `echo lint >> '${ran}'; true`);
+    const plan = await planRestore(store, manifest);
+    expect(plan.stamp).not.toBe(none.stamp);
+    writeFileSync(place.worktree, "a file where the folder stood\n");
+    expect((await planRestore(store, manifest)).hook).toBeNull();
+    rmSync(place.worktree);
+    rmSync(ran, { force: true });
+    await restoreFromStore(store, manifest);
+    // What ran is what the plan named, and nothing else.
+    const named = (plan.hook ?? "").split("\n").map((hook) => (hook.startsWith("hook.lint.command = ") ? "lint" : hook));
+    expect([...new Set(readFileSync(ran, "utf8").trim().split("\n"))].sort()).toEqual([...named].sort());
+    expect(named).toHaveLength(4);
   });
 
   it("plans a restore that the folder's path or a branch checked out elsewhere blocks, names the archived commit and the tip of a branch that moved, and restores on the tip with the kept files laid over it", async () => {

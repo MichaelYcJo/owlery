@@ -3,8 +3,11 @@
 // (`src/daemon/index-copy.ts`): each read of a worktree whose index holds a
 // stale stat leaves the index, its lock and a submodule's index as they were,
 // the copy a diff runs on goes with the read however the read ends, and a
-// copy that cannot be made fails the read. What each read answers otherwise
+// copy that cannot be made fails the read. What a delete would lose and what
+// an archive would keep name a change in a file the index has git pass over,
+// on a copy too. What each read answers otherwise
 // is its own module's file's. Each case runs git in a temporary repository.
+import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -119,14 +122,14 @@ describe("a read of a worktree whose index holds a stale stat leaves the index a
     expect(left()).toEqual(before);
   });
 
-  it("in what a delete would lose, which names the file changed inside a submodule, and in what an archive would keep, which counts the submodule, whatever git's settings hide", async () => {
+  it("in what a delete would lose, which names the file changed inside a submodule, and in what an archive would keep, which counts none of a submodule's files, whatever git's settings hide", async () => {
     const { base, repo, worktree, branch } = await workItem();
     const left = stale(withSubmodule(worktree), "README.md");
     const before = left();
     writeFileSync(join(worktree, "sub", "more.txt"), "changed\n");
     git(worktree, "config", "diff.ignoreSubmodules", "all");
     expect((await readLoss(repo, branch, worktree)).uncommitted).toEqual(["changed.txt", "sub/more.txt"]);
-    expect((await readArchive(repo, worktree, { store: join(base, "store"), sizes: false })).kept).toMatchObject({ changed: 2, untracked: 0 });
+    expect((await readArchive(repo, worktree, { store: join(base, "store"), sizes: false })).kept).toMatchObject({ changed: 1, untracked: 0 });
     expect(left()).toEqual(before);
   });
 
@@ -167,6 +170,72 @@ describe("a read of a worktree whose index holds a stale stat leaves the index a
     expect(left()).toEqual(before);
     expect((await readArchive(repo, worktree, { store: join(base, "store"), sizes: false })).kept).toMatchObject({ changed: 1, untracked: 0 });
     expect(left()).toEqual(before);
+  });
+});
+
+describe("a file the index has git pass over", () => {
+  /** What a delete would lose of the work item's tracked files, and how many changed and deleted ones an archive would keep. */
+  const named = async ({ base, repo, worktree, branch }: Awaited<ReturnType<typeof workItem>>) => {
+    const { changed, deleted } = (await readArchive(repo, worktree, { store: join(base, "store"), sizes: false })).kept;
+    return { lost: (await readLoss(repo, branch, worktree)).uncommitted, changed, deleted };
+  };
+
+  it("is named where it changed or is gone, and not where it did not change or a checkout in part left it out, and leaves the index and its folder as they were, where git's settings split an index too", async () => {
+    const made = await workItem();
+    const { base, worktree } = made;
+    for (const name of ["assumed.txt", "assumed-gone.txt", "assumed-same.txt", "skipped.txt", "skipped-out.txt", "both.txt"]) commitFile(worktree, name);
+    git(worktree, "update-index", "--assume-unchanged", "assumed.txt", "assumed-gone.txt", "assumed-same.txt", "both.txt");
+    git(worktree, "update-index", "--skip-worktree", "skipped.txt", "skipped-out.txt", "both.txt");
+    for (const name of ["assumed.txt", "skipped.txt", "both.txt"]) writeFileSync(join(worktree, name), "a person's\n");
+    for (const name of ["assumed-gone.txt", "skipped-out.txt"]) rmSync(join(worktree, name));
+    expect(git(worktree, "status", "--porcelain")).toBe(" M changed.txt\n");
+    git(worktree, "config", "core.splitIndex", "true");
+    const copies = copiesIn(base);
+    const before = stale(worktree, "kept.txt");
+    const stood = before();
+    expect(await named(made)).toEqual({ lost: ["assumed-gone.txt", "assumed.txt", "both.txt", "changed.txt", "skipped.txt"], changed: 4, deleted: 1 });
+    expect(before()).toEqual(stood);
+    expect(copies()).toEqual([]);
+  });
+
+  it("is named after more than a thousand others that a checkout in part left out", async () => {
+    const made = await workItem();
+    const { worktree } = made;
+    const many = Array.from({ length: 1001 }, (_, at) => `many/${String(at).padStart(4, "0")}.txt`);
+    mkdirSync(join(worktree, "many"));
+    for (const path of many) writeFileSync(join(worktree, path), "");
+    git(worktree, "add", "many");
+    git(worktree, "commit", "--quiet", "-m", "many");
+    git(worktree, "update-index", "--skip-worktree", ...many);
+    rmSync(join(worktree, "many"), { recursive: true });
+    mkdirSync(join(worktree, "many"));
+    writeFileSync(join(worktree, "many", "1000.txt"), "a person's\n");
+    expect(await named(made)).toEqual({ lost: ["changed.txt", "many/1000.txt"], changed: 2, deleted: 0 });
+  });
+
+  it("is named where the index marks it as one the monitor of files saw no change in", async () => {
+    const made = await workItem();
+    const { worktree } = made;
+    git(worktree, "config", "core.fsmonitor", "true");
+    cleanups.push(() => void spawnSync("git", ["fsmonitor--daemon", "stop"], { cwd: worktree }));
+    git(worktree, "fsmonitor--daemon", "start");
+    writeFileSync(join(worktree, "kept.txt"), "a person's\n");
+    // The first answer of the monitor names every file, and the mark holds from the next on.
+    expect(git(worktree, "status", "--porcelain")).toContain(" M kept.txt\n");
+    git(worktree, "update-index", "--fsmonitor-valid", "kept.txt");
+    expect(git(worktree, "status", "--porcelain")).toBe(" M changed.txt\n");
+    expect(await named(made)).toEqual({ lost: ["changed.txt", "kept.txt"], changed: 2, deleted: 0 });
+  });
+
+  it("fails the read where no copy can be made, and where the index passes over nothing the read makes none", async () => {
+    const made = await workItem();
+    const { base, worktree } = made;
+    const before = process.env.TMPDIR;
+    cleanups.push(() => (before === undefined ? delete process.env.TMPDIR : (process.env.TMPDIR = before)));
+    process.env.TMPDIR = join(base, "none");
+    expect(await named(made)).toEqual({ lost: ["changed.txt"], changed: 1, deleted: 0 });
+    git(worktree, "update-index", "--skip-worktree", "kept.txt");
+    await expect(named(made)).rejects.toThrow("could not make the copy: ENOENT");
   });
 });
 

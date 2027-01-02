@@ -3,9 +3,10 @@
 // (`src/daemon/git-hooks.ts`, #314): none in a linked worktree, at a
 // record's commit, a read, a snapshot, a merge and its take-back, a staging
 // from the window and every other start of git there, whichever way the
-// repository names its hook; the pull request stage's push runs them, and so
+// repository names its hook; a person's push from the worktree runs them, and so
 // does a git in the main checkout, but for the removal of a linked worktree
-// and the take-back of a branch; which reading of the hooks' names stands for a later one; and what the rule
+// and the take-back of a branch; what a git of the main checkout runs, as a
+// person is told of it; which reading of the hooks' names stands for a later one; and what the rule
 // costs, and says where git cannot read the configuration. Each case runs git in a temporary
 // repository, and shows with a git of its own that the hook it plants runs.
 // The settle's worktree is `release-settle-worktree.test.ts`'s, and the
@@ -18,8 +19,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { commitRunner, endedAtClose, setGitLimit } from "../src/daemon/bounded-git";
 import { sourceFiles } from "../src/daemon/diff-reads";
 import { earlierReleases } from "../src/daemon/earlier-releases";
-import { CONFIG_OF_HOOKS, configurationSources, hookEnvironment } from "../src/daemon/git-hooks";
+import { CONFIG_OF_HOOKS, configurationSources, hookEnvironment, withHooksOf } from "../src/daemon/git-hooks";
 import { pushCommit, remoteBranchHead } from "../src/daemon/github";
+import { hooksNamed } from "../src/daemon/hook-stands";
 import { commitStaged } from "../src/daemon/hand-commit";
 import { changeIndex } from "../src/daemon/index-acts";
 import { repositoriesIn } from "../src/daemon/planted-gitlinks";
@@ -210,7 +212,7 @@ describe("a read and a write of a work item's worktree", () => {
 });
 
 describe("where the repository's hooks run", () => {
-  it("runs a hook of the push at the push of a pull request's branch from the worktree, one the configuration names among them (S5)", async () => {
+  it("runs a hook of the push at a person's push from the worktree, one the configuration names among them (S5)", async () => {
     const made = clone();
     const on = linked(made);
     on.plants(["pre-push"], "cat > /dev/null");
@@ -299,6 +301,68 @@ describe("where the repository's hooks run", () => {
     const kept = Object.keys(keeps).map((module) => [module, seen[module]?.filter((git) => git !== "hooks off, watch false")]);
     expect(Object.fromEntries(kept)).toEqual({ "hand-commit.ts": ["hooks on, watch false"], "commit-sending.ts": ["hooks on, watch false"] });
     expect(Object.fromEntries(Object.keys(starts).map((module) => [module, seen[module]]))).toEqual(Object.fromEntries(Object.keys(starts).map((module) => [module, ["hooks off, watch false"]])));
+  });
+});
+
+describe("the hooks a git of the main checkout runs, as a person is told of them", () => {
+  const asks = (on: Item, env: Record<string, string> = {}) => hooksNamed({ cwd: on.repo, env: { ...(process.env as Record<string, string>), ...env }, limitMs: 60_000 }, ["post-index-change", "post-checkout"]);
+
+  it("are each hook by its file's path or by the setting that names its command, once and in git's order, and none that is turned off, that may not run or that belongs to another act", async () => {
+    const on = item();
+    const hooks = join(git(on.repo, "rev-parse", "--absolute-git-dir").trim(), "hooks");
+    expect(await asks(on)).toEqual([]);
+    on.plants(["post-checkout", "pre-commit"]);
+    writeFileSync(join(hooks, "post-index-change"), "#!/bin/sh\n", { mode: 0o644 });
+    for (const event of ["post-index-change", "post-checkout"]) git(on.repo, "config", "--add", "hook.lint.event", event);
+    git(on.repo, "config", "hook.lint.command", "lint --all");
+    git(on.repo, "config", "hook.off.event", "post-checkout");
+    git(on.repo, "config", "hook.off.command", "off");
+    git(on.repo, "config", "hook.off.enabled", "false");
+    expect(await asks(on)).toEqual(["hook.lint.command = lint --all", join(hooks, "post-checkout")]);
+    // A git before 2.54 lists none, and runs the file alone.
+    const old = join(on.base, "old", "git");
+    mkdirSync(dirname(old));
+    standIn(old, `[ "$1" != hook ] || exit 129\nexec /usr/bin/git "$@"`);
+    expect(await asks(on, { PATH: `${dirname(old)}:/usr/bin:/bin` })).toEqual([join(hooks, "post-checkout")]);
+  });
+
+  it("are said to be unread where git cannot take the configuration that names them", async () => {
+    const on = item();
+    git(on.repo, "config", "hook.lint.event", "post-checkout");
+    await expect(asks(on)).rejects.toThrow(/^Owlery could not read which hooks git runs: fatal: 'hook\.lint\.command' must be configured/u);
+  });
+
+  it.each<[value: string, folder: (repo: string, home: string) => string]>([
+    ["hooks", (repo) => join(repo, "hooks")],
+    ["./../shared", (repo) => join(dirname(repo), "shared")],
+    ["~/hooks", (_, home) => join(home, "hooks")],
+    ["%(prefix)/hooks", (repo) => git(repo, "config", "--type=path", "core.hooksPath").trim()],
+    ["/elsewhere/hooks", () => "/elsewhere/hooks"],
+    [":(optional)none", (repo) => join(repo, ".git", "hooks")],
+    ["", () => "/"],
+  ])("come from the folder git itself finds for the path that the configuration names, which the scripts of a making are given whole: %j", async (value, folder) => {
+    const on = item();
+    git(on.repo, "config", "core.hooksPath", value);
+    const given = await withHooksOf(on.repo, null, { ...process.env, HOME: on.base, GIT_CONFIG_COUNT: "0" });
+    expect([given.GIT_CONFIG_COUNT, given.GIT_CONFIG_KEY_0, given.OWLERY_HOOKS_AT]).toEqual(["1", "core.hooksPath", folder(realpathSync(on.repo), on.base)]);
+  });
+
+  it("are given no setting where the configuration names no folder and a new worktree reads the same hooks", async () => {
+    const on = item();
+    git(on.repo, "config", "hook.lint.event", "post-checkout");
+    git(on.repo, "config", "hook.lint.command", "lint");
+    const env = { ...process.env };
+    expect(await withHooksOf(on.repo, null, env)).toBe(env);
+    expect(await withHooksOf(on.repo, on.worktree, env)).toBe(env);
+  });
+
+  it("are given without the one that an include names for each linked worktree, by a reading that is kept too", async () => {
+    const on = item();
+    const included = join(on.base, "included");
+    writeFileSync(included, '[hook "x"]\n\tevent = post-checkout\n\tcommand = x\n');
+    git(on.repo, "config", "includeIf.gitdir:**/worktrees/**.path", included);
+    const env = { ...process.env, GIT_CONFIG_COUNT: "0" };
+    for (let time = 0; time < 3; time++) expect(await withHooksOf(on.repo, on.worktree, env)).toMatchObject({ GIT_CONFIG_COUNT: "3", GIT_CONFIG_KEY_0: "hook.x.event", GIT_CONFIG_VALUE_0: "", GIT_CONFIG_KEY_1: "hook.x.enabled", GIT_CONFIG_VALUE_1: "false", GIT_CONFIG_KEY_2: "core.hooksPath" });
   });
 });
 

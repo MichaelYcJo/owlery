@@ -40,7 +40,7 @@ import { devNull, tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { execGit, gitLimitMs } from "./bounded-git";
 import { withoutHooks } from "./git-hooks";
-import { copyIndex } from "./index-copy";
+import { copyIndex, takesFlagsOff } from "./index-copy";
 import { BRANCH_OUTPUT_BYTES, closed, git } from "./worktree-git";
 
 /** One change inside a submodule: its path from the worktree's top, what happened to the file, a new one being `added`, and whether git tracks it. */
@@ -226,7 +226,7 @@ function written(settings: ReadonlyMap<string, string>): string {
   return `[core]\n\trepositoryformatversion = ${lines.some((line) => line.startsWith("[extensions]")) ? "1" : "0"}\n\tbare = false\n${lines.join("")}`;
 }
 
-/** What a removal's look asks beside the changes: `whole` for the rest of `WholeLook`, and the paths `skips` whose submodules are not looked into. */
+/** What a removal's look asks beside the changes: `whole` for the rest of `WholeLook` and for the change in a file the submodule's index passes over, and the paths `skips` whose submodules are not looked into. */
 interface Asks {
   whole: boolean;
   skips: ReadonlySet<string>;
@@ -310,6 +310,7 @@ async function looks(top: string, path: string, asks: Asks, into: WholeLook): Pr
     into.places.push({ path, place });
     if (asks.skips.has(path)) return;
     const inner = await onRepository(place, async (look) => {
+      if (asks.whole) await takesFlagsOff(folder, async (args, input) => (await look.run(args, { input })).stdout);
       const changes = changesIn((await look.run(["status", "--porcelain=v2", "-z", "--untracked-files=all"])).stdout);
       const apart = await unfiltered(look, changes.filter(({ bytes }) => bytes).map((change) => change.path));
       for (const { bytes: _bytes, ...change } of changes) {

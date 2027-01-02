@@ -100,6 +100,20 @@ closure: ran `pnpm run screenshots` at `d273ea892836d8a48e48a66ff90f530fc90c3916
 
 ```aicd
 unverified: 13
+item: The whole suite, the lint and the typecheck of the repository at phase 4's tree, among them the built-app files that archive, delete and restore a work item
+answerer: the broad run
+state: open
+```
+
+```aicd
+unverified: 14
+item: The screenshot run at phase 4, over the view `restore`, whose dialog now names the hook git runs as it makes the folder (S11)
+answerer: before the preflight: the orchestrator, by *Orchestrator: the runs on the real path* of skills/implement/before-the-preflight.md, with `pnpm run screenshots` in apps/desktop
+state: open
+```
+
+```aicd
+unverified: 15
 item: The whole suite, the lint and the typecheck of the repository at phase 8's tree, among them the built-app files and every daemon file whose chain commits a record
 answerer: the broad run
 state: closed
@@ -107,7 +121,7 @@ closure: ran `agentic gate` at `38ce6e284407df743d322abae078e64b6443c14e`: exit 
 ```
 
 ```aicd
-unverified: 14
+unverified: 16
 item: the whole suite and the repository's lint over phase 11
 answerer: the broad run: the orchestrator
 state: closed
@@ -115,14 +129,14 @@ closure: ran `agentic gate` at `38ce6e284407df743d322abae078e64b6443c14e`: exit 
 ```
 
 ```aicd
-unverified: 15
+unverified: 17
 item: The whole suite, the lint and the typecheck of the repository at phase 10's tree
 answerer: the broad run
 state: open
 ```
 
 ```aicd
-unverified: 16
+unverified: 18
 item: A real orchestrator gives the word exposes to a finding that tells of a hole, and writes grounds that name neither what it exposes nor how (S32): the cases read the prompts and the role's text alone
 answerer: before the preflight: the proofer judges whether the change stands without a run of Claude Code
 state: open
@@ -165,6 +179,22 @@ Phase 3:
 Phase 7:
 
 - A document the person changed and did not commit is not told to the person at a proposal, though the judgment does not read it. `frame/plan.md` chose the commit's files alone, and `changelog.md` says it.
+
+Phase 4:
+
+- **A restore that is asked with no stamp runs a hook nobody named.** A window of an earlier build sends none, and shows no hook either. The daemon takes its request as before, so that window still restores.
+- **The stamp of a restore's plan covers which hooks run and the command of a configured one, and not the text of a hook's file.** A hook file whose text changes while the dialog is open runs as it then stands.
+- **A hook that an include names for the new worktree alone does not run as Owlery makes that worktree.** Such an include stands in git's configuration under `includeIf`, by the worktree's branch or its git directory. The main checkout's hooks run in its place, at a creation and at a restore, and those are the ones the dialog of a restore names. A `post-checkout` named so ran at no making before either, since git reads that one in the main checkout. At a person's commit and push in the worktree the include holds.
+- **A hook that the main checkout's configuration names by a relative command can still be a file of the branch.** With `hook.<name>.command = ./check`, git starts the new worktree's `check` for `post-index-change`. The dialog shows the setting with its command, and not which file that is.
+- **A `git` that a filter starts in another repository during a making can run the main checkout's hooks there.** A filter that fills a file as git writes it gets git's environment, in which Owlery hands over the hooks where the configuration names a hooks folder or an include names other hooks for the worktree. A hook gets it without them. The other repository's own hooks then do not run there, and a hook of the main checkout that refuses a foreign folder fails the making. A filter that clears each variable `git rev-parse --local-env-vars` prints is not affected. Round 63 ran it with a stand-in (#2297).
+- **Git's hint over a hook file that may not run is not printed where Owlery hands the hooks over.** Owlery showed what git printed only where the making failed, so a refusal there lacks the hint.
+- **A making is refused where Owlery cannot write its three scripts that start the hooks.** They stand in the daemon's run folder, are written once and stay there, so that is the first such making on a full disk, in a repository whose configuration names a hooks folder or an include that names other hooks.
+- **A restore is refused where git cannot say which hooks it runs.** The dialog then gives git's words. `git worktree add` fails at the same configuration, so nothing that worked is lost.
+- **A file set `skip-worktree` that a person deleted is not named before a delete, and a restore brings it back.** Git marks the files that a checkout in part leaves out in the same way, and the index holds nothing that tells the two apart.
+- **The flags of an index do not come back at a restore.** The change they hid is then one git names. The store keeps files and the staged state, and a flag is neither.
+- **A change is not seen where the index holds the changed file's own size and times.** Git compares a file by these first, and reads its text only where one differs. Setting a file's times back is not enough, since git also compares the time the file system itself keeps, unless the configuration turns `core.trustctime` off. A program that writes an index file by itself can put any size and times there. Neither was run.
+- **The Changes tab, the Files tab and the chain still pass over what an index passes over.** *Scope* 14 names the look before a folder goes, and no change is lost at the others. A reviewer of the branch sees no such change either, since no commit holds it. The broad gate does not see it either, so it can pass on a tree that no commit holds.
+- **A flagged file whose name is not UTF-8 refuses the delete and the archive with git's words, `fatal: Unable to mark file`.** Without a flag both answer. Git on macOS makes no worktree of a tree that holds such a name.
 
 Phase 8:
 

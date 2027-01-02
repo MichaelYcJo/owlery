@@ -29,6 +29,9 @@ import type { ArchiveKept, ArchivePlan, RestorePlan } from "../shared/protocol-w
 import { commitRunner, endedAtClose, execGit, gitLimitMs, gitWith } from "./bounded-git";
 import { branchTakenBack } from "./branch-making";
 import { branchHead } from "./branch-since-base";
+import { MAKING_HOOKS } from "./git-hooks";
+import { hooksNamed } from "./hook-stands";
+import { pastFlags } from "./index-copy";
 import { type PersonSetup, newSetup } from "./person-setup";
 import { whyNoGit } from "./planted-gitlinks-kept";
 import { SHOTS_FOLDER } from "./shot-links";
@@ -177,13 +180,11 @@ function sorted(status: string, index: Map<string, { mode: string; object: strin
 /** The path a folder entry of git's lists names, without the slash git ends a folder with. */
 const bare = (path: string): string => (path.endsWith("/") ? path.slice(0, -1) : path);
 
-/** What a linked worktree's folder holds, as git's lists and the disk give it, and the digest of it all: its folder and head, `git status`, the ignored entries, the staged entries, and the kind, mode, size and time of change of each path an archive keeps, with a sentence for each folder git could not open, whose files it names in no list. It throws where a stage planted a repository there, which this git would enter (`planted-gitlinks-kept.ts#whyNoGit`). */
+/** What a linked worktree's folder holds, as git's lists and the disk give it, and the digest of it all: its folder and head, `git status`, the ignored entries, the staged entries, and the kind, mode, size and time of change of each path an archive keeps, with a sentence for each folder git could not open, whose files it names in no list. Git looks inside no submodule here, whose files an archive does not keep, and each tracked file is compared, whatever the index says of it (`index-copy.ts#pastFlags`). */
 async function contentOf(worktree: string, own: { folder: string; head: string | null; branch: string | null }) {
-  const planted = await whyNoGit(worktree);
-  if (planted !== null) throw new Error(planted);
   const [status, { stdout: others, stderr: warned }, staged] = await Promise.all([
-    // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path. What changed inside a submodule goes with the folder, so this git looks inside each (`submodule-pointers.ts`).
-    git(worktree, ["--no-optional-locks", "status", "--ignore-submodules=none", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES),
+    // NUL ends each path, so a path is as it is on disk. A moved file is two entries, each with one path. No program that watches files answers for the disk.
+    pastFlags(worktree, (env) => git(worktree, ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--untracked-files=all"], BRANCH_OUTPUT_BYTES, env)),
     gitSaying(worktree, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], BRANCH_OUTPUT_BYTES, { ...process.env, LC_ALL: "C" }),
     git(worktree, ["ls-files", "--stage", "-z"], BRANCH_OUTPUT_BYTES),
   ]);
@@ -602,7 +603,9 @@ async function holds(repo: string, commit: string): Promise<boolean> {
  * checked out, and where the archived commit is needed, git holds it no
  * longer and the store holds no bundle of it. `moved` names the archived
  * commit and the branch's tip where the two differ, the tip null where the
- * branch is gone. The setup is the one a new worktree of the repository gets,
+ * branch is gone. `hook` names each hook git runs as it makes the worktree,
+ * which is given the branch's files before anybody looks at them
+ * (`worktree-making.ts`). The setup is the one a new worktree of the repository gets,
  * `own`, what the person set, among it, so the plan's stamp covers it.
  */
 export async function planRestore(store: string, manifest: Manifest, own: PersonSetup = { command: null, patterns: null }): Promise<RestorePlan> {
@@ -626,7 +629,9 @@ export async function planRestore(store: string, manifest: Manifest, own: Person
     else if (elsewhere !== undefined) blocked = `The branch ${head.branch ?? ""} is checked out in ${elsewhere.folder}, so the restore cannot check it out.`;
     else if (tip === null && !manifest.bundle && !(await holds(repo, head.commit))) blocked = `The archived commit ${head.commit.slice(0, 7)} stands in no branch and in no bundle of the store, so the worktree cannot come back.`;
   }
-  const plan = { folder: worktree, blocked, moved, kept: keptOf(manifest), setupCommand: setup.command, includes: setup.includes };
+  const hooks = blocked === null ? await hooksNamed({ cwd: repo, env: { ...process.env } as Record<string, string>, limitMs: gitLimitMs() }, MAKING_HOOKS) : [];
+  const hook = hooks.length === 0 ? null : hooks.join("\n");
+  const plan = { folder: worktree, blocked, moved, kept: keptOf(manifest), hook, setupCommand: setup.command, includes: setup.includes };
   return { ...plan, stamp: createHash("sha256").update(JSON.stringify(plan)).digest("hex") };
 }
 

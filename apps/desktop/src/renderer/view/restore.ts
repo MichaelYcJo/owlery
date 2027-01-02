@@ -17,6 +17,10 @@ export interface RestoreDialog {
   puts: string;
   /** The two commits of a branch that moved since the archive, or the branch that is gone, or null where neither. */
   moved: string | null;
+  /** That git runs the hooks named after it, or null where it runs none. */
+  hookSays: string | null;
+  /** Each hook git runs as it makes the folder, a line each, in the fixed-width face, or null where it runs none. */
+  hook: string | null;
   /** What the setup does before its command, or null where it does nothing. */
   setupSays: string | null;
   /** The setup's command, last, in the fixed-width face, or null where the work item gets none. */
@@ -31,7 +35,8 @@ const short = (commit: string): string => commit.slice(0, 7);
 /**
  * What the restore dialog says, for the plan the daemon answered with, or
  * for none while it is read: the folder the worktree comes back to, what it
- * puts back, a branch that moved or is gone since the archive, and the
+ * puts back, a branch that moved or is gone since the archive, each hook
+ * git runs as it makes the folder, and the
  * setup, as the "New work item" form says it: the copy of the ignored files it
  * names, and its command, with whether it is the person's own or the
  * repository's, or one of the repository's the person has not approved, with
@@ -40,15 +45,18 @@ const short = (commit: string): string => commit.slice(0, 7);
  * "Restore" is off.
  */
 export function restoreDialog(plan: RestorePlan | null): RestoreDialog {
-  if (plan === null) return { lead: "Reading what the restore puts back.", folder: null, puts: "", moved: null, setupSays: null, setupCommand: null, enabled: false };
+  if (plan === null) return { lead: "Reading what the restore puts back.", folder: null, puts: "", moved: null, hookSays: null, hook: null, setupSays: null, setupCommand: null, enabled: false };
   const kept = keptWords(plan.kept);
   const moved = plan.moved === null ? null : plan.moved.to === null ? `The branch is gone since the archive, so the restore makes it again at the archived commit ${short(plan.moved.from)}.` : `The branch moved since the archive, from ${short(plan.moved.from)} to ${short(plan.moved.to)}. The worktree comes back on ${short(plan.moved.to)}, with the kept files laid over it.`;
+  const hook = plan.hook ?? null;
   const setupSays = [plan.includes ? COPIES_SAYS : null, plan.setupCommand === null ? null : unapproved(plan) ? "This command does not run, since you have not approved it. The repository's settings approve it:" : `Then runs ${whoseCommand(plan.setupCommandFrom)}:`].filter((sentence) => sentence !== null).join(" ");
   return {
     lead: plan.blocked ?? "The worktree comes back at the folder it had:",
     folder: plan.blocked === null ? plan.folder : null,
     puts: kept === "" ? "Puts back no file: the archive kept none, and the branch holds the work." : `Puts back ${kept}.`,
     moved,
+    hookSays: hook === null ? null : "As it makes the folder, git runs your hooks, which can run files of the branch:",
+    hook: hook === null ? null : shownText(hook),
     setupSays: setupSays === "" ? null : setupSays,
     setupCommand: plan.setupCommand === null ? null : shownText(plan.setupCommand),
     enabled: plan.blocked === null,

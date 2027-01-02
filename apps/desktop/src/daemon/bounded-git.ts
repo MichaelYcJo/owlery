@@ -356,10 +356,10 @@ export function execGit(args: readonly string[], options: ExecOptions & { encodi
   );
 }
 
-/** Runs git in `cwd` with `input` on its standard input, and gives its exit code and what it printed, under the limit `execGit` states: a git ended at it gives no exit code, and says so as its error output. The reading of the paths to copy (`included-paths.ts`) and the restore of an archive (`worktree-archive.ts`) run it. */
-export function gitWith(cwd: string, args: string[], input: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
+/** Runs git in `cwd` with `input` on its standard input, and gives its exit code and what it printed, under the limit `execGit` states: a git ended at it gives no exit code, and says so as its error output. `env` is git's environment, the daemon's own where none is given. The reading of the paths to copy (`included-paths.ts`), the restore of an archive (`worktree-archive.ts`) and the read of what an index passes over (`index-copy.ts`) run it. */
+export function gitWith(cwd: string, args: string[], input: string, env?: NodeJS.ProcessEnv): Promise<{ code: number | null; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
-    execGit(args, { cwd, encoding: "utf8", maxBuffer: Infinity, input }, (error, stdout, stderr) => {
+    execGit(args, { cwd, encoding: "utf8", maxBuffer: Infinity, input, env }, (error, stdout, stderr) => {
       // A code that is no number is the name of why git did not start, which its message says.
       if (typeof error?.code === "string") resolve({ code: null, stdout, stderr: error.message });
       else resolve({ code: error === null ? 0 : error.code, stdout, stderr });

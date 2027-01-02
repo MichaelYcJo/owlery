@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
-import { ARCHIVE_CHANGED } from "../src/daemon/archive-delete";
+import { ARCHIVE_CHANGED, RESTORE_CHANGED } from "../src/daemon/archive-delete";
 import type { WorkItemPorts } from "../src/shared/protocol-work-item";
 import { RECORD_FILE } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
@@ -206,6 +206,22 @@ describe("the archive that removes a work item's folder and its restore", () => 
     c.send({ type: "createWorkItem", requestId: 700, repo: made.repo, title: workItem.title, cols: 80, rows: 24 });
     const created = (await c.message("workItemCreated", (m) => m.requestId === 700)).workItem;
     expect(created.worktree).toBe(`${workItem.worktree}-2`);
+  });
+
+  it("names the hook git runs in the plan of a restore, and refuses a restore whose hooks changed since its plan, with the hook not run and the folder still gone (S11)", async () => {
+    const made = repositoryWithSetup();
+    const { c, workItem } = await withWorkItem(made, { commitPollMs: 60_000 }, null);
+    const ran = join(made.root, "ran");
+    const hook = join(git(made.repo, "rev-parse", "--absolute-git-dir").trim(), "hooks", "post-checkout");
+    expect(await archiveRemoving(c, workItem.id)).toMatchObject({ type: "done" });
+    const before = await restorePlanOf(c, workItem.id);
+    standIn(hook, `touch '${ran}'`);
+    const after = await restorePlanOf(c, workItem.id);
+    expect([before.hook, after.hook]).toEqual([null, hook]);
+    expect(await answerTo(c, { type: "restoreWorkItem", id: workItem.id, stamp: before.stamp, setupCommand: null })).toMatchObject({ type: "error", message: RESTORE_CHANGED });
+    expect([existsSync(ran), existsSync(workItem.worktree)]).toEqual([false, false]);
+    expect(await answerTo(c, { type: "restoreWorkItem", id: workItem.id, stamp: after.stamp, setupCommand: null })).toMatchObject({ type: "done" });
+    expect([existsSync(ran), existsSync(workItem.worktree)]).toEqual([true, true]);
   });
 
   it("names in a delete's loss each file and commit the store of a removed folder keeps and the store's folder, refuses the delete without the force, and a forced delete removes the store and the branch Owlery made and no other ref, after which a creation takes the folder's path", async () => {
