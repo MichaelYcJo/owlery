@@ -17,9 +17,10 @@
 // `command`, which tells that removal whether the command may still run.
 // Starting a check's command is `gate.ts#startGate`'s
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { repositoryFileText } from "./repository-file";
 
 /** The variable that names to a check's command the file it may leave its notes in, which a run that passes places above its run block (`inspection-records.ts#gateText`). */
 export const GATE_NOTES_VARIABLE = "OWLERY_GATE_NOTES";
@@ -187,9 +188,10 @@ export function gateFolder(parent: string = GATE_FOLDER_PARENT): GateFolder {
   const folder = madeFolder(parent, GATE_FOLDER_PREFIX);
   const notes = join(folder, "notes.md");
   const waits = join(folder, "waits");
+  // A program of the command can put anything at these paths, so the read waits for no pipe's writer and takes a plain file alone. It has no bound on the size, since a long wait writes a long file.
   const read = (file: string): string | null => {
     try {
-      return readFileSync(file, "utf8");
+      return repositoryFileText(file, "followed", Infinity);
     } catch {
       return null;
     }

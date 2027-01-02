@@ -20,24 +20,27 @@
 // runs, is read by `worktree-setup.ts#readSetup` with `readFile`, at a plan,
 // a creation and a "Run setup again", off this thread and outside the pass,
 // and none of these bounds holds it.
+// The files a check's command may write in its run's folder, its notes and its
+// waits for the machine, are read here too (`gate-folder.ts#gateFolder`), with
+// no bound on their size.
 import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 
-/** The most of such a file that is read, in bytes. */
+/** The most of such a file that is read, in bytes, where the caller names no other bound. */
 export const REPOSITORY_FILE_BYTES = 1024 * 1024;
 
 /**
- * The text of a file of a person's repository, or null where nothing stands
- * at its path. It throws a sentence that names the file where the path is a
- * link, where what stands there is not a plain file, and where the file holds
- * more than `REPOSITORY_FILE_BYTES`, and it throws what refused the read
- * otherwise. A link that leads nowhere is a link, and not a path where
- * nothing stands, so a caller that writes where it read null never replaces a
- * link it read. The last part of the path alone is held to be no link: a folder
- * above it that is one is followed. With `links` given as `followed`, a link
- * is read as what it leads to, which is held to the same two bounds.
+ * The text of a file of a person's repository, or null where nothing stands at
+ * its path. It throws a sentence that names the file where the path is a link,
+ * where what stands there is not a plain file, and where the file holds more
+ * than `bytes`, and it throws what refused the read otherwise. A link that
+ * leads nowhere is a link, and not a path where nothing stands, so a caller
+ * that writes where it read null never replaces a link it read. The last part
+ * of the path alone is held to be no link: a folder above it that is one is
+ * followed. With `links` given as `followed`, a link is read as what it leads
+ * to, which is held to the same two bounds.
  */
-export function repositoryFileText(file: string, links: "refused" | "followed" = "refused"): string | null {
+export function repositoryFileText(file: string, links: "refused" | "followed" = "refused", bytes: number = REPOSITORY_FILE_BYTES): string | null {
   const name = basename(file);
   let fd: number;
   try {
@@ -53,7 +56,7 @@ export function repositoryFileText(file: string, links: "refused" | "followed" =
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile()) throw new Error(`${name} is not a plain file`);
-    if (stat.size > REPOSITORY_FILE_BYTES) throw new Error(`${name} holds ${String(stat.size)} bytes, and Owlery reads at most ${String(REPOSITORY_FILE_BYTES)} of such a file`);
+    if (stat.size > bytes) throw new Error(`${name} holds ${String(stat.size)} bytes, and Owlery reads at most ${String(bytes)} of such a file`);
     return readFileSync(fd, "utf8");
   } finally {
     closeSync(fd);
