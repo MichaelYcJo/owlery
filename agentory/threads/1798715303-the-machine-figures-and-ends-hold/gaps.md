@@ -49,6 +49,20 @@ answerer: the broad run: the narrow runs of the phase stand in `trail/phases/pha
 state: open
 ```
 
+```aicd
+unverified: 7
+item: The whole suite, the repository-wide lint and the built-app files over phase 4
+answerer: the broad run: the narrow runs of the phase stand in `trail/phases/phase-4.md`
+state: open
+```
+
+```aicd
+unverified: 8
+item: The shots of the dialog before the daemon ends, `daemon-silent` and the new view `daemon-unlisted`, in both appearances of each theme, none of which a run has drawn since the phase
+answerer: before the preflight: the orchestrator, by `pnpm --filter @owlery/desktop run screenshots`, who opens them and commits them in `screenshots/` of the work item
+state: open
+```
+
 ## Not done
 
 Phase 1: no run started the chain command under the sandbox setting of Claude Code itself. The real path the frame gives S1 is a sandbox that forbids nothing, which refuses `/bin/ps` too, and a run under Claude Code would start an agent.
@@ -72,3 +86,11 @@ Phase 5: a role session's 60 minutes still count the time its commands wait for 
 Phase 3: the run shows a session whose command is under way at the kill. One cut while it waits for the model, and one whose own agents are at work, are not shown, and neither is another version of Claude Code than the one installed.
 
 Phase 3: the crash cases of `pnpm run role:stopped` start through the helper this phase made, and were run with a stand-in for `claude` alone, as far as the read of Claude Code's own log. The next run of that command on Claude Code itself shows the rest.
+
+Phase 4: no run made a Mac too busy to list its programs. The cases put an empty list, a refused start or a late answer in the place of `/bin/ps`.
+
+Phase 4: a stop that a call holds, and for which the Mac gives no list, can last ten and a half minutes where it ended after about 13 seconds. A person cannot end that process from the dialog meanwhile: it has begun its stop, so a press waits 15 seconds and says that the process did not stop. Then it is ended alone, as `frame/design.md` *Cases left out* has it.
+
+Phase 4: a daemon whose own thread still runs at ten and a half minutes, since a git that removes a worktree has not ended, is read once then, for 2 seconds, and ended alone where that reading gives nothing. Its stop had told its sessions to end long before.
+
+Phase 4: where `/bin/ps` does not say within 2 seconds, at the first ask, whose the process is, the dialog says that Owlery cannot tell which process it is and ended nothing, and offers no end by force. That is as before, and the sentence names a disk or a network folder and not the Mac's load.
