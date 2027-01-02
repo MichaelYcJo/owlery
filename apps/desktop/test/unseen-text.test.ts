@@ -4,8 +4,8 @@
 // become one sign, the characters an emoji and a word keep, and the address
 // and the cut of such a text. Every character a person could not see stands
 // here as an escape.
-import { describe, expect, it } from "vitest";
-import { SIGN_SAYS, cutClean, gainsSign, seenAddress, seenText } from "../src/shared/unseen-text";
+import { describe, expect, it, vi } from "vitest";
+import { SIGN_SAYS, cutClean, gainsSign, seenAddress, seenText, signOf, unseenRuns } from "../src/shared/unseen-text";
 
 /** A word in the invisible tag characters, one for each of its letters. */
 const tagged = (word: string): string => [...word].map((letter) => String.fromCodePoint(0xe0000 + (letter.codePointAt(0) ?? 0))).join("");
@@ -87,6 +87,40 @@ describe("the text of another person as a person is shown it and an agent is giv
     expect(SIGN_SAYS).toContain("`⟨U+200B⟩`");
     expect(SIGN_SAYS).toContain("`⟨U+E0072 and 12 more⟩`");
     expect(SIGN_SAYS).not.toContain("\n");
+  });
+
+  it("gives the places of the runs a sign stands for, and none for what an emoji or a word keeps, with a carriage return as a character of its run", () => {
+    const text = `a\u200Bb${tagged("go")}c 👩\u200D💻 می\u200Cخواهم\u202E`;
+    const runs = unseenRuns(text);
+    expect(runs.map(({ from, to }) => text.slice(from, to))).toEqual(["\u200B", tagged("go"), "\u202E"]);
+    expect(runs.reduceRight((shown, { from, to }) => shown.slice(0, from) + signOf(text.slice(from, to)) + shown.slice(to), text)).toBe(seenText(text));
+    expect(unseenRuns("a\rb\u200B\r\n")).toEqual([{ from: 1, to: 2 }, { from: 3, to: 5 }]);
+  });
+
+  it("gives of a part of a text the runs the whole text holds there or beside it, wherever the part is cut", () => {
+    const parts = ["a", "\u06CC", "\u0651", "\u0E17", "\u200B", "\u200C", "\u200D", "\uFE0F", "\u2764", "\u{1F468}", "\u{1F3FD}", "\u2764\u{1F3FD}\u200D\u{1F468}", "1", "\u20E3", tagged("gbeng"), "\u{1F3F4}", "\u{E007F}", "\r", " ", "\uD55C", "\uD83D", "\uDC68"];
+    let seed = 20270102;
+    const next = (): number => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) >>> 8;
+    for (let at = 0; at < 3000; at += 1) {
+      const text = Array.from({ length: 1 + (next() % 9) }, () => parts[next() % parts.length] ?? "").join("");
+      const from = next() % (text.length + 1);
+      const to = from + (next() % (text.length + 1 - from));
+      expect(unseenRuns(text, from, to), JSON.stringify([text, from, to])).toEqual(unseenRuns(text).filter((run) => run.from <= to && run.to >= from));
+    }
+  });
+
+  it.each([
+    ["with no such character", "\uD55Ca"],
+    ["with one after each letter", "a\u200B"],
+    ["of a script written with them", "\u0E44\u0E17\u0E22\u200B"],
+  ])("reads of a line of a million characters %s the part that is asked for and a few characters beside it", (_what, letters) => {
+    const read = vi.spyOn(String.prototype, "matchAll");
+    try {
+      unseenRuns(letters.repeat(1_000_000 / letters.length), 400_001, 404_001);
+      expect(read.mock.contexts.map((text) => String(text).length)).toEqual([expect.closeTo(4_000, -1)]);
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it("writes an unseen character of an address percent-encoded, so the address names the same page, and leaves any other address as it is", () => {

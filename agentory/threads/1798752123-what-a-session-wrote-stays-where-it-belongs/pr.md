@@ -1,5 +1,6 @@
-Part of #2086.
+Closes #2075.
+Part of #2163.
 
-This branch holds phase 3 of the work item, for #2086: Owlery's own push for a pull request starts in the main checkout and runs the push hook that stands there, not the worktree's.
+This branch holds phases 8 and 11 of the work item, for #2163 and #2075: the records Owlery commits name none of the folders it knows of the person's machine, the home among them, and a character nobody sees has a sign in the code and the file names a person approves.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

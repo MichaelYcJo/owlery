@@ -12,11 +12,15 @@
 // them is written through. What the check holds off is a link a commit or an
 // earlier session left, which is there when the write begins.
 //
+// A write puts a whole file in the place of the one that stands, and a change
+// of a file that a session left is written into the file itself
+// (`rewriteRecordFile`).
+//
 // Each write is told to whoever asks (`onRecordWrite`), so what holds the
 // records' texts while a stage's session runs (`session-record.ts`) knows
 // Owlery's own writes from the session's. The one record written past it, by
 // `daemon-line-comments.ts`, is written only while no chain runs.
-import { lstatSync, mkdirSync, rmSync, type Stats } from "node:fs";
+import { chmodSync, closeSync, constants, ftruncateSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, type Stats, writeSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { repositoryFileText } from "./repository-file";
 import { partialOf, writeWholeFile } from "./whole-file";
@@ -120,6 +124,56 @@ export function writeRecordFile(worktree: string, file: string, text: string, ch
   const stood = told.size === 0 ? null : stoodAt(file);
   writeWholeFile(file, text);
   for (const tell of told) tell({ file, stood, text, change });
+}
+
+/**
+ * Changes the text of the plain file at `file`, a file inside the worktree,
+ * to what `change` gives for the bytes that stand, or leaves it where that is
+ * null. The text is written into the file that stands, where
+ * `writeRecordFile` puts another in its place, so a program that a session
+ * left running and that holds the file open to append goes on in the file git
+ * reads, and the file keeps its mode. The read and the write stand in one turn
+ * of the thread. A file that has a second name, which may stand outside the
+ * worktree, and one its owner cannot write get another in their place, with
+ * the mode they had. It throws as `writeRecordFile` does, with nothing
+ * written, and where a write fails, such as on a full disk, it puts the text
+ * that stood back and throws what refused the write. It tells of the write
+ * with `again`, the change as one of a text.
+ */
+export function rewriteRecordFile(worktree: string, file: string, change: (stood: Buffer) => string | null, again: RecordWrite["change"] = null): void {
+  const refused = recordPathRefused(worktree, file);
+  if (refused !== null) throw new Error(`Owlery writes no record at ${relative(worktree, file)}: ${refused}`);
+  const { mode, nlink } = lstatSync(file);
+  if (nlink > 1 || (mode & constants.S_IWUSR) === 0) {
+    const text = change(readFileSync(file));
+    if (text === null) return;
+    writeRecordFile(worktree, file, text, again);
+    return chmodSync(file, mode & 0o777);
+  }
+  const at = openSync(file, constants.O_RDWR | constants.O_NOFOLLOW);
+  try {
+    const before = readFileSync(at);
+    const text = change(before);
+    if (text === null) return;
+    const after = Buffer.from(text);
+    const writes = (bytes: Buffer): void => {
+      for (let wrote = 0; wrote < bytes.length; ) wrote += writeSync(at, bytes, wrote, bytes.length - wrote, wrote);
+      ftruncateSync(at, bytes.length);
+    };
+    try {
+      writes(after);
+    } catch (error) {
+      try {
+        writes(before);
+      } catch {
+        // The caller is told why the text was not written, not why what stood could not be put back.
+      }
+      throw error;
+    }
+    for (const tell of told) tell({ file, stood: before.toString("utf8"), text, change: again });
+  } finally {
+    closeSync(at);
+  }
 }
 
 /** Removes what stands at a record's path, a link as itself and a folder with what it holds, and nothing where nothing stands. It throws, with nothing removed, where a part of the path above it is a link or no folder, as `recordPathRefused` states. */

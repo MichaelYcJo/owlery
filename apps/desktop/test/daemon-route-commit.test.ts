@@ -114,7 +114,8 @@ describe("the commit of the person's change of the route in the work item's view
     const stood = readFileSync(routing, "utf8");
     const signsNoMore = signsThrough(made.repo, REFUSES);
     const said = logged();
-    await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, "One file of copy.");
+    // The commit names no folder of the person's machine (#2163), and the file is read against the text it then wrote.
+    await change(c, 1, a.id, { route: "inspection", destination: "pull-request" }, `One file of copy, ${a.worktree}/copy.md.`);
     await routeRests(c, a.id, { waits: "retry", why: SIGNER_REFUSES });
     // A wait that measures time on purpose: it holds two waits of the retry, and each try in them fails as the first did.
     await pause(3 * QUICK.wordRetryMs, "two waits of the retry");
@@ -131,6 +132,7 @@ describe("the commit of the person's change of the route in the work item's view
     next.release();
     await c.until(() => (commitsIn(a.worktree) === before + 1 ? true : undefined));
     expect(newest(a.worktree).subject).toBe(CHANGED);
+    expect(readFileSync(routing, "utf8")).toContain("One file of copy, copy.md.");
     await routeRests(c, a.id, null);
   });
 

@@ -176,6 +176,20 @@ describe("the stage of the pass on a merge of the base (#920)", () => {
     expect(status(repo)).toEqual([]);
   });
 
+  it("takes the worktree's folder out of a record the pass committed itself, in the commit of the merge's record (#2163, S26)", async () => {
+    const { repo, place, base, onto, kept } = await conflicted();
+    const merge: HandedMerge = { base, onto, number: 1, paths: ["docs/notes.md", "src/greet.ts"] };
+    const merged = resolve(repo);
+    write(repo, `${DIRECTORY}/evidence/run.txt`, `ran in ${repo}/src\n`);
+    commitAll(repo, "docs: keep the run");
+    const answer = answered(...ACCOUNT_LINES);
+    const judged = await afterMergePass(place, merge, answer, kept);
+    if (judged.case !== "made") throw new Error(`the pass is judged ${judged.case}, where the case reads a merge made`);
+    const { path } = await recordMerge(place, merge, { merged, account: judged.account, answer, builtBy: "fake-1" });
+    expect(commitsAfterMain(repo).at(-1)?.paths).toEqual([`${DIRECTORY}/evidence/run.txt`, path]);
+    expect([git(repo, "show", `HEAD:${DIRECTORY}/evidence/run.txt`), status(repo)]).toEqual(["ran in src\n", []]);
+  });
+
   it("changes nothing where the branch's head no longer holds the head before the merge (H2 case 1)", async () => {
     const { repo, place, base, onto, noted, kept } = await conflicted();
     git(repo, "merge", "--abort");

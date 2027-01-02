@@ -54,11 +54,11 @@ export interface StageReads {
 }
 
 /** The kinds of a chain's stages whose session may write, as its role's grant has it (`role-grants.ts#grantOf`). */
-const WRITING: readonly ChainStageKind[] = ["frame", "build", "fix-pass"];
+export const WRITING_KINDS: readonly ChainStageKind[] = ["frame", "build", "fix-pass"];
 
 /** The names of the listed stages whose session may write, each once, in their order. */
 export function writingStages(stages: readonly Pick<ChainStage, "kind" | "round">[]): string[] {
-  return [...new Set(stages.filter(({ kind }) => WRITING.includes(kind)).map(({ kind, round }) => stageName(kind, round)))];
+  return [...new Set(stages.filter(({ kind }) => WRITING_KINDS.includes(kind)).map(({ kind, round }) => stageName(kind, round)))];
 }
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));

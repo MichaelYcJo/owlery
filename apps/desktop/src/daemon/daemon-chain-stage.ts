@@ -45,6 +45,7 @@ import { moduleChanged, moduleChangedSays } from "./inspector-repository";
 import { acceptedRefusal } from "./accepted-inspectors";
 import { BudgetReached } from "./budget-hold";
 import type { ChainBase } from "./chain/standing";
+import { recordRespelling } from "./machine-paths";
 import { CommitKept, type InTurn, type LeftChange, type Place, commitRecords } from "./stage-commit";
 import { type CommitKeeper, commitKeeper, dropKeptCommit, readKept } from "./stage-commit-kept";
 import { branchHead } from "./branch-since-base";
@@ -482,7 +483,8 @@ export class ChainStageSubject {
     if (unput !== null) failure = failure === null ? unput : `${failure}; ${unput}`;
     if (failure === null) {
       try {
-        const answer = answerStepsOf(unsaid ? "" : session.info.answer, role.role);
+        // Each text of the stage comes out of its answer, so what the chain holds and what a commit gives are in one spelling.
+        const answer = answerStepsOf(unsaid ? "" : recordRespelling(worktree)(session.info.answer), role.role);
         ({ steps } = answer);
         try {
           asks = questionsOfStage(kind, round, answer.rest);
@@ -513,7 +515,7 @@ export class ChainStageSubject {
     if (left === undefined) {
       // A stage that failed may have committed nothing of its own, so what it left for the person, what it asked and what it changed on the machine is recorded in a commit of its own, before the stage is listed as failed: a daemon that ends meanwhile leaves the commit kept.
       const keep = commitKeeper(this.options.runDir, workItemId, { kind, round, startedAt: working.startedAt, refusals: session.refusals.length }, () => this.closed);
-      const recorded = unput !== null ? { marks: false, lost: false } : await this.recordFailed(held.item, { left: { steps, asks, locals }, of, marked, waits, directory, stops: failure ?? SESSION_FAILED, keep: limited === null || this.givesBack.has(workItemId) || this.away.has(workItemId) ? keep : null });
+      const recorded = unput !== null ? { marks: false, lost: false } : await this.recordFailed(held.item, { left: { steps, asks, locals }, of, wrote: grantOf(role).writes !== "nowhere", marked, waits, directory, stops: failure ?? SESSION_FAILED, keep: limited === null || this.givesBack.has(workItemId) || this.away.has(workItemId) ? keep : null });
       if (recorded.marks) readsNamed();
       // A daemon that closed during that commit stores nothing of the stage, since the next one refuses a start over what a pass listed as failed left, and reads from the kept commit what the stage came to.
       if (this.closed) throw new ChainStop("the daemon closed");
@@ -577,7 +579,9 @@ export class ChainStageSubject {
    * (`stage-outcome.ts#failedStageCommit`). `marks` says whether it owed a
    * decision of the kind `local`, which then stands in the record or in what
    * is kept of its commit, and `lost` whether a step of its answer stands in
-   * neither, as where the record cannot be written and no commit is kept. The commit is kept in the run folder until it
+   * neither, as where the record cannot be written and no commit is kept. Where the
+   * stage's session may write, `wrote`, the commit takes the folders of the
+   * person's machine out of the records the head holds (`StageRecords.swept`). The commit is kept in the run folder until it
    * stands, as a stage's own is (`stage-commit-kept.ts`), so the chain's next
    * start makes one the daemon's end cut and then stops with the stage's
    * failure, `stops`. That of a stage that ended at the usage limit is not
@@ -596,7 +600,7 @@ export class ChainStageSubject {
    * commit is made where the stage owes the record nothing else. It throws
    * nothing.
    */
-  private async recordFailed(item: Held["item"], stage: { left: FailedLeft; of: StepsOf; marked: boolean; waits: boolean; directory: string | null; stops: string; keep: CommitKeeper | null }): Promise<{ marks: boolean; lost: boolean }> {
+  private async recordFailed(item: Held["item"], stage: { left: FailedLeft; of: StepsOf; wrote: boolean; marked: boolean; waits: boolean; directory: string | null; stops: string; keep: CommitKeeper | null }): Promise<{ marks: boolean; lost: boolean }> {
     const { directory, left } = stage;
     if (directory === null) return { marks: false, lost: left.steps.length > 0 };
     const { worktree } = item;
@@ -614,7 +618,7 @@ export class ChainStageSubject {
       await this.turnOf(item)(async () => {
         const { before, after } = changedRecord(directory, own.left);
         try {
-          await commitRecords({ ...place, left: own.left, ...(stage.keep === null ? {} : { keep: stage.keep }) }, own.files, own.subject, { stops: stage.stops });
+          await commitRecords({ ...place, left: own.left, ...(stage.keep === null ? {} : { keep: stage.keep }) }, own.files, own.subject, { stops: stage.stops, ...(stage.wrote ? { swept: true } : {}) });
         } catch (error) {
           const written = (): boolean => {
             const text = repositoryFileText(join(directory, RECORD_FILE)) ?? "";

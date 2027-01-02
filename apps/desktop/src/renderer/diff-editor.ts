@@ -1,31 +1,34 @@
-// The drawing of one file's diff and of one file's text, and the one module
-// of the window that imports CodeMirror 6 (`@codemirror/*`), so a choice of
-// another component replaces this module alone. A file's diff is git's hunks
-// drawn as one read-only document: each hunk's head, a row that holds git's
-// `@@` line, then the hunk's lines, with the old and the new line numbers in
-// two gutters and the added and removed lines marked. A file's text is drawn
-// whole with its line numbers, its marked lines set apart, read-only, or in a
-// drawing that takes typing, undo and redo where the Files tab edits the file
-// and that turns read-only and back in place, neither taking the keyboard from
-// it, and keeps its text and its history while its place is away. Either drawing
-// of a text marks one more line after it was drawn, as the line of a key the
-// loaders refuse (./workflow-edit), and that mark moves with its line, and a
-// drawing that takes typing writes over a span of its text as one step of its
-// history, as a choice of that head's menus asks. CodeMirror draws only the
-// lines near the screen, so a drawing holds no element for most of a long file.
-// In the page, a hunk's head carries `data-hunk`, its four numbers joined by
-// commas, and a drawn line carries `data-old` and `data-new` where it has that
-// side's number, the places where later controls of a hunk and a line stand. A
-// drawing given a hunk's control draws it at the end of each hunk's head, as the
-// stage controls give it (./stage-controls). A drawing given a line's hook draws
-// a third gutter of a control for each line, which Tab reaches once and the
-// arrows move within, and puts elements under its lines and sets a span of them
-// apart, where the line comments (./line-comments) ask.
+// The drawing of one file's diff and of one file's text. This module and
+// ./unseen-signs, which draws a sign in every drawing in the place of what a
+// person cannot see, are the two of the window that import CodeMirror 6
+// (`@codemirror/*`), so a choice of another component replaces them alone. A
+// file's diff is git's hunks drawn as one read-only document: each hunk's head,
+// a row that holds git's `@@` line, then the hunk's lines, with the old and the
+// new line numbers in two gutters and the added and removed lines marked. A
+// file's text is drawn whole with its line numbers, its marked lines set apart,
+// read-only, or in a drawing that takes typing, undo and redo where the Files
+// tab edits the file and that turns read-only and back in place, neither taking
+// the keyboard from it, and keeps its text and its history while its place is
+// away. Either drawing of a text marks one more line after it was drawn, as the
+// line of a key the loaders refuse (./workflow-edit), and that mark moves with
+// its line, and a drawing that takes typing writes over a span of its text as
+// one step of its history, as a choice of that head's menus asks. CodeMirror
+// draws only the lines near the screen, so a drawing holds no element for most
+// of a long file. In the page, a hunk's head carries `data-hunk`, its four
+// numbers joined by commas, and a drawn line carries `data-old` and `data-new`
+// where it has that side's number, the places where later controls of a hunk
+// and a line stand. A drawing given a hunk's control draws it at the end of
+// each hunk's head, as the stage controls give it (./stage-controls). A drawing
+// given a line's hook draws a third gutter of a control for each line, which
+// Tab reaches once and the arrows move within, and puts elements under its
+// lines and sets a span of them apart, where the line comments
+// (./line-comments) ask.
 import { history, historyKeymap, isolateHistory } from "@codemirror/commands";
 import { type ChangeDesc, Compartment, EditorState, type Range, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, keymap, lineNumbers, runScopeHandlers, WidgetType } from "@codemirror/view";
 import type { DiffHunk } from "../shared/protocol-diff";
 import { keyboardKeeper, type KeyboardKeeper, type Owed, type Spot, stillOwed } from "./drawn-keyboard";
+import { editsAtSigns, unseenSigns } from "./unseen-signs";
 import type { MarkedLines } from "./view/diff";
 import { fileTextOf, fileTextParts } from "./view/file-edit";
 import { type DiffRow, foundRow, nearestRow } from "./view/found-row";
@@ -234,8 +237,8 @@ const placed = StateField.define<DecorationSet>({
   provide: (field) => EditorView.decorations.from(field),
 });
 
-/** What every drawing but the editable one (`drawEditable`) shares: its lines are split at "\n" alone, as git and the daemon split them, so a carriage return a line holds stays in its text and the document holds one line for each row; and it is read-only, and the person can select its text but not change it. Its colours are the page's, in ./index.html. */
-const READ_ONLY = [EditorState.lineSeparator.of("\n"), EditorState.readOnly.of(true), EditorView.editable.of(false)];
+/** What every drawing but the editable one (`drawEditable`) shares: its lines are split at "\n" alone, as git and the daemon split them, so a carriage return a line holds stays in its text and the document holds one line for each row; it is read-only, and the person can select its text but not change it; and its lines hold the signs of what a person cannot see. Its colours are the page's, in ./index.html. */
+const READ_ONLY = [unseenSigns, EditorState.lineSeparator.of("\n"), EditorState.readOnly.of(true), EditorView.editable.of(false)];
 
 /** A drawing of the view, which scrolls its lines through the page's scroll. */
 function drawingOf(view: EditorView): Drawing {
@@ -504,7 +507,9 @@ export interface EditableDrawing extends TextDrawing {
  * (./view/file-edit, `fileTextParts`), splits text pasted or typed at any line
  * break, and gives the file's whole text back with the file's own line break
  * on each line. It undoes and redoes, and gives ⌘S to `edit.saveKey`;
- * every other key is the page's own, as in a field, so Tab leaves it. Let go
+ * every other key is the page's own, as in a field, so Tab leaves it, but for
+ * an edit and a move of the caret that meet a sign of what a person cannot see
+ * (./unseen-signs, `editsAtSigns`). Let go
  * (`destroy`), it keeps its text and its history, and draws them again where
  * `drawAgain` puts it. Where `startedFrom` is false, `text` is no text the
  * edit started from, as a kept edit's whose file changed on disk is not, so
@@ -545,8 +550,10 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
         lineNumbers(),
         marks,
         markedLine,
+        unseenSigns,
         history(),
         keymap.of([{ key: "Mod-s", preventDefault: true, run: () => (edit.saveKey(), true) }, ...historyKeymap]),
+        editsAtSigns,
         EditorView.updateListener.of((update) => {
           if (update.docChanged) edit.changed();
         }),

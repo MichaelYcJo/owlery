@@ -15,6 +15,7 @@ import { isUtf8 } from "node:buffer";
 import { chmodSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { CommitBounds } from "./bounded-git";
+import { recordRespelling, respelledOver } from "./machine-paths";
 import { writeRecordFile } from "./record-writer";
 import { git } from "./records-place";
 import { repositoryFileText } from "./repository-file";
@@ -85,7 +86,8 @@ export interface RecordCommit {
 }
 
 /**
- * Writes the change into the record in the checkout and commits that file
+ * Writes the change into the record in the checkout, without the folders of
+ * the person's machine it names (`machine-paths.ts#respelledOver`), and commits that file
  * alone on the branch, under `bounds` as `worktree-stands.ts#commitPaths`
  * states, with what else is staged left staged. The record is read and
  * written in one turn of the daemon's thread, so a caller that read the
@@ -101,7 +103,8 @@ export interface RecordCommit {
  */
 export async function commitRecord(folder: string, { branch, path, change, holds, subject, trailer }: RecordCommit, bounds: CommitBounds = {}): Promise<void> {
   const file = join(folder, path);
-  const { before, after } = changedInCheckout(folder, path, change);
+  const respell = recordRespelling(folder);
+  const { before, after } = changedInCheckout(folder, path, (text) => respelledOver(change(text), text, respell));
   const mode = statSync(file).mode & 0o777;
   // The writer of records leaves a file the user alone can read, and git commits a lost execute bit as a change.
   const put = (text: string): void => {

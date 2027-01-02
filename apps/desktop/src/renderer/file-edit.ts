@@ -38,6 +38,7 @@ import { newInspectionIn } from "./new-inspection";
 import { showView } from "./screens";
 import { byId, codeNodes, held, request, send, withCode } from "./shared";
 import { handedOver, handOver, letGo, lettingGo } from "./unsaved-edits";
+import { withSigns } from "./unseen-signs";
 import { changedOnDiskSays, DISCARD_AND_READ, discardAsks, editIs, keptGo, MESSAGE_FIELD, SAVE, saveKeyDoes, savedSays, saveRefusalSays, UNSAVED } from "./view/file-edit";
 import { wayBackSays } from "./view/hand-git";
 import { wayBackStands } from "./view/new-inspection";
@@ -302,7 +303,7 @@ function sendSave(current: Edit): void {
 
 /** Says `text` under the head's controls, an answer in `--ink-muted` or a refusal in the failed state's colour, with git's output after it as git printed it where one is given. */
 function say(current: Edit, text: string, refused: boolean, output: string | null = null): void {
-  const said = withCode(refused || output !== null ? "file-said refused" : "file-said", text, "p");
+  const said = withSigns(withCode(refused || output !== null ? "file-said refused" : "file-said", text, "p"));
   if (output !== null) {
     const printed = document.createElement("span");
     printed.className = "output";
@@ -340,8 +341,10 @@ function drawParts(current: Edit): void {
   else head.save.setAttribute("aria-disabled", "true");
   head.held.hidden = is.says === null;
   head.held.replaceChildren(...(is.says === null ? [] : codeNodes(is.says)));
+  withSigns(head.held);
   head.changed.hidden = !current.changedOnDisk;
   head.changedSays.replaceChildren(...codeNodes(changedOnDiskSays(current.path)));
+  withSigns(head.changedSays);
   const lapsed = wayBackSays(workItem.inspection);
   head.wayBackSays.hidden = lapsed === null;
   head.wayBackSays.textContent = lapsed ?? "";
@@ -506,6 +509,7 @@ export function askBeforeOpening(workItemId: number, path: string, open: () => v
   }
   const asks = discardAsks(edited, path);
   discardSentence.replaceChildren(...codeNodes(asks.says));
+  withSigns(discardSentence);
   discardConfirm.textContent = asks.discard;
   opening =
     daemonKeeps === null

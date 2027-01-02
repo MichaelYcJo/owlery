@@ -255,6 +255,8 @@ describe("the Changes tab in the built app", () => {
     expect(await app.evaluate(`[...document.querySelectorAll("#changes .finding-text .cm-line.diff-marked")].map((line) => line.textContent)`)).toEqual(["A greeting"]);
     // The file's three lines, the carriage return of the second its own character, and no empty line after the newline that ends the last.
     expect(await app.evaluate(`[...document.querySelectorAll("#changes .finding-text .cm-line")].map((line) => line.textContent)`)).toEqual(["A greeting", "A second\rline", "A third line"]);
+    // The carriage return inside the line has a sign in its place, which the line's text holds none of (`unseen-signs.test.ts`).
+    expect(await app.evaluate(`[...document.querySelectorAll("#changes .finding-text .unseen")].map((sign) => sign.dataset.sign)`)).toEqual(["⟨U+000D⟩"]);
     expect(await app.evaluate(`document.querySelector("#changes .finding-fix .fix-says").textContent`)).toBe(`The fix, ${fixedIn.slice(0, 7)}, as it changed this file.`);
     expect(await app.evaluate(`[...document.querySelectorAll("#changes .finding-diff .cm-line.diff-added")].map((line) => line.textContent)`)).toEqual(["A greeting."]);
     expect(await sent()).toMatchObject({ readFileAt: 1 });
