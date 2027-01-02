@@ -35,6 +35,7 @@ import type { CommitBounds } from "./bounded-git";
 import { type DecisionRecord, type NewBatchQuestion, oneLine, readDecisionRecord, withBatchQuestion, withNoBatch, withStep } from "./decision-record-text";
 import { RECORD_FILE, ROUTING_FILE, changedRecord, workItemDirectories, writeRecord } from "./decision-record";
 import { ISSUE_FILE, issueRecordText, readIssueRecord } from "./issue-record";
+import { recordRespelling } from "./machine-paths";
 import { PrerequisitesUnread, planUnreadSays, readPrerequisites } from "./prerequisites-record";
 import type { Release } from "../shared/protocol-release";
 import { releaseOrderSays, versionMoveSays } from "./release-opening";
@@ -210,7 +211,7 @@ export async function recordIssue(worktree: string, branch: string, issue: Picke
   const directory = found ?? made?.directory ?? "";
   const record = join(directory, ISSUE_FILE);
   if (existsSync(record)) throw new ChainStop(`${relative(worktree, record)} stands already, so the work item carries an issue, and it takes no second one`);
-  const files: [string, string][] = [...(made === null ? [] : [[join(directory, ROUTING_FILE), routingText(made.name, branch, dayOf(now), null, route, issue.number, new Map(), null, handedOver, OWL_CHAIN_SKELETON, release)] as [string, string]]), [record, issueRecordText(issue, now)]];
+  const files: [string, string][] = [...(made === null ? [] : [[join(directory, ROUTING_FILE), routingText(made.name, branch, dayOf(now), null, route, issue.number, new Map(), null, handedOver, OWL_CHAIN_SKELETON, release)] as [string, string]]), [record, issueRecordText(issue, now, undefined, recordRespelling(worktree))]];
   const written = files.map(([file]) => file);
   try {
     for (const [file, text] of files) writeRecordFile(worktree, file, text);

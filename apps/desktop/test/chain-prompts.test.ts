@@ -731,7 +731,7 @@ describe("the inspection's prompt", () => {
 
   it("names the record of the issue the work item was picked from where it stands, in place of the line that the work item names none", () => {
     const lines = inspectionPrompt({ ...given, issue: true }).shown.split("\n");
-    expect(lines).toContain(`- The issue the work item was picked from, as \`gh\` gave it at the work item's creation: \`${DIRECTORY}/issue.md\``);
+    expect(lines).toContain(`- The issue the work item was picked from, as it stood at the work item's creation: \`${DIRECTORY}/issue.md\``);
     expect(lines.filter((line) => line.startsWith("- The issue"))).toHaveLength(1);
     expect(lines.indexOf(`- The changelog fragment: \`${DIRECTORY}/changelog.md\``) + 1).toBe(lines.findIndex((line) => line.startsWith("- The issue")));
   });

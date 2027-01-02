@@ -286,7 +286,7 @@ describe("the builders a verdict names (#54)", () => {
       git(repo, "add", "--all");
       git(repo, "commit", "--quiet", "-m", "chore: record the work item's frame and fragment", "-m", "IADD-Built-By: s-7\nIADD-Built-By: by hand, twice");
     });
-    expect(on.prompt.shown).toContain(`- The broad gate's record: \`${DIRECTORY}/trail/gate.md\`\n- The frame: \`${DIRECTORY}/frame/\`\n- The phase records: \`${DIRECTORY}/trail/phases/\`\n- The changelog fragment: \`${DIRECTORY}/changelog.md\`\n- The issue the work item was picked from, as \`gh\` gave it at the work item's creation: \`${DIRECTORY}/issue.md\`\n`);
+    expect(on.prompt.shown).toContain(`- The broad gate's record: \`${DIRECTORY}/trail/gate.md\`\n- The frame: \`${DIRECTORY}/frame/\`\n- The phase records: \`${DIRECTORY}/trail/phases/\`\n- The changelog fragment: \`${DIRECTORY}/changelog.md\`\n- The issue the work item was picked from, as it stood at the work item's creation: \`${DIRECTORY}/issue.md\`\n`);
     await on.verdict("inspector-1");
     expect(inspectionAt(on.repo)).toContain("\nVerdict: cleared\nbuilt-by: the session, s-7\ninspected-by: inspector-1\nmodel: owl-large\n");
   });
