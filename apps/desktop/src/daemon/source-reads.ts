@@ -21,7 +21,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT } from "../shared/protocol-repository";
-import { hookEnvironment } from "./git-hooks";
+import { type GitStart, gitStart } from "./git-hooks";
 import { REPOSITORY_FILE_BYTES } from "./repository-file";
 
 /** How long, in milliseconds, one git of a read runs before it is ended. */
@@ -232,9 +232,9 @@ export class SourceReads {
     const limitMs = this.options.limitMs ?? SOURCE_READ_MS;
     const ended = this.closing.signal;
     const began = Date.now();
-    let env: NodeJS.ProcessEnv | undefined;
+    let start: GitStart = { cwd, first: [], env: undefined };
     try {
-      env = await hookEnvironment(cwd, { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" }, { limitMs, ended });
+      start = await gitStart(cwd, { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" }, { limitMs, ended });
     } catch (error) {
       if (!ended.aborted) return { code: null, stdout: Buffer.alloc(0), stderr: error instanceof Error ? error.message : String(error), ended: null };
     }
@@ -243,7 +243,7 @@ export class SourceReads {
         resolve({ code: null, stdout: Buffer.alloc(0), stderr: "", ended: "Owlery closed before the read" });
         return;
       }
-      const child = spawn("git", args, { cwd, detached: true, stdio: ["pipe", "pipe", "pipe"], env });
+      const child = spawn("git", [...start.first, ...args], { cwd: start.cwd, detached: true, stdio: ["pipe", "pipe", "pipe"], env: start.env });
       // Git's input is closed at once where no input is given, so it reads an end there as it reads one from no input at all. A git that exits before it has read all of its input leaves the rest unwritten, which is no failure of the read: its exit says how it ended.
       child.stdin.on("error", () => undefined);
       child.stdin.end(input);

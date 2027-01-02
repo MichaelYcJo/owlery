@@ -22,23 +22,27 @@
 // number with its grounds or the sentence, the seconds the judgment took, and
 // the entry the session left in the ledger, or none. The case holds that a
 // number stands above the remote's last tag, and that a sentence came with no
-// session begun.
+// session begun. A session that began worked in a judgment's worktree, at the
+// main checkout's commit, where git names no file it ignores or does not know,
+// and which is gone once the session ended (#2107's S23, S24).
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { claudeAdapter } from "../src/daemon/adapters/claude";
 import { Daemon } from "../src/daemon/daemon";
 import type { NumberJudged, ReleaseNumberSubject } from "../src/daemon/daemon-release-number";
 import { releaseRemoteOf, remoteReadOf } from "../src/daemon/daemon-releases";
+import { JUDGMENT } from "../src/daemon/judgment-worktree";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { above, versionOf } from "../src/daemon/release-latest";
 import { repositoryOf } from "../src/daemon/worktree-repository";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { NO_WORK_ITEM } from "../src/shared/protocol-sessions";
+import { judged as judgedIn } from "./role-session-judged";
 import { runAppDist } from "./run-app";
 import { until } from "./waits";
 
@@ -76,7 +80,8 @@ describe.skipIf(!NUMBER_RUN)("a release's number at its close on the person's lo
       const run = join(kept, "run");
       mkdirSync(run, { mode: 0o700 });
       const bundleDir = join(runAppDist(), "bundle");
-      const daemon = new Daemon({ token: TOKEN, runDir: run, paneKinds: PANE_KINDS, roleAdapter: claudeAdapter(env, { bundleDir, rulesDir: join(run, "roles") }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: join(kept, "worktrees"), bundleDir, gateEnv: env, releaseNumber: true });
+      const { roleAdapter, starts, removed } = judgedIn(claudeAdapter(env, { bundleDir, rulesDir: join(run, "roles") }), env);
+      const daemon = new Daemon({ token: TOKEN, runDir: run, paneKinds: PANE_KINDS, roleAdapter, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: join(kept, "worktrees"), bundleDir, gateEnv: env, releaseNumber: true });
       const socket = new WebSocket(`ws://127.0.0.1:${String(await daemon.listen(0))}`);
       try {
         const messages: ServerMessage[] = [];
@@ -109,12 +114,15 @@ describe.skipIf(!NUMBER_RUN)("a release's number at its close on the person's lo
         const seconds = Math.round((Date.now() - asked) / 100) / 10;
         const ledger = join(run, "ledger.jsonl");
         const entries = (existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter((line) => line !== "") : []).map((line) => JSON.parse(line) as LedgerEntry).filter(({ workItemId }) => workItemId === NO_WORK_ITEM);
-        console.log(JSON.stringify({ command: `OWLERY_NUMBER_BRANCH=${branch} OWLERY_NUMBER_PLANNED=${planned} pnpm run role:run:release-number`, changes: judged.changes, lastTag: judged.lastTag, number: judged.taken, says: judged.says, seconds, session: judged.session?.state ?? null, entry: entries.at(-1) ?? null }, null, 2));
+        const worktrees = await removed(main);
+        console.log(JSON.stringify({ command: `OWLERY_NUMBER_BRANCH=${branch} OWLERY_NUMBER_PLANNED=${planned} pnpm run role:run:release-number`, changes: judged.changes, lastTag: judged.lastTag, number: judged.taken, says: judged.says, seconds, session: judged.session?.state ?? null, worktrees, strange: starts.map(({ strange }) => strange), entry: entries.at(-1) ?? null }, null, 2));
+        expect(starts.map(({ folder, strange, head }) => [folder.startsWith(join(kept, "worktrees", basename(main), JUDGMENT.prefix)), strange, head])).toEqual(starts.map(() => [true, "", execFileSync("git", ["rev-parse", "HEAD"], { cwd: main, env, encoding: "utf8" }).trim()]));
         if (judged.taken !== null) {
           const version = versionOf(judged.taken.version);
           const last = judged.lastTag === null ? null : versionOf(judged.lastTag);
           if (last !== null) expect(version !== null && above(version, last), `${judged.taken.version} stands above ${String(judged.lastTag)}`).toBe(true);
           expect(entries).toHaveLength(1);
+          expect(starts).toHaveLength(1);
         } else {
           expect(judged.session, `a sentence with no session begun: ${String(judged.says)}`).toBeNull();
           expect(entries).toEqual([]);

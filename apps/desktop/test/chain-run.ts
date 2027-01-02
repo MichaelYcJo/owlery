@@ -33,7 +33,7 @@ import { messageAnswer } from "./merge-message-answer";
 import { removeFolder } from "./remove-folder";
 import { reviewsPage } from "./reviews-answer";
 import { branchedWorktree, git, temporaryRepository, writeStore } from "./repositories";
-import { standIn } from "./stand-ins";
+import { NOT_TOLD, nothingUntold, standIn } from "./stand-ins";
 import { listWaits } from "./chain-stages";
 import { described } from "./waits";
 
@@ -215,6 +215,8 @@ export interface GhStandIn {
   environments: () => string[];
   /** Has each call of the kind that the count names after this, and a held call at its release, answer so, with all the parts of this answer and none of another's. */
   answer: (call: GhKind, answer: GhAnswer) => void;
+  /** Has `pr view` of the pull request of this number answer with this worktree's head. A call says only which pull request it reads, so a case with more than one work item tells the stand-in whose each is, where the stand-in's own `pr create` did not open the one it reads. A number nobody told is taken for the work item's that is the only one at its first read, which the stand-in cannot know to be right: a case tells it of a pull request that is none of a work item's, as a release's own. A read whose head the stand-in cannot tell fails, and `calls` throws. */
+  pullRequestOf: (number: number, worktree: string) => void;
   /** Lets the call of the kind that a `held` answer holds go on, or the next one to be held where none is held yet. */
   release: (call: GhKind) => void;
   /** The process id of the call of this number, counted from 1 as `calls` lists them, where a `held` answer held it, and null where none held it or `calls` lists no call of that number yet. */
@@ -226,8 +228,23 @@ export interface GhStandIn {
 /** What the stand-in for `gh` answers of a commit's workflow runs where a case has GitHub have run the workflow `check` there twice (`GhStandIn.answer`, kind `runs`). */
 export const ranTwice: GhAnswer = { out: JSON.stringify({ total_count: 1, workflow_runs: [{ id: 9, workflow_id: 3, event: "pull_request", name: "check", status: "completed", conclusion: "success", run_attempt: 2, run_started_at: "2026-12-31T10:00:00Z" }] }) };
 
-/** The address the stand-in for `gh` gives the pull request it opens or views where the case set no answer. */
-export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
+/** What the address of each pull request of the stand-in for `gh` begins with, before its number. */
+const PULL_REQUESTS = "https://github.com/owner/project/pull/";
+
+/** The address of the pull request of this number, as the stand-in for `gh` names it. */
+export const pullRequestUrl = (number: number): string => `${PULL_REQUESTS}${String(number)}`;
+
+/** The address the stand-in for `gh` gives the first pull request it opens, where the case set no answer. */
+export const PULL_REQUEST_URL = pullRequestUrl(1);
+
+/** Has the stand-in for `gh` in the folder answer `pr view` of the pull request of this number with this worktree's head, as `GhStandIn#pullRequestOf` does, for a world whose stand-in no case has taken yet. */
+export function tellsPullRequestOf(gh: string, number: number, worktree: string): void {
+  const file = join(gh, `of-${String(number)}`);
+  const opened = join(gh, "opened");
+  const told = existsSync(file) ? readFileSync(file, "utf8").trim() : existsSync(opened) ? readFileSync(opened, "utf8").split("\n")[number - 1] || worktree : worktree;
+  if (told !== worktree) throw new Error(`pull request #${String(number)} is ${told}'s already, and is told to be ${worktree}'s: give each work item's its own number`);
+  writeFileSync(file, `${worktree}\n`);
+}
 
 /**
  * A stand-in for the person's `gh`, in a folder under `base`: a stand-in
@@ -235,10 +252,11 @@ export const PULL_REQUEST_URL = "https://github.com/owner/project/pull/1";
  * file its `--body-file` names, and answers from the answer `answer` set when
  * the count named the call, a call that a `held` answer holds from the answer
  * that stands once the case releases it. Where the
- * case set no answer, `pr list` lists no pull request, open or merged, `pr create` and `pr
- * edit` print the address `PULL_REQUEST_URL`, `pr view` answers that pull
- * request open into `main`, no draft, with the worktree's head as its head
- * and no check, `pr merge` prints nothing and exits with 0, `repo view`
+ * case set no answer, `pr list` lists no pull request, open or merged, `pr create`
+ * prints the address of the next pull request, `PULL_REQUEST_URL` first, and
+ * the same one again for the same branch, `pr edit` prints that first
+ * address, `pr view` answers the pull request it names open into `main`, no draft, with no check and with the head of the
+ * work item it is of (`GhStandIn#pullRequestOf`), `pr merge` prints nothing and exits with 0, `repo view`
  * names `main` as the default branch, every merge method as allowed and
  * squash as the person's default, the reads a merge takes answer that no rule
  * holds the branch, that no workflow run stands on the commit, that the
@@ -267,17 +285,21 @@ export function ghStandIn(cleanups: Cleanups, base: string): GhStandIn {
   return ghStandInAt(folder, cleanups);
 }
 
+/** What `awk` prints of `git worktree list --porcelain`: the folder of the only linked worktree that stands on a branch, and nothing where none or more than one does. A worktree that stands on no branch is one Owlery makes for a step of its own, and the main checkout is no work item's. */
+const ONLY_WORKTREE = '/^worktree /{n++; w=substr($0, 10)} /^branch /{if (n>1) {b++; o=w}} END{if (b==1) print o}';
+
 /** Writes the stand-in for `gh` (`ghStandIn`) in a new folder, which no call has reached yet. */
 function writeGhStandIn(folder: string): void {
   mkdirSync(folder);
   // What a call takes as its answer where the case set none: a folder of no part.
   mkdirSync(join(folder, "none"));
   const script = join(folder, "gh");
-  const view = `{"number":1,"url":"${PULL_REQUEST_URL}","state":"OPEN","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,"statusCheckRollup":[]}`;
+  const view = `{"number":%s,"url":"%s","state":"OPEN","isDraft":false,"headRefOid":"%s","baseRefName":"main","mergedAt":null,"statusCheckRollup":[]}`;
   standIn(
     script,
     [
       `d='${folder}'`,
+      NOT_TOLD,
       // A call's answer is keyed by its `pr` subcommand, the list of merged pull requests by `merged`, `gh repo view`'s by `repo`, and the reads of a failed check's output by their kind (`GH_CALLS`).
       'k=$2; if [ "$1" = repo ]; then k=repo; elif [ "$1" = run ]; then k=log; elif [ "$1 $2" = "pr list" ]; then case "$*" in *"--state merged"*) k=merged ;; esac; fi',
       'if [ "$1" = api ]; then case "$2" in */annotations\\?*|*/annotations) k=annotations ;; */check-runs\\?*|*/check-runs) k=checks ;; */status\\?*|*/status) k=status ;; */rules/branches/*) k=rules ;; */actions/runs\\?*) k=runs ;; */compare/*) k=compare ;; esac; fi',
@@ -333,9 +355,18 @@ function writeGhStandIn(folder: string): void {
       `elif [ "$k" = runs ]; then echo '{"total_count":0,"workflow_runs":[]}'`,
       `elif [ "$k" = compare ]; then echo '{"behind_by":0}'`,
       'elif [ "$k" = log ]; then :',
-      `elif [ "$k" = view ]; then printf '${view}\\n' "$(git rev-parse HEAD)"`,
+      // Whose head a read of a pull request answers: the branch's that `pr create` opened it of, or the worktree's that the case told, or that was the only work item's at the first read of a number nobody told, which is its from then on; and once that is gone the head it last had, as GitHub keeps it.
+      'elif [ "$k" = view ]; then number=${3##*/}; w=""; b=""; h=""; if [ -e "$d/of-$number" ]; then read -r w < "$d/of-$number"; elif [ -e "$d/opened" ]; then b=$(sed -n "${number}p" "$d/opened"); fi',
+      `  if [ -z "$w$b" ]; then w=$(git worktree list --porcelain | awk '${ONLY_WORKTREE}'); [ -z "$w" ] || echo "$w" > "$d/of-$number"; fi`,
+      '  if [ -d "$w" ]; then h=$(git -C "$w" rev-parse HEAD); elif [ -n "$b" ]; then h=$(git rev-parse --verify --quiet "refs/heads/$b"); fi',
+      '  if [ -n "$h" ]; then echo "$h" > "$d/head-$number"; elif [ -e "$d/head-$number" ]; then read -r h < "$d/head-$number"; fi',
+      '  [ -n "$h" ] || [ -e "$r/exit" ] || not_told "$3"',
+      `  printf '${view}\\n' "$number" "$3" "$h"`,
       'elif [ "$k" = merge ]; then :',
       `elif [ "$k" = repo ]; then echo '{"defaultBranchRef":{"name":"main"},"squashMergeAllowed":true,"mergeCommitAllowed":true,"rebaseMergeAllowed":true,"viewerDefaultMergeMethod":"SQUASH"}'`,
+      // The pull requests it opens are numbered from 1 in the order of their branches, each on a line of `opened`, which stays empty for a number that is a told pull request's.
+      'elif [ "$k" = create ]; then number=1; prev=""; for arg in "$@"; do if [ "$prev" = "--head" ]; then grep -qxF -e "$arg" "$d/opened" 2>/dev/null || { while [ -e "$d/of-$(($(cat "$d/opened" 2>/dev/null | wc -l) + 1))" ]; do echo >> "$d/opened"; done; echo "$arg" >> "$d/opened"; }; number=$(grep -nxF -e "$arg" "$d/opened" | cut -d: -f1); fi; prev=$arg; done',
+      `  echo "${PULL_REQUESTS}$number"`,
       `else echo '${PULL_REQUEST_URL}'`,
       "fi",
       'exit "$(cat "$r/exit" 2>/dev/null || echo 0)"',
@@ -360,6 +391,7 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
   const noted = (): string[][] => listed().map(({ args }) => args);
   const calls = (): string[][] => {
     const all = noted();
+    nothingUntold(folder);
     const other = all.find((args) => callKind(args) === null);
     if (other !== undefined) throw new Error(`gh was called with ${other.join(" ")}, which is none of pr list, pr create, pr edit, pr view, pr merge, repo view, run view, the gh api of a commit's check runs or statuses or of a check run's annotations, the gh api of a branch's rules or of a commit's comparison with a branch, and the gh api graphql of a pull request's reviews or of a merge's message`);
     return all;
@@ -394,6 +426,7 @@ function ghStandInAt(folder: string, cleanups: Cleanups): GhStandIn {
       symlinkSync(version, `${link}.new`);
       renameSync(`${link}.new`, link);
     },
+    pullRequestOf: (number, worktree) => tellsPullRequestOf(folder, number, worktree),
     release: (call) => writeFileSync(join(folder, `released-${call}`), ""),
     // A call's notes are read by the number the count gives it, and only once the count names it: the call writes `held-<n>` with a truncating write before its count's rename, so a read before then can find it empty, or name a call `calls` does not list yet (#1574). A number the count names no call at reads as no call.
     heldBy: (call) => {

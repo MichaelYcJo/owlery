@@ -27,7 +27,7 @@ async function brought() {
   const stood = await standing(cleanups, ["Brought work"], { world: broughtWork, gateCommand: "false" });
   await stood.d.close();
   const [item] = stood.workItems as [(typeof stood.workItems)[number]];
-  const gh = turnGh(stood.made.base);
+  const gh = turnGh(cleanups, stood.made.base);
   const at = head(item.worktree);
   git(item.worktree, "push", "--quiet", "origin", "HEAD");
   writeFileSync(join(stood.made.base, "turn-gh", `pr-${basename(item.worktree)}`), "1");

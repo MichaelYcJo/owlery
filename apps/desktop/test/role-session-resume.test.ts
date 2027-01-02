@@ -21,6 +21,7 @@ import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { closesBlock, givenFix, givenInspection, givenRound, judges, proofs, runSection } from "./chain-roles";
 import { standing } from "./chain-run";
 import { type Cleanups, commitAll, write } from "./chain-work-item";
+import { SHELL_SIGNATURE } from "./claude-look-cases";
 import { type StandInCall, startModelStandIn } from "./model-stand-in";
 import { ownPath } from "./own-repository";
 import { removeFolder } from "./remove-folder";
@@ -74,7 +75,7 @@ describe.skipIf(!RESUME)("a verifying round and a later inspection on the person
     cleanups.push(() => model.close());
     const pointed = `export ANTHROPIC_BASE_URL='${model.url}'\nexport ANTHROPIC_API_KEY='stand-in-key-not-a-secret'\nexport HOME='${join(kept, "home")}'\nexport CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\n`;
     const { shell } = copyingShell(kept, await foundCli(), pointed, config);
-    const { c, workItems } = await standing(cleanups, ["Cleared work"], { now: Date.now, bundleDir, roleAdapter: claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(kept, "roles"), version: "0.17.0" }) });
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { now: Date.now, bundleDir, roleAdapter: claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(kept, "roles"), version: "0.17.0", signature: SHELL_SIGNATURE }) });
     const { id } = workItems[0]!;
     worktree = workItems[0]!.worktree;
     expect(await c.startChain(id)).toBe("done");

@@ -179,7 +179,7 @@ describe("the reads of the daemon's start", () => {
     const base = join(made.base, "met");
     mkdirSync(base);
     // Git answers for the store's commit only once it was asked for the branch's, and for the branch's only once it was asked for the store's.
-    const held = heldGit(base, `[ "$3" = ls-tree ] && { case "$6" in refs/heads/*) mine=branch other=store ;; *) mine=store other=branch ;; esac; touch '${base}/'$mine; while [ ! -e '${base}/'$other ] && [ -e "$0" ]; do sleep 0.02; done; false; }`);
+    const held = heldGit(base, `[ "$1" = ls-tree ] && { case "$4" in refs/heads/*) mine=branch other=store ;; *) mine=store other=branch ;; esac; touch '${base}/'$mine; while [ ! -e '${base}/'$other ] && [ -e "$0" ]; do sleep 0.02; done; false; }`);
     try {
       expect(await started([store("met-store")], [{ repo: made.repo, branch: BRANCH }])).toEqual({ records: [{ record: "agentory/threads/1-work", issue: issueNamed(7) }], issues: [issueNamed(7)] });
     } finally {
@@ -192,7 +192,7 @@ describe("the reads of the daemon's start", () => {
     const said = logged();
     const other = temporaryRepository();
     git(other.repo, "fetch", "--quiet", made.repo, `${BRANCH}:${BRANCH}`);
-    const held = heldGit(other.base, `[ "$2" = '${made.repo}' ]`);
+    const held = heldGit(other.base, `[ "$TOLD" = '${made.repo}' ]`);
     try {
       const branches = [made.repo, made.repo, other.repo].map((repo) => ({ repo, branch: BRANCH }));
       expect(await started([store("cut-store")], branches, 2_000)).toEqual({ records: [{ record: null, issue: null }], issues: [null, null, issueNamed(7)] });

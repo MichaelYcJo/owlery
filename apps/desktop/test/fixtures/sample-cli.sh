@@ -62,6 +62,16 @@ if [ "$1" = auth ]; then
   esac
   exit 0
 fi
+# The look Owlery takes at the CLI before a session of a linked worktree asks
+# for no transcript, no role and no turn: the handshake is answered, and the
+# stand-in waits to be ended (test/claude-look-cases.ts).
+case " $* " in *" --no-session-persistence "*)
+  read -r handshake || exit 0
+  printf '{"type":"control_response","response":{"subtype":"success","request_id":"owlery-initialize","response":{}}}\n'
+  while read -r handshake; do :; done
+  exit 0
+  ;;
+esac
 agent=
 for arg in "$@"; do
   [ "$previous" != --agent ] || agent=$arg
@@ -70,7 +80,7 @@ done
 read -r handshake
 read -r prompt
 case "$prompt" in
-  *'"text":"The proposal of a release of the repository whose main checkout is '*)
+  *'"text":"The proposal of a release of the repository checked out at '*)
     printf '{"type":"system","subtype":"init","claude_code_version":"2.1.330","session_id":"5f0c2b7e-proposal-sample","model":"claude-opus-sample","agents":["claude","%s"]}\n' "$agent"
     while [ -e "${CLAUDE_CONFIG_DIR:-}/sample-cli.hold-proposal" ]; do sleep 0.1; done
     if [ -e "${CLAUDE_CONFIG_DIR:-}/sample-cli.fail-proposal" ]; then

@@ -15,12 +15,12 @@ import type { Release } from "../src/shared/protocol-release";
 import { clean, roles } from "./chain-roles";
 import { NO_REVIEWS, NO_WRITING, type StandingWorld, TOKEN, client, standing, standingWorld } from "./chain-run";
 import { type Cleanups, NOW, VERSION, head } from "./chain-work-item";
-import { writeRelease } from "./held-release";
+import { RELEASE_PULL_REQUEST, writeRelease } from "./held-release";
 import { messageAnswer } from "./merge-message-answer";
 import { removeFolder } from "./remove-folder";
 import { git, writeStore } from "./repositories";
 import { reviewsIn } from "./reviews-answer";
-import { standIn } from "./stand-ins";
+import { GOES_TO_THE_WORK, NOT_TOLD, nothingUntold, standIn } from "./stand-ins";
 import { world } from "./worlds";
 
 export const cleanups: Cleanups = [];
@@ -98,13 +98,15 @@ export const checkRun = (name: string, conclusion: string): Record<string, unkno
 
 /**
  * A stand-in for the person's `gh`, in a folder of its own under `base`, that
- * notes each call as the name of the folder it runs in and its arguments, and
+ * notes each call as the name of the worktree it is about, where it then runs
+ * (`stand-ins.ts#GOES_TO_THE_WORK`), and its arguments, and
  * answers from files the case writes there. `pr view` gives the pull request
  * of the address's number, open into `release/x`, or into the base
  * `base-<number>` holds, a draft where `draft-<number>` stands, until a `pr merge` of it
- * went through, or closed where `closed-<number>` stands, at the head of the worktree it runs in, or at the one
+ * went through, or closed where `closed-<number>` stands, at the head of its work item's worktree, or at the one
  * `head-<number>` holds, or, while `remote` stands, at the one the remote
- * `origin` holds the worktree's branch at, its check
+ * `origin` holds the worktree's branch at, or where that is not to be read, as
+ * once the worktree is gone, at the one the read before gave, and is refused (`stand-ins.ts#NOT_TOLD`) where none did, its check
  * `inspection` passed, or running where `running-<number>` stands, or its
  * whole list of checks as `checks-<number>` holds it (`checkRun`), and
  * holds while `view-held-<number>` stands until
@@ -149,7 +151,7 @@ export const checkRun = (name: string, conclusion: string): Record<string, unkno
  * after each first read, at the end of its turn, so it would come among the
  * calls a case lists after a merge as late as the turn's end.
  */
-function mergeGh(base: string) {
+export function mergeGh(ends: Cleanups, base: string) {
   const folder = join(base, "merge-gh");
   const gh = join(folder, "gh");
   mkdirSync(folder);
@@ -158,6 +160,8 @@ function mergeGh(base: string) {
     [
       `d='${folder}'`,
       `if [ "$1 $2" = "api graphql" ]; then case "$*" in *reviewThreads*) echo '${NO_WRITING}'; exit 0 ;; esac; fi`,
+      GOES_TO_THE_WORK,
+      NOT_TOLD,
       // A read's flags are read before the call is noted, so a case that waits for the note and then sets a flag sets it for the next call.
       'h=0; f=0; if [ "$1 $2" = "pr view" ]; then n=${3##*/}; if [ -e "$d/view-held-$n" ]; then h=1; fi; if [ -e "$d/view-fails-$n" ]; then f=1; fi; fi',
       'printf \'%s %s\\n\' "$(basename "$PWD")" "$*" >> "$d/calls"',
@@ -173,10 +177,11 @@ function mergeGh(base: string) {
       '    if [ "$h" = 1 ]; then while [ ! -e "$d/view-released-$n" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '    if [ "$f" = 1 ]; then echo "HTTP 502" >&2; exit 1; fi',
       '    s=OPEN; [ ! -e "$d/merged-$n" ] || s=MERGED; [ ! -e "$d/closed-$n" ] || s=CLOSED; dr=false; [ ! -e "$d/draft-$n" ] || dr=true',
+      '    o=; if [ -e "$d/head-$n" ]; then o=$(cat "$d/head-$n"); elif [ -d "$of_w" ]; then if [ -e "$d/remote" ]; then o=$(git ls-remote origin "refs/heads/$(git rev-parse --abbrev-ref HEAD)" | cut -f1); else o=$(git rev-parse HEAD); fi; fi; if [ -n "$o" ]; then echo "$o" > "$d/last-$n"; elif [ -e "$d/last-$n" ]; then o=$(cat "$d/last-$n"); fi; [ -n "$o" ] || not_told "$3"',
       `    b=${BASE}; [ ! -e "$d/base-$n" ] || b=$(cat "$d/base-$n")`,
       `    r='"status":"COMPLETED","conclusion":"SUCCESS"'; [ ! -e "$d/running-$n" ] || r='"status":"IN_PROGRESS","conclusion":null'`,
       '    l="[{\\"__typename\\":\\"CheckRun\\",\\"name\\":\\"inspection\\",$r,\\"detailsUrl\\":null,\\"workflowName\\":\\"inspection\\"}]"; [ ! -e "$d/checks-$n" ] || l=$(cat "$d/checks-$n")',
-      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":%s,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":%s}\\n' "$n" "$3" "$s" "$dr" "$(cat "$d/head-$n" 2>/dev/null || { [ -e "$d/remote" ] && git ls-remote origin "refs/heads/$(git rev-parse --abbrev-ref HEAD)" | cut -f1; } || git rev-parse HEAD)" "$b" "$l" ;;`,
+      `    printf '{"number":%s,"url":"%s","state":"%s","isDraft":%s,"headRefOid":"%s","baseRefName":"%s","mergedAt":null,"statusCheckRollup":%s}\\n' "$n" "$3" "$s" "$dr" "$o" "$b" "$l" ;;`,
       '  "pr merge") n=${3##*/}; case "$*" in *"--body-file -") cat > "$d/merge-body" ;; esac',
       '    if mkdir "$d/merge-taken" 2>/dev/null && [ -e "$d/merge-held" ]; then while [ ! -e "$d/merge-released" ] && [ -e "$0" ]; do sleep 0.02; done; fi',
       '    [ ! -e "$d/lost-$n" ] || touch "$d/view-fails-$n"',
@@ -196,7 +201,11 @@ function mergeGh(base: string) {
       "esac",
     ].join("\n"),
   );
-  const calls = (): string[] => (existsSync(join(folder, "calls")) ? readFileSync(join(folder, "calls"), "utf8").split("\n").filter((line) => line !== "") : []);
+  const calls = (): string[] => {
+    nothingUntold(folder);
+    return existsSync(join(folder, "calls")) ? readFileSync(join(folder, "calls"), "utf8").split("\n").filter((line) => line !== "") : [];
+  };
+  ends.push(() => nothingUntold(folder));
   /** What a file of the stand-in's folder holds, or null where none stands. */
   const holds = (name: string): string | null => (existsSync(join(folder, name)) ? readFileSync(join(folder, name), "utf8") : null);
   return { gh: [gh] as [string], calls, holds, mergeBody: (): string => readFileSync(join(folder, "merge-body"), "utf8"), set: (name: string, text = ""): void => writeFileSync(join(folder, name), text), unset: (name: string): void => rmSync(join(folder, name), { force: true }) };
@@ -211,11 +220,14 @@ function mergeGh(base: string) {
 export async function delegated(before: (gh: ReturnType<typeof mergeGh>) => void = () => undefined, stored: Record<number, string> = {}) {
   const stood = await standing(cleanups, TITLES, { world: delegatedWork });
   await stood.d.close();
-  const gh = mergeGh(stood.made.base);
+  const gh = mergeGh(cleanups, stood.made.base);
+  // The release's own pull request is no work item's, and GitHub has it at a commit the clone lacks.
+  gh.set(`head-${String(RELEASE_PULL_REQUEST.number)}`, "e".repeat(40));
   const file = join(stood.runDir, "repositories.json");
   const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: { id: number; worktree: string; pullRequest: PullRequest | null }[] }[] };
   for (const item of store.repositories[0]!.workItems) {
     const at = head(item.worktree);
+    gh.set(`of-${String(item.id)}`, item.worktree);
     item.pullRequest = { number: item.id, url: urlOf(item.id), state: "open", head: at, pushed: at, checks: "passed", list: [{ name: "inspection", state: "passed", link: null }], listCount: 1, readAt: 1, failure: null, base: stored[item.id] ?? BASE, draft: false };
   }
   writeFileSync(file, JSON.stringify(store), { mode: 0o600 });
@@ -239,7 +251,7 @@ export async function watching(before: (gh: ReturnType<typeof mergeGh>) => void 
   const c = await client(started, cleanups);
   await c.message("ready");
   const [first, second] = stood.workItems as [(typeof stood.workItems)[number], (typeof stood.workItems)[number]];
-  /** The calls the stand-in noted in the worktree of the work item given, each without the folder's name. */
+  /** The calls the stand-in noted in the worktree of the work item given, or in the main checkout (`made.repo`) for those about the repository alone, each without the folder's name. */
   const callsIn = (item: { worktree: string }): string[] => gh.calls().flatMap((line) => (line.startsWith(`${basename(item.worktree)} `) ? [line.slice(basename(item.worktree).length + 1)] : []));
   return { ...stood, ...started, c, first, second, callsIn };
 }

@@ -10,7 +10,8 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { COMMAND_FILE, GATE_FOLDER_PARENT, GATE_FOLDER_PREFIX, GATE_NOTES_VARIABLE, HEAVY_FOLDER_PREFIX, gateFolder, heavyFolder } from "../src/daemon/gate-folder";
+import { COMMAND_FILE, GATE_FOLDER_PARENT, GATE_FOLDER_PREFIX, GATE_NOTES_VARIABLE, GATE_WAITS_VARIABLE, HEAVY_FOLDER_PREFIX, gateFolder, heavyFolder } from "../src/daemon/gate-folder";
+import { REPOSITORY_FILE_BYTES } from "../src/daemon/repository-file";
 import { removeFolder } from "./remove-folder";
 
 const cleanups: (() => void)[] = [];
@@ -26,7 +27,7 @@ function folder(): string {
 }
 
 describe("the folder of a check's run", () => {
-  it("is made under `/tmp` by its real path, readable by the user alone, as `owlery-gate-`, the id of the process that made it, a hyphen and six characters, and holds an empty folder `tmp` readable by the user alone: the command is handed `notes.md` of the folder, which no file holds yet, and `tmp`, and two runs get two folders (H1 of #615, H1, S4, S6)", async () => {
+  it("is made under `/tmp` by its real path, readable by the user alone, as `owlery-gate-`, the id of the process that made it, a hyphen and six characters, and holds an empty folder `tmp` readable by the user alone: the command is handed `notes.md` and `waits` of the folder, which no file holds yet, and `tmp`, and two runs get two folders (H1 of #615, H1, S4, S6)", async () => {
     const run = gateFolder();
     const other = gateFolder();
     // The cleanup reads none of the unit, so a break of its removal leaves nothing under `/tmp`.
@@ -34,15 +35,35 @@ describe("the folder of a check's run", () => {
     expect(GATE_FOLDER_PARENT).toBe("/tmp");
     expect(run.folder).toMatch(new RegExp(`^${realpathSync("/tmp")}/${GATE_FOLDER_PREFIX}${String(process.pid)}-[A-Za-z0-9]{6}$`, "u"));
     expect(other.folder).not.toBe(run.folder);
-    expect(run.variables).toEqual({ [GATE_NOTES_VARIABLE]: join(run.folder, "notes.md"), TMPDIR: join(run.folder, "tmp") });
-    expect(GATE_NOTES_VARIABLE).toBe("OWLERY_GATE_NOTES");
+    expect(run.variables).toEqual({ [GATE_NOTES_VARIABLE]: join(run.folder, "notes.md"), [GATE_WAITS_VARIABLE]: join(run.folder, "waits"), TMPDIR: join(run.folder, "tmp") });
+    expect([GATE_NOTES_VARIABLE, GATE_WAITS_VARIABLE]).toEqual(["OWLERY_GATE_NOTES", "OWLERY_GATE_WAITS"]);
     expect(run.variables.TMPDIR).toHaveLength(realpathSync("/tmp").length + 1 + GATE_FOLDER_PREFIX.length + String(process.pid).length + 1 + 6 + 4);
     expect([readdirSync(run.folder), readdirSync(join(run.folder, "tmp"))]).toEqual([["tmp"], []]);
     expect([statSync(run.folder).mode & 0o777, statSync(join(run.folder, "tmp")).mode & 0o777]).toEqual([0o700, 0o700]);
-    expect(run.notes()).toBeNull();
+    expect([run.notes(), run.waits()]).toEqual([null, ""]);
     writeFileSync(join(run.folder, "notes.md"), "A note.\n");
-    expect(run.notes()).toBe("A note.\n");
+    writeFileSync(join(run.folder, "waits"), "1 2\n");
+    expect([run.notes(), run.waits()]).toEqual(["A note.\n", "1 2\n"]);
     await Promise.all([run.remove(), other.remove()]);
+  });
+
+  it("gives the command's notes and its waits through a link and however long they are, and nothing where a folder, a link to nothing or a file it may not read stands in their place", () => {
+    for (const [file, variable, nothing] of [["notes", GATE_NOTES_VARIABLE, null], ["waits", GATE_WAITS_VARIABLE, ""]] as const) {
+      const stood = (put: (at: string) => void): string | null => {
+        const run = gateFolder(folder());
+        put(run.variables[variable] ?? "");
+        return run[file]();
+      };
+      const long = join(folder(), "long");
+      // More than the daemon reads of a file of a person's repository: a wait of more than a day writes as much.
+      const text = "1000 2000\n".repeat(150_000);
+      expect(text.length).toBeGreaterThan(REPOSITORY_FILE_BYTES);
+      writeFileSync(long, text);
+      expect(stood((at) => symlinkSync(long, at)) === text).toBe(true);
+      expect(stood((at) => mkdirSync(at))).toBe(nothing);
+      expect(stood((at) => symlinkSync(join(at, "..", "no-such-file"), at))).toBe(nothing);
+      expect(stood((at) => writeFileSync(at, "1 2\n", { mode: 0o000 }))).toBe(nothing);
+    }
   });
 
   it("is removed with all it holds, a folder a program made in `tmp` among it, and a second removal, of a folder that no longer stands, gives nothing (H2, S3)", async () => {
