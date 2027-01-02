@@ -117,6 +117,11 @@ export function matchesBranch(name: string, pattern: string, defaultBranch: stri
   return new RegExp(`^${expression}$`, "u").test(name);
 }
 
+/** The branch a base names, as the patterns read it: the base itself, or, where `remote` says that it is a remote's branch, named `<remote>/<branch>`, the name after its first slash, which ends the remote's name. */
+export function branchOf(base: string, remote: boolean): string {
+  return remote ? base.slice(base.indexOf("/") + 1) : base;
+}
+
 /**
  * Whether Owlery may merge a pull request into a base (`docs/aicd.md` *A
  * work item's route*): where the base's name, without a remote's name, is
@@ -126,11 +131,10 @@ export function matchesBranch(name: string, pattern: string, defaultBranch: stri
  * the patterns hold, so a list without `~DEFAULT_BRANCH` adds branches to
  * it and takes none away, and where the default branch is not known no base
  * is merged into, since any may be it. `remote` says that the base is a
- * remote's branch, named `<remote>/<branch>`, whose first slash ends the
- * remote's name.
+ * remote's branch (`branchOf`).
  */
 export function mergesInto(base: string, remote: boolean, personMerges: readonly string[], defaultBranch: string | null): boolean {
-  const name = remote ? base.slice(base.indexOf("/") + 1) : base;
+  const name = branchOf(base, remote);
   if (defaultBranch === null || name === defaultBranch) return false;
   return !personMerges.some((pattern) => matchesBranch(name, pattern, defaultBranch));
 }

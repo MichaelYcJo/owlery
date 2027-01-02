@@ -1,5 +1,7 @@
 // The channels between the window and the main process: where the daemon is
-// and whether it is of another build than the one the app would start,
+// and whether it is of another build than the one the app would start, and
+// after a start that failed where one is to be reached or what is new of it
+// (src/main/daemon-look.ts),
 // the native folder dialog, which a page cannot open, the theme and the
 // appearance a person chose, which the main process keeps (./appearance), the address of a
 // link a person clicked in a pane, which only the main process may open
@@ -34,6 +36,8 @@ import type { LookChoice } from "./appearance";
 
 export const Channel = {
   daemon: "owlery:daemon",
+  /** The look of a page whose start of the daemon failed, asked again until it has its connection. */
+  daemonAgain: "owlery:daemon-again",
   pickFolder: "owlery:pick-folder",
   /** Answered at once, not by a promise: the preload reads the saved choice before the page is drawn. */
   appearance: "owlery:appearance",
@@ -165,6 +169,8 @@ export interface PathFound {
 export interface OwleryApi {
   /** Finds or starts the daemon and returns how to reach it and whether it is of another build, or why it could not be started. */
   daemon(): Promise<DaemonConnection | DaemonFailure>;
+  /** Looks for a daemon after `daemon()` gave a failure, stops none and starts none, and is never rejected. It gives how to reach the daemon the run folder names, where its process exists and no end of the daemon a person asked for is under way: whether that daemon answers, the page finds out by its connection. It gives a sentence where something is new: how a complete quit ended that did not quit, or that the process the last sentence named has ended. Otherwise it gives null. */
+  daemonAgain(): Promise<DaemonConnection | DaemonFailure | null>;
   /** Opens the native folder dialog and returns the folder chosen, or null where none was. An app started in the background opens none and returns null. */
   pickFolder(): Promise<string | null>;
   /** The choice of theme and appearance the main process held when this page loaded: Night watch in the dark appearance at the first run. */

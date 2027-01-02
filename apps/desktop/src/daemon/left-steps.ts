@@ -20,8 +20,9 @@ import { type LapsedPath, type LeftOut, pathsSinceCleared } from "./commit-reads
 import { RECORD_FILE } from "./decision-record";
 import { LINES_WITH_ENDS } from "./decision-record-text";
 import { INSPECTION_FILE } from "./inspection-records";
+import { readRuns } from "./inspection-runs";
 import { gfmLines, stripped } from "./markdown-walk";
-import { STEP_BLOCK, VERDICT_BLOCK, type Block, field, read } from "./record-blocks";
+import { STEP_BLOCK, type Block, field, read } from "./record-blocks";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** The role whose own step a verdict's commit may add, as the step's `by:` line names it. */
@@ -144,7 +145,7 @@ export function stepsChange(before: string | null, after: string, name: string):
 /** The text of each verdict block of an inspection's text, in its order. */
 function verdictsOf(text: string): string[] {
   const lines = gfmLines(text);
-  return read(text, [VERDICT_BLOCK]).blocks.map((block) => lines.slice(block.line - 1, block.end).join("\n"));
+  return readRuns(text).blocks.map((block) => lines.slice(block.line - 1, block.end).join("\n"));
 }
 
 /** Whether the commit's `inspection.md` holds each verdict block its parent's does, in the same order, and one more after them (the rule's condition (c)). */

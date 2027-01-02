@@ -12,12 +12,14 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LoggedUsage, RoleAdapter } from "../src/daemon/adapters/adapter";
 import { fakeAdapter } from "../src/daemon/adapters/fake";
 import { STAGE_QUESTIONS_SUBJECT } from "../src/daemon/chain/record-names";
-import { PARKED_SAYS } from "../src/daemon/chain/says";
+import { PARKED_SAYS, cutStandsSays } from "../src/daemon/chain/says";
+import { DAEMON_ENDED } from "../src/daemon/chain/store";
 import type { RouteAnswer } from "../src/daemon/chain/routing";
+import { groupStands, macStart } from "../src/daemon/cut-stage-end";
 import { readDecisionRecord, withQuestion } from "../src/daemon/decision-record-text";
 import type { Chain } from "../src/shared/protocol-chain";
 import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
@@ -26,7 +28,8 @@ import { asksFold, builds, clean, closesBlock, givenFix, givenInspection, givenR
 import { client, standing, standingWorld } from "./chain-run";
 import { chainEnds } from "./chain-stages";
 import { type Cleanups, write } from "./chain-work-item";
-import { git } from "./repositories";
+import { REFUSED, psStandsIn } from "./ps-stand-in";
+import { git, runs } from "./repositories";
 import { standIn } from "./stand-ins";
 import { CASE_MS, pause, until } from "./waits";
 import { world } from "./worlds";
@@ -187,10 +190,11 @@ async function handing(adapter: RoleAdapter, more: Partial<Parameters<typeof sta
 
 /**
  * An adapter whose first build stage runs a stand-in for the agent's CLI: a
- * shell that leads a process group of its own, ignores the signals
+ * shell that leads a process group of its own, with a second shell in it
+ * that goes on without it, ignores the signals
  * `ignores` names, the hangup among them, from before its run stands, and
  * reports nothing, and whose run's stop ends nothing, as a daemon that
- * crashes ends no process. It ends by itself once the folder the session was
+ * crashes ends no process. Each of the two ends by itself once the folder the session was
  * started in is gone. It names itself `names` where that is given. Every
  * other session is `inner`'s. `pid` names the stand-in once it started; the
  * case's cleanup kills its group.
@@ -206,9 +210,9 @@ function cutBuild(inner: RoleAdapter, ignores: "HUP" | "HUP TERM", names?: strin
   });
   const start: RoleAdapter["start"] = async (given, listener) => {
     if (given.role?.stage !== "build" || child !== undefined) return inner.start(given, listener);
-    child = spawn("/bin/sh", ["-c", `trap '' ${ignores}; echo set; while [ -d "$0" ]; do sleep 1; done >/dev/null`, given.cwd], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
+    child = spawn("/bin/sh", ["-c", `trap '' ${ignores}; works() { while [ -d "$0" ]; do sleep 1; done; }; works >/dev/null & echo set; exec >/dev/null; works`, given.cwd], { detached: true, stdio: ["ignore", "pipe", "ignore"] });
     const { pid, stdout } = child;
-    // A signal sent before the shell set its trap would end it.
+    // A signal sent before the shell set its trap would end it, and the end of the shell alone before its second process stood would end the group.
     await new Promise((resolve) => stdout?.once("data", resolve));
     stdout?.destroy();
     child.unref();
@@ -257,12 +261,12 @@ function entriesOf(runDir: string, id: number, kind: string): LedgerEntry[] {
   return readFileSync(join(runDir, "ledger.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as LedgerEntry).filter((entry) => entry.workItemId === id && entry.chain?.kind === kind);
 }
 
-/** A daemon on the run folder of `stood`, which `handing` started, that runs `adapter` on the daemon's own clock, with its close, and a client of it that holds the first lists. */
+/** A daemon on the run folder of `stood`, which `handing` started, that runs `adapter` on the daemon's own clock, with its close and its start of chains, and a client of it that holds the first lists. */
 async function restart(stood: Awaited<ReturnType<typeof handing>>, adapter: RoleAdapter, more: Parameters<typeof stood.start>[0] = {}) {
   const started = await stood.start({ roleAdapter: adapter, gh: [join(stood.made.base, "gh-handover", "gh")], now: Date.now, ...more });
   const c = await client(started, cleanups);
   await c.message("ready");
-  return { ...c, close: () => started.d.close() };
+  return { ...c, chainStart: started.d["parts"].chainStart, close: () => started.d.close() };
 }
 
 describe("a chain the daemon's end cut starts again at the next daemon's start (#55, Scope item 8, scenario 7)", () => {
@@ -276,9 +280,9 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
   it("ends the cut build stage's process that ignores the hangup, enters the stage stopped with the daemon with no usage, starts the build again from the records, and the chain goes on to its end", async () => {
     const cut = cutBuild(handed(), "HUP");
     const stood = await handing(cut.adapter, { now: Date.now });
-    const id = await stood.hand("inspection");
+    const id = await stood.hand("review");
     const working = await buildWorks(stood, id);
-    expect(working.pid).toBe(cut.pid());
+    expect([working.pid, working.boot]).toEqual([cut.pid(), macStart()]);
     await crash(stood);
     expect(groupRuns(working.pid ?? 0)).toBe(true);
     const noting = noted(handed());
@@ -289,9 +293,10 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const c = await restart(stood, adapter, { cutWaitMs: 60_000 });
     const chain = await c.chain(id, "rested");
     expect(groupRuns(working.pid ?? 0)).toBe(false);
-    expect([kinds(chain), chain.atEnd, chain.stages[1]?.state, chain.stages[1]?.failure]).toEqual([["frame", "build", "build", "gate", "inspection"], true, "failed", "the daemon ended while the stage ran"]);
-    expect(chain.stages.filter((stage) => stage.pid !== undefined)).toEqual([]);
-    expect(started.map(({ role }) => role?.role)).toEqual(["crafter", "inspector"]);
+    expect([kinds(chain), chain.atEnd, chain.stages[1]?.state, chain.stages[1]?.failure]).toEqual([["frame", "build", "build", "round"], true, "failed", "the daemon ended while the stage ran"]);
+    // The next daemon's stages name a process that leads no group, and the mark of the Mac's start goes with its id.
+    expect(chain.stages.filter((stage) => stage.pid !== undefined || stage.boot !== undefined)).toEqual([]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["crafter", "proofer"]);
     const entries = entriesOf(stood.runDir, id, "build");
     expect(entries.map(({ startedAt, state, stopped, usage }) => ({ startedAt, state, stopped, usage }))).toEqual([
       { startedAt: working.startedAt, state: "failed", stopped: "daemon", usage: null },
@@ -333,7 +338,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
   it("stores the build's session and its account while it works, and enters the cut stage with both and with what the session's log says once its process has ended, less what an earlier stage of the session used, read under the default login's folder that the daemon waits to know (S15 of #141)", async () => {
     const cut = cutBuild(handed(), "HUP", "cut-1");
     const stood = await handing(cut.adapter, { now: Date.now });
-    const id = await stood.hand("inspection");
+    const id = await stood.hand("review");
     const working = await buildNamed(stood, id);
     expect(working.session).toEqual({ id: "cut-1", account: { id: 0, name: "System default" } });
     await crash(stood);
@@ -384,7 +389,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const stood = await handing({ ...cut.adapter, start }, { now: Date.now, endWaitMs: 60_000, readsWaitMs: CASE_MS });
     // Before the daemons' own cleanups, whose closes wait for a read that is held.
     cleanups.push(() => (ofClosing.goesOn(), ofNext.goesOn()));
-    const id = await stood.hand("inspection");
+    const id = await stood.hand("review");
     const working = await buildNamed(stood, id);
     const closed = stood.d.close();
     expect(groupRuns(working.pid ?? 0)).toBe(true);
@@ -410,7 +415,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
   it("reads no log for a stage whose account the daemon keeps no more, and enters it with its session, that account and no usage (S15 of #141)", async () => {
     const cut = cutBuild(handed(), "HUP", "cut-1");
     const stood = await handing(cut.adapter, { now: Date.now });
-    const id = await stood.hand("inspection");
+    const id = await stood.hand("review");
     await buildNamed(stood, id);
     const account = { id: 77, name: "Removed since" };
     await crash(stood, (stored) => {
@@ -428,18 +433,21 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
   it("sends KILL to the cut stage's process group where it outlives TERM past the wait", async () => {
     const cut = cutBuild(handed(), "HUP TERM");
     const stood = await handing(cut.adapter, { now: Date.now });
-    const id = await stood.hand("inspection");
+    const id = await stood.hand("review");
     const working = await buildWorks(stood, id);
     await crash(stood);
+    // The daemon reads the process's start whatever language the person's Mac prints a date in.
+    vi.stubEnv("LC_ALL", "ko_KR.UTF-8");
+    cleanups.push(() => void vi.unstubAllEnvs());
     const c = await restart(stood, handed(), { cutWaitMs: 300 });
     const chain = await c.chain(id, "rested");
-    expect([groupRuns(working.pid ?? 0), kinds(chain)]).toEqual([false, ["frame", "build", "build", "gate", "inspection"]]);
+    expect([groupRuns(working.pid ?? 0), kinds(chain)]).toEqual([false, ["frame", "build", "build", "round"]]);
   });
 
   it("signals nothing where ps names a start of the stored process before the stage's start, since the id is another program's now, enters the stage as ending at its start with what its session's log says, and starts the chain again (S15 of #141)", async () => {
     const cut = cutBuild(handed(), "HUP", "cut-1");
     const stood = await handing(cut.adapter, { now: Date.now });
-    const id = await stood.hand("inspection");
+    const id = await stood.hand("review");
     const working = await buildNamed(stood, id);
     // The stage started an hour after the process that holds its id now.
     const later = working.startedAt + 3_600_000;
@@ -450,15 +458,97 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const { adapter, asked } = reads(() => ({ of: "calls", usage: CALLS }), cut.pid);
     const c = await restart(stood, adapter);
     const chain = await c.chain(id, "rested");
-    expect([groupRuns(working.pid ?? 0), kinds(chain)]).toEqual([true, ["frame", "build", "build", "gate", "inspection"]]);
+    expect([groupRuns(working.pid ?? 0), kinds(chain)]).toEqual([true, ["frame", "build", "build", "round"]]);
     expect(asked).toEqual([["/a/login's/folder", "cut-1", true, true]]);
     expect(entriesOf(stood.runDir, id, "build")[0]).toMatchObject({ startedAt: later, endedAt: later, state: "failed", stopped: "daemon", session: "cut-1", usage: CALLS });
+  });
+
+  it.each([
+    ["macOS refuses to start `/bin/ps`", "`/bin/ps` did not read the process that leads it: spawn EPERM"],
+    ["the process that led it has ended", "the process that led it has ended"],
+  ])("starts nothing beside a cut stage's process group that still stands where %s, signals nothing, and says so in the work item and in its log; a start is refused while the group stands, and takes the chain to its end once it has ended (S2 of #402)", async (where, why) => {
+    const cut = cutBuild(handed(), "HUP");
+    const stood = await handing(cut.adapter, { now: Date.now });
+    const id = await stood.hand("inspection");
+    const pid = (await buildWorks(stood, id)).pid ?? 0;
+    await crash(stood);
+    if (where.startsWith("macOS")) psStandsIn(cleanups, () => REFUSED);
+    else {
+      process.kill(pid, "SIGKILL");
+      await until(() => (runs(pid) ? undefined : true), "the end of the process that led the group");
+    }
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => said.mockRestore());
+    const { adapter, started } = noted(handed());
+    const c = await restart(stood, adapter, { cutWaitMs: 300 });
+    const stands = `When Owlery last looked, a program was still running in process group ${String(pid)}, in which the build of phase 1, which the daemon's end cut, ran, and Owlery starts nothing beside it in the worktree. \`pgrep -lg ${String(pid)}\` in a terminal lists what runs there. End what the stage left, and start the chain again. Once the Mac has restarted, nothing there is the stage's: end nothing, and start the chain again.`;
+    const chain = await c.until(() => {
+      const held = c.workItem(id)?.chain;
+      return held?.says === `The chain did not start again after the daemon's end. ${stands}` ? held : undefined;
+    });
+    expect([chain.state, chain.stages.at(-1)?.pid, started.length, groupRuns(pid)]).toEqual(["stopped", pid, 0, true]);
+    expect(said.mock.calls.flat().filter((line) => String(line).includes("process group"))).toEqual([`the process group ${String(pid)} of a stage of work item ${String(id)} that the daemon's end cut still stands, so nothing starts beside it: ${why}`]);
+    // A press is judged once the daemon has read the branch.
+    await c.until(() => (c.workItem(id)?.inspection === undefined ? undefined : true));
+    const press = (requestId: number) => c.asked({ type: "startInspection", requestId, workItemId: id });
+    expect(await press(1)).toEqual({ type: "error", requestId: 1, message: stands });
+    // The start the watch makes for a merge of the base would meet the same refusal.
+    expect([await c.chainStart.bringUpRefused(id), started.length, groupRuns(pid)]).toEqual(["person", 0, true]);
+    process.kill(-pid, "SIGKILL");
+    await until(() => (groupStands(pid) ? undefined : true), "the end of the cut stage's process group");
+    expect(await c.chainStart.bringUpRefused(id)).toBeNull();
+    expect(await press(2)).toMatchObject({ type: "inspectionStarted", offered: "chain" });
+    const rested = await c.chain(id, "rested");
+    expect([kinds(rested), rested.atEnd, rested.stages.filter((stage) => stage.pid !== undefined)]).toEqual([["frame", "build", "build", "gate", "inspection"], true, []]);
+    expect(entriesOf(stood.runDir, id, "build")).toHaveLength(2);
+  });
+
+  it("starts a chain held over a cut stage's process group on the person's word once the Mac has restarted, though another program's group stands under the stage's id by then, which it leaves alone; the sentence kept from before says to end nothing (S2 of #402)", async () => {
+    const cut = cutBuild(handed(), "HUP");
+    const stood = await handing(cut.adapter, { now: Date.now });
+    const id = await stood.hand("inspection");
+    const pid = (await buildWorks(stood, id)).pid ?? 0;
+    // The chain as a daemon held it before the restart. The group that stands now plays another program's: the stage stored its id under an earlier start of the Mac.
+    const says = `The chain did not start again after the daemon's end. ${cutStandsSays("The build of phase 1", pid)}`;
+    await crash(stood, (stored) => {
+      const chain = stored.repositories[0]?.workItems.find((item) => item.id === id)?.chain;
+      const stage = chain?.stages.at(-1);
+      if (chain && stage) Object.assign(chain, { state: "stopped", says }) && Object.assign(stage, { state: "failed", failure: DAEMON_ENDED, boot: "an earlier start" });
+    });
+    process.kill(pid, "SIGKILL");
+    await until(() => (runs(pid) ? undefined : true), "the end of the process that led the group");
+    const { adapter, started } = noted(handed());
+    const c = await restart(stood, adapter, { cutWaitMs: 300 });
+    await c.until(() => (c.workItem(id)?.inspection === undefined ? undefined : true));
+    expect([c.workItem(id)?.chain?.state, c.workItem(id)?.chain?.says, started.length]).toEqual(["stopped", says, 0]);
+    expect(says).toContain("Once the Mac has restarted, nothing there is the stage's: end nothing, and start the chain again.");
+    expect(await c.chainStart.bringUpRefused(id)).toBeNull();
+    expect(await c.asked({ type: "startInspection", requestId: 1, workItemId: id })).toMatchObject({ type: "inspectionStarted", offered: "chain" });
+    const rested = await c.chain(id, "rested");
+    expect([kinds(rested), rested.atEnd, groupStands(pid)]).toEqual([["frame", "build", "build", "gate", "inspection"], true, true]);
+  });
+
+  it("starts the chain again by itself where nothing of the cut stage's process group stands, though macOS refuses to start `/bin/ps`, and its log says nothing of it (S2 of #402)", async () => {
+    const cut = cutBuild(handed(), "HUP");
+    const stood = await handing(cut.adapter, { now: Date.now });
+    const id = await stood.hand("inspection");
+    const pid = (await buildWorks(stood, id)).pid ?? 0;
+    await crash(stood);
+    process.kill(-pid, "SIGKILL");
+    await until(() => (groupStands(pid) ? undefined : true), "the end of the cut stage's process group");
+    psStandsIn(cleanups, () => REFUSED);
+    const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    cleanups.push(() => said.mockRestore());
+    const c = await restart(stood, handed());
+    const chain = await c.chain(id, "rested");
+    expect([kinds(chain), chain.atEnd]).toEqual([["frame", "build", "build", "gate", "inspection"], true]);
+    expect(said.mock.calls.flat().filter((line) => String(line).includes("the process group"))).toEqual([]);
   });
 
   it("signals no process and writes no entry for a newest stage that ended before the daemon did, though it names a process id", async () => {
     const cut = cutBuild(handed(), "HUP");
     const stood = await handing(cut.adapter, { now: Date.now });
-    const id = await stood.hand("inspection");
+    const id = await stood.hand("review");
     const working = await buildWorks(stood, id);
     // The store as a daemon left it that ended between the build's end and the next stage, with the stage's id still written.
     await crash(stood, (stored) => {
@@ -503,7 +593,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     let hold: () => void = () => undefined;
     const held = new Promise<void>((resolve) => (hold = resolve));
     const stood = await handing(handed({ frame: () => ({ held }) }), { now: Date.now });
-    const [first = 0, second = 0] = await stood.handMany("inspection", "stop", [ISSUE.number, SECOND.number]);
+    const [first = 0, second = 0] = await stood.handMany("review", "stop", [ISSUE.number, SECOND.number]);
     await stood.c.until(() => ([first, second].every((id) => stood.c.workItem(id)?.chain?.stages.at(-1)?.state === "working") ? true : undefined));
     const request = stood.c.workItem(first)?.request;
     await crash(stood);
@@ -512,7 +602,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     expect([c.workItem(first)?.request, c.workItem(second)?.request]).toEqual([request, request]);
     for (const id of [first, second]) {
       const chain = await chainEnds(c, id, "rested", (chain) => chain.atEnd === true);
-      expect(kinds(chain)).toEqual(["frame", "frame", "build", "gate", "inspection"]);
+      expect(kinds(chain)).toEqual(["frame", "frame", "build", "round"]);
     }
   });
 
@@ -547,7 +637,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
       await held;
     };
     const stood = await handing(handed({ proofer: findsPart, crafter: cutFix }), { now: Date.now });
-    const id = await stood.hand("whole");
+    const id = await stood.hand("review");
     const worktree = await stood.c.until(() => {
       const item = stood.c.workItem(id);
       const stage = item?.chain?.stages.at(-1);
@@ -558,7 +648,7 @@ describe("a chain the daemon's end cut starts again at the next daemon's start (
     const { adapter, started } = noted(handed({ proofer: findsPart, crafter: buildsAndFixes }));
     const c = await restart(stood, adapter);
     const chain = await chainEnds(c, id, undefined, (now) => now.atEnd === true || now.says.startsWith("The chain did not start again after the daemon's end. "));
-    expect([chain.state, kinds(chain), chain.stages[4]?.failure]).toEqual(["rested", ["frame", "build", "round", "judgment", "fix-pass", "fix-pass", "round", "gate", "inspection"], "the daemon ended while the stage ran"]);
+    expect([chain.state, kinds(chain), chain.stages[4]?.failure]).toEqual(["rested", ["frame", "build", "round", "judgment", "fix-pass", "fix-pass", "round"], "the daemon ended while the stage ran"]);
     expect(started[0]?.role?.stage).toBe("fix-pass");
     expect(started[0]?.prompt).toContain("- `src/part-1.ts`");
     expect(git(worktree, "status", "--porcelain").trim()).toBe("");
@@ -624,7 +714,7 @@ describe("a chain whose start again its request refuses rests on the request, an
     let cutFrame = (): void => {};
     const never = new Promise<void>((resolve) => (cutFrame = resolve));
     const stood = await handing(handed({ frame: (prompt) => (isSecond(prompt) ? { held: never } : {}) }), { now: Date.now });
-    const [first = 0, second = 0] = await stood.handMany("inspection", "stop", [ISSUE.number, SECOND.number]);
+    const [first = 0, second = 0] = await stood.handMany("review", "stop", [ISSUE.number, SECOND.number]);
     await stood.c.until(() => (stood.c.workItem(first)?.chain?.waits === "request" && stood.c.workItem(second)?.chain?.stages.at(-1)?.state === "working" ? true : undefined));
     const worktree = stood.c.workItem(first)?.worktree ?? "";
     if (asks) {
@@ -657,7 +747,7 @@ describe("a chain whose start again its request refuses rests on the request, an
     chainEnds(c, id, undefined, (chain) => chain.atEnd === true || chain.state === "stopped");
   const own = (id: number) => ({ type: "answerQuestions" as const, requestId: 1, workItemId: id, answers: [{ questionId: 1, answer: "It may." }] });
   const batch = (c: Client, first: number, second: number) => ({ type: "answerBatch" as const, requestId: 2, request: c.workItem(first)?.request ?? 0, answers: [{ workItemId: second, questionId: 1, answer: "Default" }] });
-  const ENDED = ["frame", "build", "gate", "inspection"];
+  const ENDED = ["frame", "build", "round"];
 
   it("rests a parked chain whose own question is answered while the request's batch asks, also across the daemon's end, and starts it at the batch's answer (S1, S8)", async () => {
     const { stood, adapter, c, first, second, framed, built } = await halfFramed("parked", true);

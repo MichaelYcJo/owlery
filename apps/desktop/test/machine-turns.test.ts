@@ -217,7 +217,7 @@ describe("the turns on the machine", () => {
     expect([turn.load, turn.startedAt]).toEqual([CORES * 2 + 1, AT]);
     load = CORES * 3;
     turns.sample();
-    expect(giver.ran(asked, turn, { exitCode: 0, peakMemory: null })).toEqual({ over: true, highest: CORES * 3, beside: 0, cores: CORES });
+    expect(giver.ran(asked, turn, { exitCode: 0, peakFootprint: null })).toEqual({ over: true, highest: CORES * 3, beside: 0, cores: CORES });
     expect(kept).toMatchObject([{ name: "gate", load: CORES * 2 + 1, highestLoad: CORES * 3, alone: true }]);
   });
 

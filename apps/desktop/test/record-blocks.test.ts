@@ -4,8 +4,9 @@
 // case hands one set of fixtures to both readers and compares what they
 // return, and the others do the same for a verdict's `confirms:` lines, the
 // four kinds of a round record, a gate record's run block and a step left for
-// the person. The reader's
-// and the writer's cases on text alone stand in `record-blocks-text.test.ts`.
+// the person. Where a block stands among a record's prose is
+// `record-lines.test.ts`'s, and the reader's and the writer's cases on text
+// alone stand in `record-blocks-text.test.ts`.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -36,8 +37,8 @@ const FIXTURES: { name: string; text: string; blocks: number; refusals: number[]
   { name: "a block alone", text: `# Inspection\n\n${VERDICT}\nProse below it.\n`, blocks: 1, refusals: [], notices: [] },
   { name: "a block inside another fence", text: `${F}${F}\n${VERDICT}${F}${F}\n`, blocks: 0, refusals: [], notices: [] },
   { name: "a fence that never closes", text: `${F}iadd\ntarget: 0123abc against main\nVerdict: cleared\n`, blocks: 0, refusals: [1], notices: [] },
-  { name: "a line that begins with an HTML comment", text: `<!-- a note -->\n\n${RUN}`, blocks: 1, refusals: [1], notices: [] },
-  { name: "an indented fence", text: `    ${F}iadd\n    run: 0123abc against 89abcde\n    ${F}\n`, blocks: 0, refusals: [1, 3], notices: [] },
+  { name: "a line that begins with an HTML comment", text: `<!-- a note -->\n\n${RUN}`, blocks: 1, refusals: [], notices: [] },
+  { name: "an indented fence", text: `    ${F}iadd\n    run: 0123abc against 89abcde\n    ${F}\n`, blocks: 0, refusals: [1], notices: [] },
   { name: "an opener with a word after iadd", text: `${F}iadd verdict\ntarget: 0123abc against main\nVerdict: cleared\n${F}\n`, blocks: 0, refusals: [], notices: [1] },
   { name: "a blank line inside a block", text: `${F}iadd\ntarget: 0123abc against main\n\nVerdict: cleared\n${F}\n`, blocks: 0, refusals: [3], notices: [] },
   { name: "a line that is no field", text: `${F}iadd\ntarget: 0123abc against main\nVerdict: cleared\nnote: read twice\n${F}\n`, blocks: 0, refusals: [4], notices: [] },
@@ -103,26 +104,26 @@ const FIXTURES: { name: string; text: string; blocks: number; refusals: number[]
   { name: "the aicd opener in capitals", text: `${F}AICD\nrun: 0123abc against 89abcde\n${F}\n`, blocks: 0, refusals: [], notices: [1] },
   { name: "an aicd opener with a word after it", text: `${F}aicd verdict\ntarget: 0123abc against main\nVerdict: cleared\n${F}\n`, blocks: 0, refusals: [], notices: [1] },
   { name: "a fence of tildes named aicd", text: `~~~aicd\nrun: 0123abc against 89abcde\n~~~\n`, blocks: 0, refusals: [], notices: [1] },
-  { name: "an aicd fence in a list item", text: `- ${F}aicd\n  run: 0123abc against 89abcde\n  ${F}\n`, blocks: 0, refusals: [1, 3], notices: [] },
+  { name: "an aicd fence in a list item", text: `- ${F}aicd\n  run: 0123abc against 89abcde\n  ${F}\n`, blocks: 0, refusals: [1], notices: [] },
   { name: "the aicd opener with a dotless i, which Python's case fold keeps", text: `${F}a\u0131cd\nrun: 0123abc against 89abcde\n${F}\n`, blocks: 0, refusals: [], notices: [] },
-  { name: "a fence in a list item", text: `- ${F}iadd\n  run: 0123abc against 89abcde\n  ${F}\n`, blocks: 0, refusals: [1, 3], notices: [] },
-  { name: "a run block below a command fenced in a list item, which the reader reads", text: `- Ran:\n  ${F}\n  pnpm test\n  ${F}\n\n${RUN}`, blocks: 1, refusals: [2, 4], notices: [] },
-  { name: "a fence after a list number of another script", text: `١. ${F}iadd\nrun: 0123abc against 89abcde\n${F}\n`, blocks: 0, refusals: [1, 3], notices: [] },
-  { name: "a block below an HTML block", text: `<div>\n\n${RUN}`, blocks: 0, refusals: [3, 5], notices: [] },
+  { name: "a fence in a list item", text: `- ${F}iadd\n  run: 0123abc against 89abcde\n  ${F}\n`, blocks: 0, refusals: [1], notices: [] },
+  { name: "a run block below a command fenced in a list item, which the reader reads", text: `- Ran:\n  ${F}\n  pnpm test\n  ${F}\n\n${RUN}`, blocks: 1, refusals: [], notices: [] },
+  { name: "a fence after a list number of another script", text: `١. ${F}iadd\nrun: 0123abc against 89abcde\n${F}\n`, blocks: 0, refusals: [1], notices: [] },
+  { name: "a block below an HTML block", text: `<div>\n\n${RUN}`, blocks: 1, refusals: [], notices: [] },
   { name: "a comment line inside another fence", text: `${F}\n<!-- quoted -->\n${F}\n\n${RUN}`, blocks: 1, refusals: [], notices: [] },
-  { name: "a block below a fence that never closes", text: `~~~\n\n${RUN}`, blocks: 1, refusals: [1], notices: [] },
+  { name: "a block below a fence that never closes", text: `~~~\n\n${RUN}`, blocks: 0, refusals: [3], notices: [] },
   { name: "a reason that opens with a next-line character", text: `${F}iadd\ntarget: 0123abc against main\nVerdict: withheld reason: \u0085late\n${F}\n`, blocks: 0, refusals: [3], notices: [] },
   { name: "a line of a unit separator alone inside a block", text: `${F}iadd\ntarget: 0123abc against main\n\u001f\nVerdict: cleared\n${F}\n`, blocks: 0, refusals: [3], notices: [] },
-  { name: "a closing fence followed by a no-break space", text: `${F}iadd\nrun: 0123abc against 89abcde\n${F} \n`, blocks: 0, refusals: [1, 3], notices: [] },
+  { name: "a closing fence followed by a no-break space", text: `${F}iadd\nrun: 0123abc against 89abcde\n${F} \n`, blocks: 0, refusals: [1], notices: [] },
   { name: "a key with no space after its colon", text: `${F}iadd\ntarget: 0123abc against main\nVerdict:cleared\n${F}\n`, blocks: 0, refusals: [3], notices: [] },
   { name: "a fence of backticks whose info string holds a backtick", text: `${F}iadd \`verdict\`\ntarget: 0123abc against main\nVerdict: cleared\n${F}\n`, blocks: 0, refusals: [4], notices: [] },
-  { name: "a block inside an HTML comment block", text: `<!--\n${RUN}-->\n`, blocks: 0, refusals: [1], notices: [] },
-  // A fence run whose info string holds a backtick opens no fence, so the walk reads the line as a paragraph's and says where it is not sure of it.
-  { name: "a fence run on the line after a comment left open", text: `prose <!-- open\n${F}a\`b\n`, blocks: 0, refusals: [2], notices: [] },
-  { name: "a fence run on the line after a tag left open", text: `prose <span\n${F}a\`b\n`, blocks: 0, refusals: [2], notices: [] },
+  { name: "a block inside an HTML comment block", text: `<!--\n${RUN}-->\n`, blocks: 0, refusals: [2], notices: [] },
+  // A fence run whose info string holds a backtick opens no fence, whatever stands above it.
+  { name: "a fence run on the line after a comment left open", text: `prose <!-- open\n${F}a\`b\n`, blocks: 0, refusals: [], notices: [] },
+  { name: "a fence run on the line after a tag left open", text: `prose <span\n${F}a\`b\n`, blocks: 0, refusals: [], notices: [] },
   { name: "a fence run after a comment left open and a blank line", text: `prose <!-- open\n\n${F}a\`b\n`, blocks: 0, refusals: [], notices: [] },
   { name: "a fence run after a comment left open and closed on the next line", text: `prose <!-- open\nclosed --> here\n${F}a\`b\n`, blocks: 0, refusals: [], notices: [] },
-  { name: "a fence run after a tag left open and a comment's closer", text: `prose <span\nmore -->\n${F}a\`b\n`, blocks: 0, refusals: [3], notices: [] },
+  { name: "a fence run after a tag left open and a comment's closer", text: `prose <span\nmore -->\n${F}a\`b\n`, blocks: 0, refusals: [], notices: [] },
 ];
 
 /** The six values a finding's `kind:` line takes, each as AgenticSeal 0.45.0's reader spells it. */
@@ -312,13 +313,6 @@ describe("the reader of an iadd block", () => {
         notices: fixture.notices,
       });
     }
-  });
-
-  it("refuses a fence line the walk cannot place with a sentence that says that line opens no block, and reads the block below a list item's fence, as the pull request check's reader does (round 4 of #147)", () => {
-    const text = FIXTURES.find(({ name }) => name.startsWith("a run block below a command fenced"))?.text ?? "";
-    const own = read(text, [VERDICT_BLOCK, RUN_BLOCK]);
-    const sentence = "the walk cannot place this fence line: a line above it opens an HTML block, or a fence stands in a list item, a block quote or an indent, so it opens no `aicd` block; write each fence at the start of its line";
-    expect([own.blocks.map(({ line }) => line), own.refusals.map(({ line, why }) => [line, why])]).toEqual([[6], [[2, sentence], [4, sentence]]]);
   });
 
   it("reads a verdict block's confirms lines in their place, each finding once, and refuses a line out of its place, a finding named twice and a value that names no finding, as the pull request check's reader does", () => {

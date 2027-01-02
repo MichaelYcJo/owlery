@@ -5,8 +5,9 @@
 // replaced in a body a person may have edited. The body composed from the
 // records a head commit holds stands in `pull-request.test.ts`.
 import { describe, expect, it } from "vitest";
-import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, type BodyRecords, SECTION_CLOSE, SECTION_OPEN, backSection, inspectionSection, pullRequestBody, withBackSection, withInspectionSection } from "../src/daemon/github";
+import { BACK_CLOSE, BACK_OPEN, BODY_LIMIT, type BodyRecords, SECTION_CLOSE, SECTION_OPEN, backSection, inspectionSection, pullRequestBody, withBackSection, withInspectionSection, withSections } from "../src/daemon/github";
 import { closingCommitsSays } from "../src/daemon/closing-commits";
+import { PATH_CLOSE, PATH_OPEN } from "../src/daemon/path-section";
 import { closingsOf, quietText } from "../src/daemon/quiet-text";
 import type { BackFinding, BackRecords } from "../src/shared/protocol-back-records";
 import { testRunnerBodySays } from "../src/shared/test-runner-says";
@@ -119,7 +120,7 @@ describe("the commits whose message closes an issue, in a pull request's body (#
   it("stand first in the back's section, in a new body and in one that is rewritten, and leave the section as it is where no message closes an issue", () => {
     const named = BACK_PART.replace("## Inspection sheet\n\n", `## Inspection sheet\n\n${CLOSINGS ?? ""}\n\n`);
     expect(named).toContain(`\n\n- \`${OLDER.slice(0, 7)}\` says \`fixes #12\`.\n\n`);
-    const records: BodyRecords = { directory: DIRECTORY, block: ["```iadd", ...BLOCK, "```"], testRunner: null, heavy: [], steps: [], decisions: [], changelog: null, gate: null, shots: null };
+    const records: BodyRecords = { directory: DIRECTORY, block: ["```iadd", ...BLOCK, "```"], testRunner: null, path: null, heavy: [], steps: [], decisions: [], changelog: null, gate: null, shots: null };
     expect(pullRequestBody(records, BACK, BODY_LIMIT, CLOSINGS)).toBe(`${SECTION}\n\n${named}\n`);
     expect(pullRequestBody(records, BACK, BODY_LIMIT, null)).toBe(`${SECTION}\n\n${BACK_PART}\n`);
     expect(withBackSection(`${SECTION}\n\n${BACK_PART}\n\nA person's line.\n`, BACK, DIRECTORY, BODY_LIMIT, CLOSINGS)).toBe(`${SECTION}\n\n${named}\n\nA person's line.\n`);
@@ -232,6 +233,7 @@ describe("a role's words in a pull request's body", () => {
     steps: [{ does: words("does"), how: words("how"), grounds: words("step's grounds") }],
     shots: null,
     testRunner: null,
+    path: null,
   };
 
   it("stand quieted in every part that carries them, one for each text a role wrote, and nothing in the whole body is left to quiet (#2063, S1)", () => {
@@ -264,5 +266,44 @@ describe("a role's words in a pull request's body", () => {
     const room = pullRequestBody({ ...plain, changelog: changelog.replaceAll("#", "") }, back).length + 20;
     expect(pullRequestBody({ ...plain, changelog }, back, room)).toContain(`## What changed\n\n\`${DIRECTORY}/changelog.md\` holds this part.`);
     expect(pullRequestBody({ ...plain, changelog: changelog.replaceAll("#", "+") }, back, room)).toContain("- It fixes +12");
+  });
+});
+
+describe("the section of the work item's path in a body (#724, H4)", () => {
+  const section = (words: string): string => [PATH_OPEN, words, PATH_CLOSE].join("\n");
+  const drawn = section("the drawing");
+  const records: BodyRecords = { directory: DIRECTORY, block: ["```iadd", ...BLOCK, "```"], changelog: "- It greets.\n", gate: null, decisions: [], heavy: [], steps: [], shots: null, testRunner: null, path: drawn };
+  const bare = pullRequestBody({ ...records, path: null }, BACK);
+
+  it("stands last in a body Owlery opens, and is left out before any other part gives way where the body would pass the limit (S15, S16)", () => {
+    const whole = pullRequestBody(records, BACK);
+    expect(whole).toBe(`${bare}\n${drawn}\n`);
+    expect(pullRequestBody(records, BACK, whole.length)).toBe(whole);
+    expect(pullRequestBody(records, BACK, whole.length - 1)).toBe(bare);
+    expect(pullRequestBody(records, BACK, bare.length - 1)).toBe(pullRequestBody({ ...records, path: null }, BACK, bare.length - 1));
+  });
+
+  it("is replaced where it stands, put below Owlery's other sections where the body holds none, and taken out where there is none to draw, and every other line stays the person's (S15)", () => {
+    const around = (path: string): string => `Closes #12\n\n${path}${SECTION}\n\n${BACK_PART}\n\nA person's line.\n`;
+    expect(withSections(around(`${section("old")}\n\n`), records, BACK)).toBe(around(`${drawn}\n\n`));
+    const added = `Closes #12\n\n${SECTION}\n\n${BACK_PART}\n\n${drawn}\n\nA person's line.\n`;
+    expect(withSections(around(""), records, BACK)).toBe(added);
+    expect(withSections(added, records, BACK)).toBe(added);
+    expect(withSections(added, { ...records, path: null }, BACK)).toBe(around(""));
+  });
+
+  it("is taken out of a body it would carry past the limit, and only then does a list of the sheet's findings give way (S16)", () => {
+    const body = `${SECTION}\n\n${BACK_PART}\n\n${section("a drawing that is longer than the new one")}\n`;
+    const [whole, without] = [withSections(body, records, BACK), withSections(body, { ...records, path: null }, BACK)];
+    expect(withSections(body, records, BACK, whole.length)).toBe(whole);
+    expect(withSections(body, records, BACK, whole.length - 1)).toBe(without);
+    expect(withSections(body, records, BACK, without.length)).toBe(without);
+    expect(without).toContain("The greeting misses its full stop.");
+    expect(withSections(body, records, BACK, without.length - 1)).toBe(`${SECTION}\n\n${backSection(BACK, DIRECTORY, 1)}\n`);
+  });
+
+  it("is one: a body with a second marker line of it is refused, and a changelog that holds one is named by its record", () => {
+    expect(() => withSections(`${SECTION}\n${drawn}\n${drawn}\n`, records, BACK)).toThrow(`the body holds 2 \`${PATH_OPEN}\` lines, and Owlery replaces one section of the work item's path`);
+    expect(pullRequestBody({ ...records, changelog: `- The body holds\n${PATH_CLOSE}\n` }, BACK)).toContain(`## What changed\n\n\`${DIRECTORY}/changelog.md\` holds this part.`);
   });
 });

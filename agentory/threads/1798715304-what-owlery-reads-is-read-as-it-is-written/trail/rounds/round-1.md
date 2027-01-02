@@ -1,270 +1,300 @@
 # Review round 1: 1798715304-what-owlery-reads-is-read-as-it-is-written
 
 ```aicd
-target: b7bbf60dc against 20d5c14d2
+target: f37bf27384f6f4d9ec6039a517025980e1f757fd against 129da2945
 ```
 
-This round reviews phase 1 (#2099) alone. `20d5c14d2` is the commit of the frame of all six phases, on the base of the release.
+The round reads the diff `129da2945..f37bf2738` alone, phase 2 of the work item. The commits below it hold the frame of all six phases, and phases 1 and 3 to 6 are not judged here.
 
-In the tables below, `<probe>` is a script of this round in its scratch folder. It runs the units of the target, bundled, each shell under a home of its own. Where a row names the base, the same script ran the units of `20d5c14d2`. fish 4.10.0, nushell 0.118.0 and elvish 0.21 are the unpacked programs the frame and the build left in their scratch folders. The other shells are the Mac's.
+Findings 1, 2 and 3 each show in one text of the script below. It ran in a clone at the base and at the target, from the repository's root. The daemon's `round-record.ts#readRoundRecord` gave the same on the same shapes.
+
+```python
+import sys
+sys.path[:0] = ["pr-check/lib", "pr-check/skills/code-review/scripts"]
+import chain_check, lines
+F = "`" * 3
+found = lambda path: [F + "aicd", "severity: must", f"location: `{path}`", F]
+head = ["# Review round 1: x", F + "aicd", "target: 0123abc against main", F, "## Findings"]
+texts = {
+    "1": head + ["### 1. A", *found("a.ts"), "The fix:", F + "`ts", "a();", F,
+                 "### 2. B", *found("b.ts"),
+                 "### 3. C", *found("c.ts"), "The fix:", F + "`", "c();", F],
+    "2": head + ["### 1. A", *found("a.ts"), "A fix pass would write:",
+                 F + "md", F + "aicd", "verdict: rejected", "answer: No.", F],
+    "3": head + ["### 1. A", *found("a.ts"), "12   const a: string = 1;", " " * 11 + "~~~~~~~",
+                 "### 2. B", *found("b.ts"), "30   const b: string = 1;", " " * 11 + "~~~~~~~"],
+}
+for name, text in texts.items():
+    got = chain_check.round_read(lines, "\n".join(text), "round-1.md")
+    print(name, [(f.number, f.verdict[0]) for f in got.findings], [(n, why[:70]) for _, n, why in got.errors])
+```
+
+| Text | At the base | At the target | With the three fixes below |
+|---|---|---|---|
+| 1 | finding 1 read, line 28 refused as a fence that never closes | finding 1 read, nothing refused, findings 2 and 3 gone | both hidden blocks refused, lines 16 and 21 |
+| 2 | finding 1 `open`, nothing refused | finding 1 `rejected`, nothing refused | the quoted close refused, line 13 |
+| 3 | lines 12, 14, 17 and 19 refused | line 14 refused, finding 2 not read | findings 1 and 2 read |
 
 ## Findings
 
-### 1. A key in an alias of `claude`, or in what a login shell prints as an error, is shown, stored, and handed to the next agent, whose records are committed
+### 1. Two findings of a review vanish with no word where a paste-ready fix opens with four backticks and closes with three, twice
 
 ```aicd
 severity: must
-kind: unforeseen defect
-location: `apps/desktop/src/daemon/claude-in-shell.ts:127`, `apps/desktop/src/daemon/claude-in-shell.ts:151`, `apps/desktop/src/daemon/claude-in-shell.ts:170`, `apps/desktop/src/daemon/chain/taken-back.ts:32`, `docs/architecture.md:150`, `docs/architecture.ko.md:150`
-evidence: executed `node <probe>` over eight aliases and four broken configurations (rows 1 and 2 of Probes); read `apps/desktop/src/daemon/daemon-role-sessions.ts:588`, `apps/desktop/src/daemon/stage-outcome.ts:99`, `apps/desktop/src/daemon/chain/step.ts:601`, `apps/desktop/src/daemon/chain/prompts.ts:329`, `apps/desktop/src/daemon/chain/prompts.ts:368`
+kind: decision changed
+location: `apps/desktop/src/daemon/record-lines.ts:243`, `pr-check/lib/record_lines.py:318`, `apps/desktop/role-bundle/agents/proofer.md:88`, `apps/desktop/role-bundle/agents/inspector.md:295`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/gaps.md:14`
+evidence: executed text 1 of the script above at 129da2945 and at the target, and `chain/answers.ts#roundRecordOf` on the same shape, bundled at each
 ```
 
-Why it matters: `shownAlias` takes out the value of a `NAME=value` alone. These aliases kept their key whole in the sentence:
+Why it matters: this is the case the orchestrator asked about, and the base did better in it. The first fix opens with four backticks and closes with three, so it stays open. The second does the same, and its opener closes the first. Everything between, headings included, reads as one quotation. At the base the leftover last line of three backticks was refused as a fence that never closes, so the round failed with a line. At the target that line "holds its own line alone", nothing is refused, and `roundRecordOf` accepts the answer with finding 1 alone. Findings 2 and 3 are lost, and the merge goes on without them.
 
-- tcsh: `setenv ANTHROPIC_API_KEY sk-SECRET; ~/bin/claude`. tcsh and csh set a variable in this form, and this work is the first that starts anything there.
-- fish: `set -x ANTHROPIC_API_KEY sk-SECRET; command claude`, fish's own form.
-- zsh and bash: `claude --api-key sk-SECRET`, `claude --settings '{"env":{"ANTHROPIC_AUTH_TOKEN":"sk-SECRET"}}'` and `claude --header "Authorization: Bearer sk-SECRET"`.
+The `chosen` row of `frame/plan.md` *Alternatives considered* says that a block prose may be quoting is "refused, and neither read nor passed over", because "a finding lost in silence is the worse end". The build filled this doubt for one sign alone, a third longer fence with none to pair with. An unpaired fence of three backticks inside the quotation is the same sign. The change also tells proofers and inspectors to use fences of four, and names no closing length, so the slip gets likelier.
 
-The sentence of a shell that refused the line leaks too. A `.zshrc` that holds `set -x`, exports a key and then ends printed `export ANTHROPIC_API_KEY=sk-SECRET` into it, so not even `NAME=value` is taken out there.
+`gaps.md` *Not done* says that such a finding is not read "as before this change". That holds for two longer fences with nothing else odd, which the base also passed over. It does not hold for this text. The sentence is corrected with the fix.
 
-Where the sentence goes: the adapter rejects with it, the session keeps it as its `error`, and `sessionFailure` makes it the stage's `failure`, which the daemon stores and the window draws. That much stays on the person's Mac. But `failedPass` reads the failure of the last fix pass or frame stage, and `stoppedLine` writes it into the prompt of the next one: "The chain's last pass stopped: … Read why before you hand back your answer." The person mends the alias, as the sentence tells them to, and starts the chain again. The crafter's session then holds the key, the model's provider gets it, and the crafter writes the `answer:` lines and the commits that go to GitHub. The same line stands in the prompts of the comments' pass, the merge pass and a failed check's pass. This route was run at the last two units and read at the others. No run had a model quote the key into a commit.
+The fix keeps every quotation of a record whose longer fences hold only fences that pair, and refuses the others, the block of an ordinary example beside a mismatched one among them. With it, both readers agreed on 100,000 generated texts, no text of the 10,488 in the repository's history read otherwise, and `record-lines`, `round-record`, `inspection-records`, `closing-memo`, `prerequisites-record` and `record-closes` passed, 103 of 103. It owes a row for each reader's table, and the head comments of the two modules name the new refusal. It stops where the text gives no sign: two longer fences left open with nothing unpaired inside, two bare lines of tildes, and two mismatched fences with a fence of three left open between them, which pairs with the wrong closing line. Of the 125 texts of the round's combinations that lose a block the base refused, the fix leaves 21, most of them the lines of tildes.
 
-At the base the sentence held nothing the shell printed, so the work opens the route. H2 of `frame/design.md` asks for the shell's answer in the sentence, and the build's phase record names the form that is shown as a choice.
-
-No pattern takes out every form of a key. So the fix shows an alias's text only where it is one path, and hands no agent what a shell printed as an error. The person reads that part in the window. The person can read their alias with `alias claude`. `shownAlias` and `ALIAS_CHARS` go. The sentence for a function stays. What the replaced lines handled is kept: a long text and a `NAME=value` no longer appear at all. The fix pass also owes the cases of `apps/desktop/test/claude-in-shell-reads.test.ts` and `apps/desktop/test/claude-in-shell.test.ts` that pin an alias's text, with the forms above as rows that must not show `sk-SECRET`, and a case of `failureForAgent` in `apps/desktop/test/taken-back.test.ts`. H2 follows by the orchestrator's hand.
-
-```ts
-// claude-in-shell.ts, in parseLookup
-const says = held === "function" ? "a function" : file === undefined ? "an alias that holds more than the path of a file" : `the alias "${held.alias}", which names no file you can run`;
-
-// claude-in-shell.ts, beside refusedSays, whose sentence it reads
-/** A failure without the end of what a login shell printed as an error, which can hold a key of the person's: the window shows it, and no agent is handed it. */
-export function withoutShellError(failure: string): string {
-  return failure.replace(/ and printed this as an error: .*$/su, " and printed an error, which the person reads in the window");
-}
-
-// chain/taken-back.ts, in failureForAgent, with withoutShellError imported from "../claude-in-shell"
-return alone === null ? null : withoutPassOver(withoutCopies(withoutShellError(alone)));
-```
-
-```text
-docs/architecture.md, in place of "It leaves out each value the alias gives as `NAME=value`, which may be a key.":
-It shows no text of an alias that holds more than a path, since the text may hold a key.
-And after "the failure holds the end of what the shell printed as an error and its exit code": , of which an agent of the chain is handed the exit code alone,
-
-docs/architecture.ko.md, in place of "별칭이 `이름=값`으로 준 값은 키일 수 있어서 문장에 넣지 않습니다.":
-경로보다 많은 것을 담은 별칭의 글자는 키가 들어 있을 수 있어서 문장에 넣지 않습니다.
-And after the sentence on what the shell printed as an error:
-셸이 오류로 찍은 것은 창에만 보이고, 체인의 에이전트에게는 종료 코드만 넘깁니다.
+```diff
+--- a/apps/desktop/src/daemon/record-lines.ts
++++ b/apps/desktop/src/daemon/record-lines.ts
+@@ below `inOddFenceSays`
++export const inUnevenFenceSays = (fence: number, odd: number): string => `the block may be the record's own, since it stands in the longer fence that opens at line ${String(fence)} and the fence of three backticks at line ${String(odd)}, inside a longer fence, has no other to pair with: close the longer fence above the block with as many backticks as it opens with, or, for an example, close or delete the one at line ${String(odd)}`;
+@@ below `shortEnds`
++  /** The first fence of three backticks between two lines that pairs with no other there, or undefined. A longer fence opened with four backticks and closed with three leaves such a line inside the quotation it makes with the next one. */
++  const unevenIn = (first: number, last: number): number | undefined => {
++    const ends = shortEnds(first + 1, last);
++    const closers = new Set(ends.values());
++    for (let at = first + 1; at < last; at += 1) if (isShort(runs[at]) && !opensBlock(at) && !ends.has(at) && !closers.has(at)) return at;
++    return undefined;
++  };
++  let uneven: number | undefined;
+@@ where a longer fence that closes is hidden
+         hide(index, last, run.shifted);
++        if (!run.shifted) uneven ??= unevenIn(index, last);
+@@ the loop over `quotations`
+     for (let at = first + 1; odd === undefined && at < last; at += 1) if (opensToo(runs[at])) odd = at;
++    const says = odd === undefined ? inUnevenFenceSays : inOddFenceSays;
++    odd ??= uneven;
+     if (odd === undefined) continue;
+-      refusals.push({ index: at, why: inOddFenceSays(first + 1, odd + 1) });
++      refusals.push({ index: at, why: says(first + 1, odd + 1) });
+--- a/pr-check/lib/record_lines.py
++++ b/pr-check/lib/record_lines.py
+@@ below IN_ODD_FENCE
++IN_UNEVEN_FENCE = (
++    "the block may be the record's own, since it stands in the longer fence "
++    "that opens at line {fence} and the fence of three backticks at line "
++    "{odd}, inside a longer fence, has no other to pair with: close the longer "
++    "fence above the block with as many backticks as it opens with, or, for an "
++    "example, close or delete the one at line {odd}"
++)
+@@ below _short_ends
++def _uneven_in(lines, runs, first, last):
++    """The first fence of three backticks between FIRST and LAST that pairs
++    with no other there, or None. A longer fence opened with four backticks
++    and closed with three leaves such a line inside the quotation it makes
++    with the next one."""
++    pairs = _short_ends(runs, first + 1, last)
++    paired = {*pairs, *pairs.values()}
++    return next(
++        (
++            n
++            for n in range(first + 1, last)
++            if _is_short(runs[n]) and lines[n] not in OPENERS and n not in paired
++        ),
++        None,
++    )
+@@ record_lines
+-    quotations, strays = [], []
++    quotations, strays, uneven = [], [], None
+@@ where a longer fence that closes is hidden
+                 hide(index, last, run.shifted)
++                if not run.shifted and uneven is None:
++                    uneven = _uneven_in(lines, runs, index, last)
+@@ the loop over `quotations`, above its last `if odd is None: continue`
++        says = IN_ODD_FENCE
++        if odd is None:
++            odd = uneven
++            says = IN_UNEVEN_FENCE
+         if odd is None:
+             continue
+-            refusals.append((at, IN_ODD_FENCE.format(fence=first + 1, odd=odd + 1)))
++            refusals.append((at, says.format(fence=first + 1, odd=odd + 1)))
+--- a/apps/desktop/role-bundle/agents/proofer.md
++++ b/apps/desktop/role-bundle/agents/proofer.md
+@@ the sentence on the example, and the same one in inspector.md
+-An example of a block is quoted in a fence of four backticks that opens at the line's start, since the reader refuses a block that may be an example.
++An example of a block is quoted in a fence of four backticks that opens at the line's start and closes with four, since the reader refuses a block that may be an example, and a longer fence closed with three stays open over what stands below it.
 ```
 
 ```aicd
-verdict: fixed abb3a6857b39e5fcdde8b012e09cc2b7af9a7d08
-answer: A sentence shows an alias's text only where it is one path that names no file the person may run. Of any other alias it says that Owlery cannot read it as the path of one file, and names the command that shows it: `type claude`, or `which claude` in tcsh, csh and nushell. Nothing a shell printed as an error stands in any sentence. The sentence gives the exit code or the signal and a command that prints ok where the shell runs a line, which was run in zsh, bash, tcsh, csh, fish and nushell. It goes further than the paste-ready fix, by the orchestrator's word: the sentence of a stage holds no error text at all, so `withoutShellError` has nothing to take out, `taken-back.ts` is unchanged and `failureForAgent` got no case. H2, S6 and *Scope* 4 of the frame are rewritten, with a row in *Judgments of the run*. What the replaced lines handled: the value of a `NAME=value` and a text over 200 characters are dropped, since no such text is shown; the colours and the length of an error are dropped with the error; the exit code, the signal and the system's error for a shell that never started are kept, held by "says of a shell that refused the line" in `claude-in-shell-reads.test.ts`. Each form the round names stands in "shows no text of an alias that holds more than a path", for each kind of shell that is asked, and in "shows no key a person's files hold" in the Mac's zsh, bash and tcsh. The way to the next agent is "keeps, shows and hands the next framer no key" in `chain-frame.test.ts`: with a real zsh, a key in an alias and a key a traced shell prints reach neither the daemon's files, nor a message to the window, the inbox among them, nor the next framer's prompt, which holds the sentence itself. The prompts of a fix pass, of a comments' pass, of a merge pass and of a failed check's pass take the same stored failure through `failedPass`, which was read. No mutant survived. Two lines of `trail/phases/phase-1.md` are false of HEAD: that the sentence holds the last 400 characters of the error, and that it shows an alias's text cut at 200 characters with each value left out; so are the rows of its table on the alias that sets a key and on the script that prints an error. Cases that drive another program: none in `apps/desktop/test/claude-in-shell-reads.test.ts`: units called with text; none in `apps/desktop/test/claude-in-shell.test.ts`: a shell the case starts and whose end it waits for; `apps/desktop/test/chain-frame.test.ts` "keeps, shows and hands the next framer no key": each next start of the chain stands on the stage before it having failed with its sentence, shown reached by the wait for the stopped chain in the inbox, and the read of the daemon's files stands on the daemon having closed, shown reached by the wait for its close.
-location: `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/design.md`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/plan.md`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/changelog.md`, `apps/desktop/test/chain-frame.test.ts`, `apps/desktop/test/claude-in-shell-reads.test.ts`, `apps/desktop/test/claude-in-shell.test.ts`
+verdict: fixed 156f02bf9
+answer: Done in the build's own words, wider than the paste-ready fix. A block in a closed longer fence is refused where a fence of three backticks stands alone in it or in a longer one above, where one is still open above its bare opener, where a bare one stands alone below it, and where a longer fence left open above can end at its opener. An earlier quotation than the odd one stays a quotation, unlike in the paste-ready fix. A round's record is also refused at a finding a quotation holds with its heading and block where the findings outside skip its number (`round-record.ts#skippedFindings`, `chain_check.py#skipped_findings`). The two roles, the form and the implement skill say that four close with four. Of 5,832 records made of three findings and 18 shapes of a fix after each, 1,079 lost a finding with no word at 129da2945 and 151 do now, each the last of its record; `gaps.md` *Not done* names what makes them. No record the base read clean among them is refused. Mutants: of 82 breaks of the changed lines in the four modules, 20 survived and one had no verdict at first. 19 of the 20 and the one are red against rows added in 15f298da5, and the last, a check of a quoted heading's level, decided nothing and is removed there; beside them 63 breaks of the older lines, of which the one that survived is red against a changed row. Cases that drive another program: none in `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`, `apps/desktop/test/left-steps.test.ts`: the Python readers, each run to its end; `apps/desktop/test/inspection-records.test.ts`, `apps/desktop/test/decision-record-text.test.ts`: functions called with values
+location: `apps/desktop/src/daemon/round-record.ts`, `pr-check/skills/code-review/scripts/chain_check.py`, `apps/desktop/role-bundle/docs/forms/the-round-record.md`, `apps/desktop/role-bundle/skills/implement/SKILL.md`, `docs/aicd.md`, `docs/aicd.ko.md`, `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`
 ```
 
-### 2. The documents still say that a setup command runs in the login shell, and nothing but the release note tells a fish user that their words are now read by `/bin/sh`
+### 2. An example of a block in a fence of three backticks is read as the record's own, so a quoted close closes a finding and a quoted confirmation confirms one
 
 ```aicd
 severity: must
-kind: unforeseen defect
-location: `docs/architecture.md:386`, `docs/architecture.ko.md:386`, `README.md:53`, `README.ko.md:53`
-evidence: executed `git grep -n -i "login shell\|로그인 셸" -- README.md README.ko.md docs`, and `node <probe>` with a setup line of fish (row 6 of Probes)
+kind: decision changed
+location: `apps/desktop/src/daemon/record-lines.ts:187`, `pr-check/lib/record_lines.py:252`, `docs/aicd.md:130`, `docs/aicd.ko.md:130`, `apps/desktop/role-bundle/docs/forms/the-round-record.md:15`, `apps/desktop/test/record-lines.test.ts:53`
+evidence: executed text 2 of the script above at 129da2945 and at the target, and `chain/answers.ts#roundRecordOf` on a verifying round that quotes a `confirms:` block, bundled at each
 ```
 
-Why it matters: the paragraph this work adds at `docs/architecture.md:150` says that a setup's pane and a ready worktree's setup, under a shell that is no POSIX shell, run in `/bin/sh`. Line 386 of the same document still says that the command runs "in the person's login shell as a terminal pane's process does". Both cannot hold for fish. The Korean edition holds the same pair.
+Why it matters: a fence of three backticks that holds a block and shares its closing line is complete in Markdown. A renderer shows the block as text, and the base read nothing from it. The target takes the fence for one left open and reads the block. In text 2 an open `must` reads `rejected`, in the daemon's reader and in the pull request check, and nothing is refused.
 
-A person meets it. The line `set -x SETUP_MODE ci; echo "mode=[$SETUP_MODE]"` printed `mode=[ci]` under fish at the base. At the target it prints `mode=[]` and exits with 0: `/bin/sh` reads `set -x` as "print each command". So a setup of the person's own that worked in fish can now read as "succeeded" with its variables unset. `changelog.md` says that such a command has to be written anew, which is true. `README.md:53` is where a person reads how to write one, and it says only "through your login shell".
+The daemon's own chain is exposed too. A verifying round quoted `confirms: round-1#2` in such a fence and wrote below it that the fix left the defect. `roundRecordOf` accepted the record as naming finding 2. At the base it stopped with "its record names no `confirms:`, `reopens:` or `regression:` line for finding 2 of round 1". A fresh round with a quoted close is stopped by the daemon, since a round writes no close; a record from a pane or by hand, which the check alone reads, is not.
 
-A person whose shell is zsh, bash, sh, ksh, dash, mksh or yash loses nothing: their setup's command is started with the same words as at the base, so `nvm` and the other functions of their shell files still stand.
+The refusal exists only for the spelling with a second closing line. That contradicts the `chosen` row that finding 1 quotes, and the second #2104 row of `frame/design.md` *Cases left out*, which says that such a block "is refused at its opener's line". The form the diff rewrote tells the agent the same: "A block that may be a quotation, as one inside a fence of three backticks or inside a comment, is refused at its line."
 
-The search is a sample. Its other lines about a setup, `README.md:65`, `README.md:63` and `docs/architecture.md:422`, stay true, since the login shell still starts first.
+The frame pulls the other way in one place. S9 and H3 have a block read below "a fence of prose left open". The two texts are line for line the same, so the reader cannot tell them apart. Reading is the end that loses something. A refusal loses nothing against the base, which did not read a real block there either: it refused the finding for the block it lacked. The orchestrator settles S9 and H3 with this.
 
-```text
-docs/architecture.md:386, in place of "in the person's login shell as a terminal pane's process does":
-through the person's login shell, which reads it itself where it is a POSIX shell and otherwise hands it to `/bin/sh` ([Agent adapters](#agent-adapters))
+The fix refuses a block only where the target's own pairing and Markdown's both have the fence open. Of the round's 29,791 combinations of prose around a block, the base read 2,660 clean. The target reads 2,657 of them, and so does the fix. No text of the history changes. These follow it: the clause "left open" of the rule in `docs/aicd.md` and `docs/aicd.ko.md`, the head comments of the two modules, H3 and S9, and the cases that hold a block read below a fence left open. The last are in `record-lines.test.ts`, `round-record.test.ts`, `inspection-records.test.ts`, `decision-record-text.test.ts` and `left-steps.test.ts`: 8 cases of 348 turned red with the three fixes, all of them for this one.
 
-docs/architecture.ko.md:386, in place of "터미널 칸의 프로세스처럼 사람의 로그인 셸에서":
-사람의 로그인 셸을 거쳐(POSIX 셸이면 그 셸이 직접 읽고, 아니면 `/bin/sh`에 넘깁니다, [에이전트 어댑터](#에이전트-어댑터))
-
-README.md:53, after "A command that runs several steps names a script of the repository's, such as `./scripts/setup.sh`.":
-Where your login shell is fish, tcsh, csh or nushell, `/bin/sh` reads the command, with what your shell exports, so write it in the words of `sh`.
-
-README.ko.md:53, after the sentence on `./scripts/setup.sh`:
-로그인 셸이 fish, tcsh, csh, nushell이면 그 셸이 내보낸 값을 가지고 `/bin/sh`가 명령을 읽으므로, 명령은 `sh`의 문법으로 적습니다.
+```diff
+--- a/apps/desktop/src/daemon/record-lines.ts
++++ b/apps/desktop/src/daemon/record-lines.ts
++export const inShortFenceSays = (above: number): string => `the block may be an example, since the fence of three backticks at line ${String(above)} does not close above it and the block's own last line can be its end: close that fence above the block, or quote an example in a fence of four backticks that opens at the line's start`;
+@@ above `const placed`
++  // For each line, the opener of the fence of three backticks that Markdown has open there, or -1: it ends at the first bare run below it, a block's closer among them.
++  const fencedBy: number[] = [];
++  let fence = -1;
++  for (const [at, run] of runs.entries()) {
++    fencedBy.push(fence !== -1 && isShort(runs[fence]) ? fence : -1);
++    if (run === null || run.shifted) continue;
++    const opener = runs[fence];
++    if (opener === undefined || opener === null) fence = at;
++    else if (run.bare && run.character === opener.character && run.length >= opener.length) fence = -1;
++  }
+@@ where a block is placed
+-      const why = index < comment.last ? inCommentSays(comment.first + 1) : index < listFence.last ? inListFenceSays(listFence.first + 1) : null;
++      const why = index < comment.last ? inCommentSays(comment.first + 1) : index < listFence.last ? inListFenceSays(listFence.first + 1) : open !== -1 && (fencedBy[index] ?? -1) !== -1 ? inShortFenceSays((fencedBy[index] ?? -1) + 1) : null;
+--- a/pr-check/lib/record_lines.py
++++ b/pr-check/lib/record_lines.py
++IN_SHORT_FENCE = (
++    "the block may be an example, since the fence of three backticks at line "
++    "{above} does not close above it and the block's own last line can be its "
++    "end: close that fence above the block, or quote an example in a fence of "
++    "four backticks that opens at the line's start"
++)
+@@ above `placed, refusals, notices, shown`
++    # For each line, the opener of the fence of three backticks that Markdown
++    # has open there, or None: it ends at the first bare run below it, a
++    # block's closer among them.
++    fenced_by, fence = [], None
++    for index, run in enumerate(runs):
++        fenced_by.append(fence if fence is not None and _is_short(runs[fence]) else None)
++        if run is None or run.shifted:
++            continue
++        if fence is None:
++            fence = index
++        elif (
++            run.bare
++            and run.character == runs[fence].character
++            and run.length >= runs[fence].length
++        ):
++            fence = None
+@@ below the `elif index < list_fence[1]` of a block
++            elif above is not None and fenced_by[index] is not None:
++                why = IN_SHORT_FENCE.format(above=fenced_by[index] + 1)
 ```
 
 ```aicd
-verdict: fixed 3a3c1e0bcf3ed304b1aaa414221a0028aa3a6438
-answer: The four places read as the record gives them. The settings say it too, under the field where the person types their own command: "If your login shell is fish, tcsh, csh or nushell, /bin/sh reads it." `docs/design.md` and its Korean edition describe that hint and follow. The change of the view owes a screenshot run of `settings` and `settings-setup`, a row of `gaps.md` for the orchestrator. The evidence command prints, in both editions, these places besides the ones this work wrote, each of which stands: `README.md` 32, how `claude`, `git` and `gh` are found; 63, when the ports are set; 65, that a ready worktree's command goes through the login shell, which holds in every shell; `docs/architecture.md` 86, 162, 217, 308, 316, 422 and 773, on the `PATH`, the names, the config folder and the environment that shell gives, and not on who reads a command; `docs/design.md` 629 and 724, on the stand-ins of the screenshot run; `docs/testing.md` 47, 69 and 88, on the suite's stand-ins. The break that takes the sentence out of the settings is red. Cases that drive another program: none in `apps/desktop/test/view-repository-setup.test.ts`: a text.
-location: `apps/desktop/src/renderer/view/repository-setup.ts`, `apps/desktop/test/view-repository-setup.test.ts`, `docs/design.md`, `docs/design.ko.md`
+verdict: fixed 156f02bf9
+answer: Refused at the block's line, as the orchestrator decided; S9 and H3 say so and `frame/plan.md` *Judgments of the run* holds the grounds. Done in the build's own words: the paste-ready fix refused only where the reader's own pairing had the fence open too, and this one refuses wherever Markdown has it open, a fence in a list whose closing line stands at the line's start among them, which opens a fence there. A fence of three that a longer run closes counts as closed where the text leaves none open. Every reader of the rule follows, `decisions.md` and its left steps among them. The 8 cases the round names say so. Two sentences of `trail/phases/phase-2.md` *Gaps of H3 filled* hold no longer: a step or a decision below a fence left open in `decisions.md` is refused again, and a line of three backticks alone is not the only lower end of an example, since the block's own last line is one too. Cases that drive another program: none in `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`, `apps/desktop/test/left-steps.test.ts`: the Python readers, each run to its end; `apps/desktop/test/inspection-records.test.ts`, `apps/desktop/test/decision-record-text.test.ts`: functions called with values
+location: `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/design.md`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/plan.md`, `apps/desktop/test/round-record.test.ts`, `apps/desktop/test/inspection-records.test.ts`, `apps/desktop/test/decision-record-text.test.ts`, `apps/desktop/test/left-steps.test.ts`
 ```
 
-### 3. A login shell whose files hang is never given up: the 10 seconds end nothing where the shell is a real zsh, bash, tcsh or csh
-
-```aicd
-severity: should
-kind: unforeseen defect
-location: `apps/desktop/src/daemon/login-shell.ts:95`, `apps/desktop/src/daemon/claude-in-shell.ts:178`
-evidence: executed `node <probe>` with shell files that sleep 12 seconds and a limit of 2 seconds, at the base and at the target, and again with `killSignal: "SIGKILL"` (rows 3 and 4 of Probes)
-```
-
-Why it matters: at its limit `execFile` sends SIGTERM and then waits for the process to exit. An interactive zsh, bash and tcsh ignore SIGTERM. With a limit of 2 seconds and files that take 12, the lookup and the read of the `PATH` answered after 12 seconds. With files that never end, such as one that waits on a network folder, they never answer. The role session stays at its start, and each gate, push and `gh` call that asks `commandEnvironment` waits for good behind the one promise `ShellPath` keeps. No sentence is ever said, though H2 has one for it ("No end within the limit: as today").
-
-zsh and bash gave the same at the base, so "as today" is true of them. tcsh and csh are new to it. The cases that hold the limit, in `apps/desktop/test/claude-adapter.test.ts` and `apps/desktop/test/login-shell.test.ts`, use a script that `sleep` replaced, which SIGTERM ends, so none shows it.
-
-With SIGKILL the same shells were given up at 2.0 seconds with today's sentence. The shell holds nothing Owlery needs at that point. A command its files had started goes on until it ends by itself, as under fish today.
-
-```ts
-// login-shell.ts and claude-in-shell.ts, in the options of each execFile
-timeout: timeoutMs,
-// An interactive zsh, bash or tcsh ignores SIGTERM, and execFile answers only once the shell is gone.
-killSignal: "SIGKILL",
-```
-
-```ts
-// login-shell.test.ts, beside the case of the wait; precondition: /bin/zsh, which every Mac holds
-it("gives up on an interactive shell whose own files do not end, which ignores a request to end", async () => {
-  const home = folder();
-  writeFileSync(join(home, ".zshrc"), "sleep 60\n");
-  expect(await loginPath({ SHELL: "/bin/zsh", HOME: home, PATH: "/usr/bin:/bin" }, 2000)).toBeNull();
-}, 30_000);
-```
-
-```aicd
-verdict: fixed ae19adf643c9b4737e15aef5bc105b9cc04e39ad
-answer: Both lookups end the shell with SIGKILL at the limit. They are the only starts of a login shell of this work that a limit ends by one signal: a pane has no limit, and a ready worktree's setup already ends each group of the shell with SIGKILL. A case for each lookup has a real `/bin/zsh` wait ten minutes in its own file, and ended at one second; with SIGTERM in its place both ran into the case's bound. With the adapter and `loginPath` as the daemon uses them, a zsh whose file sleeps was given up at 10 seconds each time. What the shell's file had started goes on by itself, since only the shell is ended: the hand-back names it. Cases that drive another program: none in `apps/desktop/test/login-shell.test.ts` and `apps/desktop/test/claude-in-shell.test.ts`: a shell the case starts and whose end it waits for.
-location: `apps/desktop/test/login-shell.test.ts`, `apps/desktop/test/claude-in-shell.test.ts`
-```
-
-### 4. One failed read of the login shell's `PATH` is kept for the daemon's life, so every gate and every call of `gh` runs on the app's own `PATH` until Owlery's background process is started again
-
-```aicd
-severity: should
-kind: unforeseen defect
-location: `apps/desktop/src/daemon/login-shell.ts:108`, `apps/desktop/src/daemon/daemon-pull-request.ts:179`, `apps/desktop/src/daemon/daemon-pull-request.ts:285`
-evidence: executed `node <probe>` with a shell that fails once and answers after (row 5 of Probes); read `apps/desktop/src/daemon/daemon-gate.ts:388`, `apps/desktop/src/daemon/gate.ts:46`, `apps/desktop/src/daemon/chain/failed-gate.ts:50`
-```
-
-Why it matters: a login shell that is slower than 10 seconds once, on a loaded machine or while the person edits its files, leaves `null` in `ShellPath.asked`. The probe mended the shell, and `read()` still gave `null` while a new ask gave the `PATH`. From then on `gh` is not found. Worse, a broad gate starts its command on the `PATH` the app was started with and says nothing of it: `pnpm` is not found, the command exits with 127, and `failedAlone` reads that as a failure of the work and hands it to a crafter. The way out is to end the background process, which no sentence names. The lookup of `claude`, beside it, asks again after a failure.
-
-The base kept a failed read too. The change belongs here because this work moved the read into a class of its own and gave the failure its first sentence, and because it is small. A shell that never answers would be asked again at each poll, so the fix asks no sooner than a minute after a failed read.
-
-```ts
-/** How soon after a read that gave no `PATH` the shell is asked again: the polls of the pull requests read it too, and a shell that hangs costs each ask its whole limit. */
-const ASK_AGAIN_MS = 60_000;
-
-// in ShellPath
-private failedAt: number | null = null;
-
-read(): Promise<string | null> {
-  if (this.failedAt !== null && Date.now() - this.failedAt >= ASK_AGAIN_MS) {
-    this.failedAt = null;
-    this.asked = undefined;
-  }
-  return (this.asked ??= loginPath(this.env).then((path) => {
-    this.missing = path === null;
-    this.failedAt = path === null ? Date.now() : null;
-    return path;
-  }));
-}
-```
-
-The doc comment of `ShellPath` ("kept, also where the shell gave none") and the two comments of `daemon-pull-request.ts` that say the shell is asked once follow. A case asks a shell that fails, mends it, moves the clock by a minute and reads the `PATH`.
-
-```aicd
-verdict: fixed ae19adf643c9b4737e15aef5bc105b9cc04e39ad
-answer: A read that gave no `PATH` stands for a minute, and the first read after that asks the shell again; a `PATH` once given is kept for the daemon's life. While the shell is asked again, `noGhSays` still says that it gave none. The comments of `ShellPath` and the two of `daemon-pull-request.ts` follow. The case moves a clock of its own and is red with the answer kept for good, with it asked at each read, and with `noGhSays` forgetting the last answer during the ask. Cases that drive another program: none in `apps/desktop/test/login-shell.test.ts`: a shell the case starts and whose end it waits for.
-location: `apps/desktop/test/login-shell.test.ts`
-```
-
-### 5. In ksh, a `claude` on `PATH` in a folder whose name holds a space is told as an alias
+### 3. A sound review is still refused where its prose holds a compiler's underline above and below a block
 
 ```aicd
 severity: should
 kind: unforeseen defect
-location: `apps/desktop/src/daemon/claude-in-shell.ts:142`, `apps/desktop/src/daemon/claude-in-shell.ts:86`
-evidence: executed `node <probe>` with `/bin/ksh` and homes with and without a space, and again with the change below (row 7 of Probes)
+location: `apps/desktop/src/daemon/record-lines.ts:84`, `pr-check/lib/record_lines.py:119`
+evidence: executed text 3 of the script above at the target, and the parser of `commonmark` on the same text, which shows both blocks as fenced blocks of the document
 ```
 
-Why it matters: ksh quotes the path that `command -v` prints where it holds a space or an apostrophe. `posixHeld` compares the quoted text's folder with `PATH`, finds it nowhere and calls it an alias. No session starts, and the person reads that the shell "answers claude with the alias "…/k space/bin/claude"", while no alias stands. The base started none there either, and said that claude was not found. The other shells of the probe find `claude` in such a folder.
+Why it matters: the TypeScript compiler draws a line of tildes under the code it names, behind the width of the line's number. Pasted twice as plain text, or as code by indentation, the two lines read as the ends of a longer fence, and each block between them is refused as one that "may be an example". Markdown leaves no doubt there: an indented line of tildes is text or indented code and opens no fence. The issue asks that a well-formed block be read "whatever Markdown the prose above them holds", and its harm is this one, a session paid for and stopped over formatting. The base refused the same text.
 
-```ts
-// parseLookup, in place of the first line of its body
-const printedCli = markedLine(printed, "cli");
-if (printedCli === undefined) return undefined;
-const shell = shellOf(env);
-const kind = kindOf(shell);
-// ksh quotes the path it answers with where a shell would read a character of it.
-const answer = kind === "ksh" ? unquoted(printedCli) : printedCli;
+A line of tildes behind a list mark, and backticks behind an indent, keep the refusal H3 gives them. H3's words "more than three spaces" then speak of backticks alone.
+
+```diff
+--- a/apps/desktop/src/daemon/record-lines.ts
++++ b/apps/desktop/src/daemon/record-lines.ts
+@@ runOf
+   const marked = /[^ \t]/u.test(prefix);
++  // A line of tildes behind more than three spaces is what a compiler draws under the code it names.
++  if (run.startsWith("~") && !marked && width > 3) return null;
+--- a/pr-check/lib/record_lines.py
++++ b/pr-check/lib/record_lines.py
+@@ _run_of
+     marked = bool(prefix.strip(" \t"))
++    # A line of tildes behind more than three spaces is what a compiler draws
++    # under the code it names.
++    if run[0] == "~" and not marked and width > 3:
++        return None
 ```
-
-With this change the probe found the file in the folder with a space, read ksh's alias of `~/.claude/local/claude` as before, and told an alias with an option and one whose file is gone as before.
 
 ```aicd
-verdict: fixed abb3a6857b39e5fcdde8b012e09cc2b7af9a7d08
-answer: The lookup takes ksh's quoting off its answer before it reads it as a path or as an alias. `13963b5fe` keeps what the replaced line also read, an answer that opens with `alias claude=`, as another ksh prints it. What the replaced line handled: that form, held by a new line of "reads an alias as each kind of shell prints it"; an alias's text alone, a file whose folder is on `PATH` and a function, held by that case and by S5's; no answer, whose break survived until "says that claude was not found" took ksh in, and is red now. The new case has a folder with a space and one with an apostrophe. In the Mac's own ksh a `claude` in a folder with a space, an alias and no `claude` were each answered as they are. Cases that drive another program: none in `apps/desktop/test/claude-in-shell-reads.test.ts`: units called with text.
-location: `apps/desktop/test/claude-in-shell-reads.test.ts`
+verdict: fixed 156f02bf9
+answer: As the round gives it, in both readers, with a row of the table in S9 and one for tildes behind a nested list's mark, which stay refused. Cases that drive another program: none in `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`, `apps/desktop/test/left-steps.test.ts`: the Python readers, each run to its end; `apps/desktop/test/inspection-records.test.ts`, `apps/desktop/test/decision-record-text.test.ts`: functions called with values
+location: `apps/desktop/test/record-lines.test.ts`
 ```
 
-### 6. Cases the work adds give the shell 10 seconds, where the suite waits 30 for a state
+### 4. The changelog's list of what is still refused leaves out the cases of the longer fence and of a block with no end
 
 ```aicd
 severity: should
-kind: unforeseen defect
-location: `apps/desktop/test/login-shell.test.ts:92`, `apps/desktop/test/login-shell.test.ts:112`, `apps/desktop/test/claude-adapter.test.ts:317`, `apps/desktop/test/claude-adapter.test.ts:327`
-evidence: read `apps/desktop/test/login-shell.test.ts:92`, `apps/desktop/test/login-shell.test.ts:112`, `apps/desktop/test/claude-adapter.test.ts:317`, `apps/desktop/test/claude-adapter.test.ts:327`, `apps/desktop/scripts/state-bound.mjs:17`; executed `node <probe>`, whose shell slower than its limit gave `null` (row 3 of Probes)
+kind: acted-on record
+location: `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/changelog.md:5`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/changelog.md:7`, `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/changelog.md:8`
+evidence: read `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/changelog.md:5`, `apps/desktop/src/daemon/record-lines.ts:64`
 ```
 
-Why it matters: each of these reads what a shell answers within the product's own limit of 10 seconds, and expects an answer. A shell that takes longer gives `null` or a refusal, and the case fails for the machine's load. `apps/desktop/scripts/state-bound.mjs` gives 30 seconds because the hosted runner is slower. The build saw this in `apps/desktop/test/claude-in-shell.test.ts`, whose `LOOKUP_MS` is 30 seconds "over what the shells took on a loaded machine". A shell delayed by 2 seconds passes in each, so a run on a calm machine shows nothing.
+Why it matters: the first point says that prose keeps no block from being read "but for the cases the third point names", and the third point closes its list with "or one in a list". The code also refuses a block in a longer fence where another is left open or odd (`inOddFenceSays`), and one with no closing line (`NO_CLOSER`). A person whose review is refused for one of these reads a release note that says it is not. The text below is true of the target with findings 1 to 3 fixed as above.
 
-```ts
-// login-shell.test.ts:92, with LOOKUP_MS = 30_000 as claude-in-shell.test.ts has it
-expect(await loginPath({ SHELL: "/bin/tcsh", HOME: home, PATH: "/usr/bin:/bin" }, LOOKUP_MS)).toBe("/of/tcshrc:/usr/bin:/bin");
-// login-shell.ts, so that line 112 can give the limit: constructor(private readonly env: NodeJS.ProcessEnv, private readonly limitMs = 10_000) {}, and loginPath(this.env, this.limitMs)
-const given = new ShellPath({ SHELL: counting, PATH: "/usr/bin:/bin" }, LOOKUP_MS);
-// claude-adapter.test.ts, the adapters of the two cases that are to answer
-claudeAdapter(env, { lookupTimeoutMs: 30_000 })
+```md
+- **A line of HTML, a comment or quoted code above a block no longer keeps Owlery from reading it**, but for the cases the third point names. That is so for reviews and inspections, and for the other records Owlery keeps of a work item in the same form, such as the decisions and the runs of the broad gate.
+
+- **A block is still refused where it may be only an example, or where Owlery cannot tell.** That is a block inside a comment, one in a list, one below a fence of three backticks that was left open and can hold it, one in a longer fence while another fence of the record was left open, and one that has no closing line. The review or the inspection then still fails, and Owlery names the line and says what to change. A finding that went missing without a word would cost you more.
+
+- **An example is quoted in a fence of four backticks that also closes with four**, and nothing is read from it, as before. The agents that review and inspect are now told so.
 ```
 
 ```aicd
-verdict: fixed ae19adf643c9b4737e15aef5bc105b9cc04e39ad
-answer: Each read of a shell that answers takes 30 seconds in the cases of `login-shell.test.ts` and in the four adapters of the two cases of `claude-adapter.test.ts`; `ShellPath` takes its wait from its caller. Every other case the work adds or changes was read for the same: the ones of `claude-in-shell.test.ts` had 30 seconds already; `daemon-creation-issues.test.ts` expects the sentence of a shell that gave no `PATH`, which a shell ended at the limit gives too; `role-bundle-app.test.ts` and `daemon-files-app.test.ts` start the built daemon, whose limit no case can set. A limit shorter than that stands only where the limit is the case's fact. Cases that drive another program: none in `apps/desktop/test/login-shell.test.ts` and `apps/desktop/test/claude-adapter.test.ts`: a shell or a session the case starts and whose end it waits for.
+verdict: fixed 156f02bf9
+answer: The round's text with three changes: a block with something else before it on its first line and a longer fence closed with another length than its own are named too, and a point of its own names the finding whose number the others skip. Each sentence was read against each refusal of `record-lines.ts` and `round-record.ts`.
 ```
 
 ## Confirmations
 
-What matched: whether the change does what the issue asks. Under real fish, nushell, tcsh, csh, zsh, bash and ksh the lookup gave the path of `claude`, the shell's `PATH` and the exported names. It did so with a home whose name holds a space and an apostrophe (all but ksh, finding 5), with files that print with no line end, that read the input, and that turn on `verbose`, `echo` or `set -x`. A shell that refuses the line is told by its own words. Finding 1 is about what those words hold.
+What matched: the change does what the issue asks in these cases of its words. A block is read below an open and a closed tag, a closed `details`, a placeholder, a comment that closes, a fence that closes, a fence behind a quote mark, one in a list with a bullet or a number, and an indented one. The round ran 31 kinds of prose in every order of two above a block and one below it, 29,791 texts, against the `commonmark` parser and the base. Where the parser shows the block, the target reads it in 19,607 and refuses or loses it in 760. Those come of a compiler's underline (finding 3), a lone indented line of four backticks, a sample that holds a line of three backticks and a word, an example closed by its block's own line, or a fence left open or closed with the wrong length elsewhere in the text.
 
-What matched: whether what worked before still works. For zsh, bash, sh, ksh, dash, mksh and yash each of the five starts is the same command, words and environment as at the base, read at `apps/desktop/src/daemon/login-shell.ts:64` against the base's `gate.ts`, `hooks.ts`, `claude.ts` and `ready-setup-run.ts`. A setup in fish's or nushell's own words stops working, which `changelog.md` says and finding 2 takes up.
+What matched: the check's port reads as the daemon does. Three sets of 100,000 texts from a generator of the round's own gave the same blocks, refusals, notices and shown lines in both, with white space of other scripts, dotless and dotted letters, mixed line ends and digits of other scripts among them. 40,000 round records of headings, blocks and fences in random order gave the same findings and refused lines in `readRoundRecord` and `round_read`.
 
-What matched: whether a pane is a pane under the new start. Under a pseudo-terminal the line ran in the pane's own process, which led its session and held the terminal's foreground in zsh, bash, tcsh, csh, fish and nushell. It read a typed line, and Ctrl-C reached it. No signal was blocked, SIGINT and SIGTERM were ignored in none, and the variable that carries the line was gone.
+What matched: a record that cannot be read fails with its line in each text of the table's S11. Findings 1 and 2 hold the texts where it does not.
 
-What matched: whether the tests protect the change. The seams are the environment a line gains (`hooks.ts`, `ready-setup-run.ts`, `claude-in-shell.ts`, `login-shell.ts`), the alias's file from the adapter to a pane through `main.ts`, and the missing `PATH`'s sentence. A break of the build's claims holds each, and reading found each break on its seam. The gaps are in findings 1, 3 and 4.
+What matched: what stood in the history reads as before. The round read each version of each Markdown text below a folder `threads/` that a ref of the repository holds, 10,488 in all, with the base's readers and the target's. No block differs, no line is newly refused, and none of the 1,623 versions of a round record reads otherwise. 30 other texts, of `frame/design.md` and of phase records, lose a refusal.
 
-What matched: whether a built-app case leans on what the suite's stand-in shell answered before. Each script a case gives as `SHELL` reads its line as the fourth word or reads no line, and `shellName` calls each of them `zsh`, so each still gets the line there. The only programs given are `/usr/bin/true`, `/bin/sh` and the machine's own shell. `true` ignores its words, and the other two keep their names. The fixtures `sample-pane.sh`, `receiver.sh`, `basics-shell.sh` and `hangup-shell.sh` are run by their own path behind the stand-in, so what they read beside `$0` still stands there. `run-folder-hold-app.test.ts` and `daemon-stop-hangs.test.ts` start a daemon with no such stand-in, and their scripts read no line.
+What matched: the tests protect the change at the seams the phase record names, read as claims with the case each names. The round broke one more, the question whether a stray record of the earlier form is moved (`records-migration.ts`, in `rewrite`), and no case failed. It concerns a record whose only opener of the earlier form is one the reader now refuses, in a form a past release already moved, so no finding is opened for it.
+
+The choices of `trail/phases/phase-2.md`, judged as code: the longer fence left odd holds and stops short (finding 1). The bare fence as the only lower end holds for the end below a block and misses the block's own (finding 2). The opener behind words, the comment that ends inside a block, the headings by the same rule, the two bare fences around two blocks, `unplaced`, and the opener's word moved with a record hold as they stand. The step or the decision below a fence left open is read as S9 has it, and finding 2's fix refuses it again, as the base did.
+
+The rule changes stand in both editions of `docs/aicd.md` and `docs/architecture.md` with one meaning. An agent that follows the two definitions and the form writes a record both readers take, where it closes its fence of four with four (finding 1).
+
+`node apps/desktop/scripts/case-candidates.mjs --new 129da2945` printed seven lines, and each case stands:
+
+- `paired` by bodies, the four cases of `record-lines.test.ts` that hand a table to both readers: one helper asserts for all, and the four tables hold four scenarios, S8 to S11.
+- `paired` by titles, `chain-command-stages.test.ts:510` and `chain-gate.test.ts:564`: one drives the chain command in a pane, the other the daemon's chain, and each writes its own refusal.
+- `paired` by titles, `inspection-records.test.ts:50` and `:347`: one holds the gate's record and the other the inspection, by two writers.
+- `unasserted`, four lines, the same four cases of `record-lines.test.ts`: the assertions stand in `bothRead`, which each calls. With the fix of finding 2 in the clone, two of them failed.
+
+`node scripts/file-sizes-notice.mjs --grew 129da2945` named no file.
 
 Cases that drive another program:
-
-- `apps/desktop/test/login-shell-pane.test.ts` "starts claude from the PATH the shell's files set", "starts the file an alias names" and "runs a setup's command of more than one line": the read of what the pane's command wrote stands on that command having written it whole, shown reached by the wait for the file at line 37, which the command renames into place
-- `apps/desktop/test/role-bundle-app.test.ts` "is what the built daemon launches a Claude Code pane on the Owl Chain with": the creation of the work item stands on the lookup having answered, shown reached by the wait for System default's conversations at line 252; the read of the pane's note stands on the stand-in having written it whole, shown reached by the wait for the file at line 255, which is renamed into place; the read of the limit stands on the daemon having taken the status line, shown reached by the wait for the `accounts` message at line 271
-- `apps/desktop/test/daemon-files-app.test.ts` "opens a pane through the copy's node-pty that prints its line": the reads of the pane's note and its printed line stand on the pane having written both, shown reached by the waits at lines 169 and 170
-- `apps/desktop/test/daemon-creation-issues.test.ts` "says that the login shell gave no PATH where it gave none": the ask stands on the daemon being ready, shown reached by the wait for `ready`; the read of the sentence stands on the daemon's answer, shown reached by the wait for the error of that request
-- `apps/desktop/test/daemon-panes-setup.test.ts` "runs the setup's command with the work item's block": the read stands on the pane having printed its line, shown reached by the wait for that output, which is the case's assertion
-- none in `apps/desktop/test/login-shell.test.ts`, `apps/desktop/test/claude-in-shell.test.ts`, `apps/desktop/test/claude-adapter.test.ts`: a shell or a session the case starts and whose end it waits for, with the limit of finding 6; `apps/desktop/test/claude-in-shell-reads.test.ts`, `apps/desktop/test/claude-adapter-reads.test.ts`, `apps/desktop/test/hooks-commands.test.ts`, `apps/desktop/test/ready-setup-run.test.ts`: units called with values; `apps/desktop/test/gate.test.ts`: cases that moved out; `apps/desktop/test/built-app-gh.test.ts`: a comment; `apps/desktop/test/built-app.ts`, `apps/desktop/test/daemon-panes-claude.test.ts`, `apps/desktop/test/daemon-resume-cases.ts`: the name of a stand-in shell; `apps/desktop/test/pane-first-start.test.ts`, `apps/desktop/test/pane-memory.test.ts`, `apps/desktop/test/role-session-cases.ts`: the lookup's name
-
-One subject: `apps/desktop/src/daemon/daemon-pull-request.ts` holds the daemon's reads of and acts on a work item's pull request, and grew by the one line that imports `ShellPath`, while the read of the shell left it.
-
-One subject: `apps/desktop/test/built-app.ts` holds the start, the stand-ins and the end of a built app under a case, and grew by the name its stand-in shell takes.
-
-The lines of `node apps/desktop/scripts/case-candidates.mjs --new 20d5c14d2`:
-
-- `gated`, `apps/desktop/test/pane-first-start.test.ts:178`: the case stands. It needs an account folder only a person has, and the work changed its lookup's name alone.
-- `gated`, `apps/desktop/test/pane-memory.test.ts:258`: the case stands, for the same reason.
-- `paired`, `apps/desktop/test/pane-memory.test.ts:249` with `:258`: both stand. One is a named account's folder and the other the System default's, which the login shell names.
-- `unasserted`, `apps/desktop/test/daemon-panes-setup.test.ts:124`: the case stands. Its wait for `ports=41000/10/41000` is the assertion, and it fails by its bound where the line does not come.
-- `unasserted`, `apps/desktop/test/pane-memory.test.ts:258`: the case stands. `paneSaves` asserts, and the case gives it the folder.
+- `apps/desktop/test/chain-gate.test.ts` "gives the command `OWLERY_GATE_NOTES`, a file": the reads of the refusal, the file and the head stand on the stopped chain, shown reached by `c.chain(a.id, "stopped")` at 573; the second note at 579 stands on the same stop; the reads below stand on the chain at rest, shown reached by `again(c, a.id, "rested")` at 580
+- `apps/desktop/test/chain-gate-leftovers.test.ts` "are named in the failure of a pass whose record the reader refused": the reads stand on the stopped chain, shown reached by `c.chain(a.id, "stopped")` at 131
+- none in `apps/desktop/test/chain-command-gate-leftovers.test.ts`, `apps/desktop/test/chain-command-stages.test.ts`: the chain command, run to its end before each read; `apps/desktop/test/chain-standing.test.ts`: the reader of a head over files the case commits with git; `apps/desktop/test/left-steps.test.ts`, `apps/desktop/test/pr-check-folder.test.ts`, `apps/desktop/test/pr-check-writer.test.ts`, `apps/desktop/test/record-blocks.test.ts`, `apps/desktop/test/record-lines.test.ts`, `apps/desktop/test/round-record.test.ts`: the Python readers, each run to its end; `apps/desktop/test/closing-memo.test.ts`, `apps/desktop/test/decision-record-text.test.ts`, `apps/desktop/test/gate-failure-record.test.ts`, `apps/desktop/test/inspection-records.test.ts`, `apps/desktop/test/issue-record.test.ts`, `apps/desktop/test/met-findings.test.ts`, `apps/desktop/test/prerequisites-record.test.ts`, `apps/desktop/test/record-blocks-text.test.ts`, `apps/desktop/test/record-closes.test.ts`, `apps/desktop/test/records-migration-texts.test.ts`, `apps/desktop/test/role-bundle-frame.test.ts`: functions called with values
 
 ## Nits
 
@@ -275,22 +305,21 @@ The lines of `node apps/desktop/scripts/case-candidates.mjs --new 20d5c14d2`:
 
 | What | Location | Who answers |
 |---|---|---|
-| The whole suite, the layer app among it, and the repository-wide lint. The build labels them `unverified`, and the label is honest | `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/gaps.md` | the broad run: the broad gate |
-| The build's run on the real path, in which the built app opened a pane under fish, nushell, tcsh and zsh and the person's own `claude` drew its first screen. This round ran the lines with a stand-in and starts no `claude` of the person's | `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/trail/phases/phase-1.md` | the orchestrator, who has the build's record of it |
-| mksh and yash, which no run of the frame, the build or this round started. Both are handed the line as at the base | `apps/desktop/src/daemon/login-shell.ts:17` | nobody owes it: a shell of that name that fails is told by its own words |
+| The whole suite, the files of the built app, the lint and the typecheck, which the round did not run | `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/gaps.md` *Not verified* | the orchestrator's broad gate |
+| Whether S9 and H3 keep a block below a fence of three backticks left open as read, or give way to finding 2 | `agentory/threads/1798715304-what-owlery-reads-is-read-as-it-is-written/frame/design.md` *Data & interfaces* | the orchestrator |
 
 ## Probes
 
 | Command | Result |
 |---|---|
-| `node <probe>`: `findClaude` over aliases that hold a key as `setenv`, `set -x`, an option, JSON, a header, `export`, `env` and a value of two lines | The key stood in the sentence in the first five and was left out in the last three |
-| `node <probe>`: a `.zshrc` with `set -x`, an exported key and `exit 3`; then `stoppedLine(failedPass(…))` over a failed fix pass with the sentence of a tcsh alias | The key stood in the sentence, and the alias's key stood in the line of the next pass's prompt |
-| `node <probe>`: shell files that sleep 12 s, limit 2 s | `at the base:` the lookup answered after 12.0 s in zsh and bash and 2.0 s in fish, and tcsh refused at once; `at the target:` after 12.0 s in zsh, bash and tcsh and 2.0 s in fish. `loginPath` at the target gave `null` after the same times |
-| The same with `killSignal: "SIGKILL"` in both calls | 2.0 s in zsh, bash and tcsh, with "did not answer where claude is" and `null` |
-| `node <probe>`: `ShellPath` over a shell that exits with 1 once and answers after | `null`, then `null` again after the shell was mended, while `loginPath` gave the `PATH`. The base keeps its one promise the same way, by reading |
-| `node <probe>`: the setup line `set -x SETUP_MODE ci; echo "mode=[$SETUP_MODE]"` under fish | `at the base:` `mode=[ci]`, exit 0; `at the target:` `mode=[]`, exit 0 |
-| `node <probe>`: `/bin/ksh`, `claude` on `PATH` in a folder with no space, with one, and with a slash at the end of the `PATH`'s entry | Found; told as an alias; found. With finding 5's change all three were found |
-| `node <probe>`: `*Cases left out*` 1, a name fish holds and does not export | The name is not given and the exported one is, as the row says. Deferred, and nothing worked at the base |
-| `node <probe>`: `*Cases left out*` 2, elvish with `claude` on the daemon's own `PATH` and without | Found; "claude was not found by the login shell". As the row says |
-| `python3 <probe>`: `inLoginShell` under a pseudo-terminal in zsh, bash, tcsh, csh, fish and nushell, with a child that prints its process, its group, the foreground group and its signals, reads a line and takes Ctrl-C | In each the child was the pane's process and held the foreground, read the line and got the interrupt |
-| `node <probe>`: a `.zshrc` that ends in `exec fish`; a `.tcshrc` that aliases `exec` | Each told that the shell could not run what Owlery asked, with exit code 0 and no error |
+| The script above, `python3 -B` from the root of a clone at 129da2945, at the target, and at the target with the fixes | the table under it |
+| `roundRecordOf` bundled with `esbuild` at both commits, on the shape of text 1 and on a verifying round that quotes `confirms: round-1#2` | `at the base:` `ChainStop` at the line of the open fence, and `ChainStop` for the finding no line names. `at the target:` both accepted |
+| 3 sets of 100,000 generated texts through `record-blocks.ts#read` and `fields.py#read`, and their shown lines | 0 differ |
+| 40,000 generated round records through `readRoundRecord` and `round_read` | 0 differ |
+| 10,488 texts of the history through both readers of the base and of the target | no block differs, 30 texts lose a refusal, the two readers of the target agree on each |
+| 29,791 combinations of prose against `commonmark`, the base and the target | the counts under `## Confirmations`; 125 texts lose a block with no word that the base refused, 850 read one that Markdown shows as text and the base passed over |
+| Two bare lines of three tildes or more, or two longer fences left open, around a finding with its heading | `at the base:` the finding is passed over with no word. `at the target:` the same |
+| `node scripts/test-in-electron.mjs` over `record-lines`, `round-record`, `inspection-records`, `closing-memo`, `prerequisites-record` and `record-closes`, with the fixes of findings 1 and 3 in the clone | 103 passed of 103 |
+| The same over 14 files, with the fix of finding 2 as well | 8 failed of 348, each a case that has a block read below a fence of three backticks left open |
+| `records-migration.ts`, the question of `rewrite` asked of placed blocks alone, against `records-migration-texts.test.ts` and `records-migration.test.ts` | 18 passed of 18, so no case holds it |
+| 40,000 lines of fences that close none of each other through `read` | 2.4 s; a record of that shape is not to be expected |

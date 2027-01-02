@@ -10,8 +10,9 @@
 // `chain-pull-request-merge.test.ts`.
 import { afterEach, describe, expect, it } from "vitest";
 import { delegated, viewAt } from "./chain-delegated";
-import { clean, noted, roles, runSection } from "./chain-roles";
-import { PULL_REQUEST_URL, client, heldGit, stageWorld } from "./chain-run";
+import { WHOLE_TO_BRANCH, clean, noted, roles, runSection } from "./chain-roles";
+import { PULL_REQUEST_URL, client, heldGit, stageWorld, standing } from "./chain-run";
+import { chainEnds } from "./chain-stages";
 import { type Cleanups, commitsAfterMain, head } from "./chain-work-item";
 import { LEAVES } from "./cut-stages";
 import { branchOf, git } from "./repositories";
@@ -25,7 +26,21 @@ afterEach(async () => {
 /** The work item `Merged work` as `standing` builds it, which `chain-delegated.ts#delegated` starts its daemon on. */
 const mergedWork = world(() => stageWorld("built", ["Merged work"]));
 
+/** The work item `Cleared work` with the broad gate's run on record, whose chain ends at the inspector's verdict. */
+const gatedWork = world(() => stageWorld("gated", undefined, { route: WHOLE_TO_BRANCH }));
+
 describe("the chain of a work item whose inspector left a step for the person", () => {
+  it("sends that step in the first lists that show the chain at rest (#2281)", async () => {
+    // No read on the timer comes while the chain runs, so the lists hold what the chain's own acts read.
+    const { c, workItems } = await standing(cleanups, ["Cleared work"], { world: gatedWork, roleAdapter: roles({ inspector: (given) => `${LEAVES}\n${runSection(given)}` }), commitPollMs: 600_000 });
+    const { id } = workItems[0]!;
+    expect(await c.startChain(id)).toBe("done");
+    await chainEnds(c, id, "rested");
+    const sent = c.messages.flatMap((m) => (m.type === "inbox" ? m.workItems.filter((item) => item.id === id) : []));
+    const started = sent.findIndex(({ chain }) => chain?.state === "running");
+    expect(sent.slice(started).find(({ chain }) => chain?.state === "rested")?.steps).toMatchObject([{ does: "Publish the page.", state: "left", by: "inspector" }]);
+  });
+
   it("opens the pull request with the inspection cleared at its head and one inspector, holds the merge the person delegated by that step alone and while the mark's commit is made, and merges at the mark's commit once the chain has pushed it, with no second inspector (S1, S6, S13)", async () => {
     const { adapter, started } = noted(roles({ proofer: clean, inspector: (given) => `${LEAVES}\n${runSection(given)}` }));
     const stood = await delegated(cleanups, { world: mergedWork, roleAdapter: adapter });

@@ -129,7 +129,7 @@ function firstIn(names: string[], held: Set<string>): string | undefined {
  * the local branch of a candidate name; the local branch the checkout stands
  * on.
  */
-async function basesOf(repo: string, chosenBase?: ChosenBase): Promise<Pick<WorktreePlan, "localBases" | "remoteBases" | "defaultBase" | "defaultBranch">> {
+export async function basesOf(repo: string, chosenBase?: ChosenBase): Promise<Pick<WorktreePlan, "localBases" | "remoteBases" | "defaultBase" | "defaultBranch">> {
   const [refs, configured, remoteNames] = await Promise.all([
     // `%(HEAD)` is `*` on the line of the branch the checkout's `HEAD` names and a space on every other line, so this list also says which branch the checkout stands on.
     git(repo, ["for-each-ref", "--sort=-committerdate", "--format=%(HEAD) %(refname) %(symref)", "refs/heads", "refs/remotes"], BRANCH_OUTPUT_BYTES),

@@ -87,6 +87,8 @@ export const PATH_READERS = {
   "apps/desktop/test/hanging-read-process.ts": ["apps/desktop/test/stop-reads.test.ts"],
   "apps/desktop/test/held-stop-process.ts": ["apps/desktop/test/held-stop.test.ts"],
   "apps/desktop/src/daemon/held-stop-main.ts": ["apps/desktop/test/held-stop.test.ts"],
+  // A case bundles the chain command and runs it inside a sandbox, in a process of its own, whose imports are followed too.
+  "apps/desktop/src/daemon/chain-main.ts": ["apps/desktop/test/chain-command-gate-leftovers.test.ts"],
   // A case bundles the thread that reads the files git ignores, and starts it from the bundle.
   "apps/desktop/src/daemon/ignored-files-main.ts": ["apps/desktop/test/ignored-reads.test.ts"],
   "apps/desktop/scripts/test-in-electron.mjs": ["apps/desktop/test/launcher-list.test.ts", "apps/desktop/test/screen-lock.test.ts", "apps/desktop/test/suite-ended-runs.test.ts", "apps/desktop/test/suite-environment.test.ts", "apps/desktop/test/suite-folder-runs.test.ts", "apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/test-failures.test.ts", "apps/desktop/test/installed-electron.test.ts"],
@@ -95,6 +97,7 @@ export const PATH_READERS = {
   "apps/desktop/scripts/suite-turn.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/suite-line.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/suite-port.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
+  "apps/desktop/scripts/suite-spare.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/layers.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/launcher-words.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
   "apps/desktop/scripts/screen-lock.mjs": ["apps/desktop/test/suite-turn.test.ts", "apps/desktop/test/installed-electron.test.ts"],
@@ -140,8 +143,8 @@ export const PATH_READERS = {
     "apps/desktop/test/stage-models.test.ts",
     "apps/desktop/test/workflow.test.ts",
   ],
-  // A case reads every file of the daemon's sources as text, for the numbers of the contract's rules they cite.
-  "apps/desktop/src": ["apps/desktop/test/role-bundle-shared-skills.test.ts"],
+  // A case reads every file of the app's sources as text, for the numbers of the contract's rules they cite, and another for the one that starts `/bin/ps`.
+  "apps/desktop/src": ["apps/desktop/test/process-list.test.ts", "apps/desktop/test/role-bundle-shared-skills.test.ts"],
   "apps/desktop/role-bundle/docs/forms/the-rule-changes.md": ["apps/desktop/test/pr-check-records.test.ts"],
   // A configuration of the guards' cases, one of the slowed process's and one of the fixtures of the waits and the case that runs imports it by its absolute path, and the lister of the candidates reads it for its imports.
   "apps/desktop/vitest.config.mts": ["apps/desktop/test/layers.test.ts", "apps/desktop/test/reach-guard.test.ts", "apps/desktop/test/slowed-process.test.ts", "apps/desktop/test/tests-reading.test.ts", "apps/desktop/test/fixture-projects.ts", "apps/desktop/test/case-candidates.test.ts", "apps/desktop/test/case-candidates-new.test.ts"],
@@ -215,6 +218,7 @@ export const PATH_READERS = {
     "apps/desktop/test/pr-check-test-runner.test.ts",
     "apps/desktop/test/pr-check-writer.test.ts",
     "apps/desktop/test/record-blocks.test.ts",
+    "apps/desktop/test/record-lines.test.ts",
     "apps/desktop/test/record-texts.ts",
     "apps/desktop/test/records-check.test.ts",
     "apps/desktop/test/records-place-workflow-text.test.ts",

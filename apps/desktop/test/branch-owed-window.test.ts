@@ -9,8 +9,11 @@
 // item, so the load keeps it. Once the file `branched` stands beside it, it
 // sends the lists with the branch made and what git had not finished, and
 // once `finished` does, the lists with neither, and once `gone` does, those of
-// a branch that is gone (`WorkItem.branchGone`). When a daemon sends each is
-// `daemon-branch-making.test.ts`'s. The case stops only what it started: the
+// a branch that is gone (`WorkItem.branchGone`). It answers the window's read
+// of what a delete would lose, and the delete with a branch git did not say it
+// finished removing. When a daemon sends each is
+// `daemon-branch-making.test.ts`'s, and `daemon-branch-rename.test.ts`'s of
+// the delete. The cases stop only what they started: the
 // stand-in by the process it spawned, and the app through `BuiltApp.stop`.
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -18,7 +21,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { WorkItem } from "../src/shared/protocol-work-item";
+import type { WorkItem, WorkItemLoss } from "../src/shared/protocol-work-item";
 import { alive, BuiltApp, untilGone } from "./built-app";
 import { notEnded } from "./hanging-hook";
 import { LOGIN, PROJECT, SEARCH } from "./view-fixtures";
@@ -27,6 +30,9 @@ import { branchGoneSays } from "../src/daemon/renamed-branch";
 
 const OWED: WorkItem = { ...LOGIN, branch: null, ownsBranch: false, branchOwed: notEnded("switch") };
 const EARLIER: WorkItem = { ...SEARCH, branch: null, ownsBranch: false };
+const LOSS: WorkItemLoss = { branch: null, worktree: SEARCH.worktree, commits: [], commitCount: 0, uncommitted: [], uncommittedCount: 0, untracked: [], untrackedCount: 0, ignored: [], ignoredCount: 0, blocked: null, unreachable: false, stamp: "s" };
+/** What the stand-in says of the delete it carried out. */
+const REMOVED = `The branch owlery/search is gone, but git did not say that it finished: ${notEnded("branch")}.`;
 
 describe("a branch git did not finish making, in the built app", () => {
   let app: BuiltApp | undefined;
@@ -50,6 +56,7 @@ describe("a branch git did not finish making, in the built app", () => {
     const branched = { type: "inbox", ...lists, workItems: [{ ...OWED, branch: LOGIN.branch, ownsBranch: true, branchOwed: null, branchUnfinished: `${notEnded("switch")}.` }, EARLIER] };
     const finished = { type: "inbox", ...lists, workItems: [{ ...OWED, branch: LOGIN.branch, ownsBranch: true, branchOwed: null, branchUnfinished: null }, EARLIER] };
     const gone = { type: "inbox", ...lists, workItems: [{ ...OWED, branch: LOGIN.branch, ownsBranch: true, branchOwed: null, branchUnfinished: null, branchGone: branchGoneSays(LOGIN.branch ?? "", null) }, EARLIER] };
+    const removed = { ...gone, workItems: gone.workItems.slice(0, 1) };
     const script = join(folder, "daemon.cjs");
     writeFileSync(
       script,
@@ -62,7 +69,12 @@ describe("a branch git did not finish making, in the built app", () => {
          renameSync(join(dir, "port.tmp"), join(dir, "port"));
        });
        server.on("connection", (socket) => socket.on("message", (raw) => {
-         if (JSON.parse(String(raw)).type === "hello") socket.send(${JSON.stringify(JSON.stringify(ready))});
+         const { type, requestId, id } = JSON.parse(String(raw));
+         if (type === "hello") socket.send(${JSON.stringify(JSON.stringify(ready))});
+         if (type === "readLoss") socket.send(JSON.stringify({ type: "workItemLoss", requestId, id, loss: ${JSON.stringify(LOSS)} }));
+         if (type !== "deleteWorkItem") return;
+         socket.send(JSON.stringify({ type: "done", requestId, said: ${JSON.stringify(REMOVED)} }));
+         socket.send(${JSON.stringify(JSON.stringify(removed))});
        }));
        const lists = [["branched", ${JSON.stringify(JSON.stringify(branched))}], ["finished", ${JSON.stringify(JSON.stringify(finished))}], ["gone", ${JSON.stringify(JSON.stringify(gone))}]];
        setInterval(() => {
@@ -100,5 +112,16 @@ describe("a branch git did not finish making, in the built app", () => {
     expect(await window.evaluate<string[]>(shown)).toEqual([branchGoneSays(LOGIN.branch ?? "", null).replaceAll("`", "")]);
     // A person selects the command by it, in the face of a command, with no fence of backticks.
     expect(await window.evaluate<[string, boolean]>(`(() => { const code = document.querySelector("#view-detail .branch-owed code"); getSelection().selectAllChildren(code); const style = getComputedStyle(code); return [String(getSelection()), style.userSelect !== "none" && style.fontFamily !== getComputedStyle(code.parentElement).fontFamily]; })()`)).toEqual([command, true]);
+  });
+
+  it("says in the status line what git left of a delete whose dialog the answer closes, and keeps it there once the dialog has closed (#2080)", async () => {
+    const window = app as BuiltApp;
+    await window.click(`#repositories button[data-work-item="${String(EARLIER.id)}"]`, { button: "right" });
+    await window.until(`document.querySelector('[role="menu"]')`, "the work item's menu");
+    await window.evaluate(`[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((item) => item.textContent === "Delete").click()`);
+    await window.until(`document.getElementById("delete-dialog").open && !document.getElementById("delete-submit").disabled`, "the delete dialog with its loss read");
+    await window.click("#delete-submit");
+    await window.until(`document.querySelector('#repositories button[data-work-item="${String(EARLIER.id)}"]') === null`, "the work item's line gone after the answer");
+    expect(await window.evaluate<unknown[]>(`[document.getElementById("delete-dialog").open, document.getElementById("status").textContent]`)).toEqual([false, REMOVED]);
   });
 });

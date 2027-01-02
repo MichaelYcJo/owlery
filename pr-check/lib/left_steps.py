@@ -35,9 +35,9 @@ follows states the rule whole.
       regular file, holds at K every verdict block it holds at the parent,
       line for line and in the same order, and exactly one more after them.
 
-A step block and a verdict block are what `lib/fields.py` returns of the
-whole text, so a block inside a longer fence or a comment, one in a list item
-or below a line the reader cannot place, and one with a second `state:` line
+A step block is what `lib/fields.py` returns of the whole text, and a verdict
+block what `lib/inspection_runs.py` returns, so a block inside a longer fence or a comment, one in a list item
+or refused for where it stands, and one with a second `state:` line
 is none: an added line of it is a line that is no step's, and a mark in it is
 another change. A step's id is not read. A text whose bytes are not UTF-8 is
 not read, and K is then no such commit. A line ends at LF, CR or CRLF.
@@ -67,8 +67,8 @@ Texts are read as the bytes git holds, since the check's own `git` gives a
 CRLF as an LF. Each git command is built by `lib/gitcmd.py#argv`, and the
 reading writes nothing.
 
-Standard library only; it imports `fields` and `gitcmd` beside it, and
-`blocks` for the split of a text into lines.
+Standard library only; it imports `fields`, `gitcmd` and `inspection_runs`
+beside it, and `blocks` for the split of a text into lines.
 """
 
 import functools
@@ -80,6 +80,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blocks
 import fields
 import gitcmd
+import inspection_runs
 
 # The record of a work item's directory this module reads, and the file a
 # verdict stands in.
@@ -216,7 +217,7 @@ def change(before, after, name):
 def _verdicts(text):
     """The lines of each verdict block of an `inspection.md`."""
     lines = blocks.gfm_lines(text)
-    found = fields.read(text, fields.INSPECTION).blocks
+    found = inspection_runs.read(text).blocks
     return [lines[block.line - 1 : block.end] for block in found]
 
 

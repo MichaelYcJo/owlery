@@ -3,7 +3,7 @@ import { closeSync, fstatSync, openSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildOf, type Discovery, readDiscovery, readyOf } from "../daemon/discovery";
 import { HELD_EXIT, lookAtHold } from "../daemon/run-folder-hold";
-import { askHolder, doneBy, exists, heldBy, heldNow, outlived, silentSays, unknownHolder } from "./held-daemon";
+import { askHolder, DaemonStands, doneBy, exists, heldBy, heldNow, outlived, silentSays, unknownHolder } from "./held-daemon";
 
 /** Whether a daemon answers at this address with this token. */
 export async function answers(discovery: Discovery, timeoutMs = 1000): Promise<boolean> {
@@ -184,7 +184,7 @@ export async function ensureDaemon(runDir: string, daemonScript: string, timeout
     if (!asked) await passed(LOOK_MS);
   }
   const now = await heldNow(runDir);
-  throw new Error(now.by === "one" ? `${silentSays(now.holder?.pid)} See ${logFile}` : `the daemon did not start; see ${logFile}`);
+  throw now.by === "one" ? new DaemonStands(`${silentSays(now.holder?.pid)} See ${logFile}`, now.holder?.pid) : new Error(`the daemon did not start; see ${logFile}`);
 }
 
 /**

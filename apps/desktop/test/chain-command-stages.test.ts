@@ -92,7 +92,7 @@ describe("the chain command", () => {
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record review round 1", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
     expect(commitsAfterMain(on.repo).slice(1).map(({ body }) => body)).toEqual(Array.from({ length: 4 }, () => "AICD-Routing: 1795388700-greet"));
     expect(read(join(on.repo, DIRECTORY, "inspection.md"))).toContain(["Verdict: cleared", "built-by: the session", "inspected-by: agent-inspector", "model: owl-large", `rules: owlery ${VERSION}`, "workflow: owl-chain", "inspector: owl-chain", "```"].join("\n"));
-    expect(await on.said(["owed"])).toEqual({ step: "cleared", round: 1, commit: gate.head });
+    expect(await on.said(["owed"])).toEqual({ step: "cleared", round: 1, commit: gate.head, destination: "pull-request" });
     expect(await workItemInspection({ worktree: on.repo, branch: BRANCH, baseBranch: "main", baseCommit: on.main }, head(on.repo))).toEqual({ state: "cleared", commit: gate.head, why: null });
     expect(status(on.repo)).toEqual([]);
   });
@@ -514,8 +514,8 @@ describe("the chain command", () => {
     const round = await on.said(["owed"]);
     await on.said(["round", on.answer("round-1.md", clean(givenRound(read(round.prompt))))]);
     const before = head(on.repo);
-    writeFileSync(join(on.folder, "note"), "A note.\n<!-- hidden -->\n");
-    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the notes the broad gate's command left hold a line Owlery cannot read, line 2: the line begins with `<!--`, and a record carries no HTML comment: the check reads one as text, so delete the comment")}\n` });
+    writeFileSync(join(on.folder, "note"), "A note.\n```aicd\n");
+    expect(await on.run(["gate"])).toEqual({ code: 1, out: "", err: `${stoppedSays("gate", 1, "the notes the broad gate's command left hold a line Owlery cannot read, line 2: the block opened here has no closing line above the next block or the end of the file: end it with a line of three backticks")}\n` });
     expect(head(on.repo)).toBe(before);
     expect(existsSync(join(on.repo, DIRECTORY, "trail/gate.md"))).toBe(false);
 
@@ -753,7 +753,7 @@ describe("the chain command", () => {
     expect(inspection).toMatchObject({ step: "inspection", round: 0, run: 1, commit: gate.head });
     expect(read(inspection.prompt)).toContain("\n- The round records: none, since the work item's route takes no review round\n");
     await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
-    expect(await on.said(["owed"])).toEqual({ step: "cleared", round: 0, commit: gate.head });
+    expect(await on.said(["owed"])).toEqual({ step: "cleared", round: 0, commit: gate.head, destination: "pull-request" });
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "chore: declare the work item's routing", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
   });
 
@@ -778,7 +778,7 @@ describe("the chain command", () => {
     expect(inspection).toMatchObject({ step: "inspection", round: 0, run: 1, commit: gate.head, agent: "owlery:inspector" });
     await on.said(["inspect", on.answer("inspection-1.md", runSection(givenInspection(read(inspection.prompt)))), "--inspected-by", "agent-inspector", "--model", "owl-large"]);
     expect(read(join(on.repo, DIRECTORY, "inspection.md"))).toContain(["Verdict: cleared", "built-by: the session", "inspected-by: agent-inspector", "model: owl-large", `rules: owlery ${VERSION}`, "workflow: alone", "inspector: owl-chain", "```"].join("\n"));
-    expect(await on.said(["owed"])).toEqual({ step: "cleared", round: 0, commit: gate.head });
+    expect(await on.said(["owed"])).toEqual({ step: "cleared", round: 0, commit: gate.head, destination: "pull-request" });
     const item = { worktree: on.repo, branch: BRANCH, baseBranch: "main", baseCommit: on.main };
     expect(await workItemInspection(item, head(on.repo), workflowReader(BUNDLE))).toEqual({ state: "cleared", commit: gate.head, why: null });
     expect(commitsAfterMain(on.repo).map(({ subject }) => subject)).toEqual(["feat: greet", "feat: run the workflow alone", "chore: declare the work item's routing", "chore: record the broad gate's run", "chore: record the inspector's verdict"]);
@@ -925,7 +925,7 @@ describe("the chain command", () => {
     expect(readDecisionRecord(read(join(on.repo, DIRECTORY, "decisions.md"))).steps).toMatchObject([
       { id: 1, does: "Look at the work: the orchestrator judged that your eye decides it is done, so no review round, broad gate or inspection runs.", how: "Read the greeting in `feature.txt`.", grounds: "Done is the person's eye.", by: "orchestrator", state: "left" },
     ]);
-    expect(await on.said(["owed"])).toEqual({ step: "reviewed", round: 0 });
+    expect(await on.said(["owed"])).toEqual({ step: "reviewed", round: 0, destination: "pull-request" });
     expect(status(on.repo)).toEqual([]);
 
     const review = await commandOn(cleanups, { world: greetWork, env: { OWLERY_ROUTE: LEFT } });

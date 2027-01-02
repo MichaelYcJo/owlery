@@ -36,13 +36,16 @@ import { sayingWhatStood } from "./screenshots-rest";
 import { settleViews } from "./screenshots-settle";
 import { publishDraftViews } from "./screenshots-publish-draft";
 import { recordsViews } from "./screenshots-records";
-import { keepNoneReady, ownNone, ownSettings, readySettings } from "./screenshots-ready";
+import { idleMergeSettings, keepNoneReady, noMerges, ownNone, ownSettings, readySettings } from "./screenshots-ready";
 import { TAKEN_READY_SAYS } from "../src/renderer/view/facts";
 import type { DaemonView } from "./screenshots-daemon";
 import type { FilterView } from "./screenshots-filter";
 import type { HeldView } from "./screenshots-held";
 import type { MergeLeftView } from "./screenshots-merge-left";
+import type { BoardView } from "./screenshots-board";
+import type { PathView } from "./screenshots-path";
 import type { SubmoduleView } from "./screenshots-submodule";
+import type { RenameWaitsView } from "./screenshots-rename-waits";
 import type { WaitView } from "./screenshots-wait";
 import type { UpdateView } from "./screenshots-update";
 import { checkViews } from "./screenshots-check";
@@ -105,6 +108,8 @@ const ACCOUNT_NAMES = `[...document.querySelectorAll("#accounts-list li")].map((
 /** Round 1's own line on the sheet, in its round's part, and the expression that reads it. */
 const ROUND_ONE_SELECTOR = `#back .round .stage[data-line="round 1"]`;
 const ROUND_ONE = `document.querySelector(${JSON.stringify(ROUND_ONE_SELECTOR)})`;
+/** The strip of the path stands in the view: its answer comes after the view does, and makes the column longer. */
+const PATH_DRAWN = `document.querySelector("#view-detail .approval .path-strip .path-node") !== null`;
 /** The roles of the places the view's approval line holds, in its order, with commas between them. */
 const ROLES_DRAWN = `[...document.querySelectorAll("#view-detail section.approval .place")].map((place) => place.dataset.role).join()`;
 /** The roles of the places of the view's approval line drawn skipped, in its order, with commas between them: each carries the state `skipped` on its place and on its mark, notes "Skipped", says "<Role>: Skipped" in its mark's words and is no button (H1 of #1223). */
@@ -169,12 +174,12 @@ const rightPress = async (selector: string, at: "middle" | "bottom left"): Promi
 };
 
 /** Presses the item of the open menu that says `label`. */
-const pressMenuItem = async (label: string): Promise<void> => {
+export const pressMenuItem = async (label: string): Promise<void> => {
   await app.evaluate(`(() => { for (const item of document.querySelectorAll('${MENU} [role="menuitem"]')) item.toggleAttribute("data-pressed-here", item.textContent === ${JSON.stringify(label)}); })()`);
   await app.click(`${MENU} [role="menuitem"][data-pressed-here]`);
 };
 /** Opens the menu of the sidebar's line a selector finds, by a press of the right button in its middle. */
-const openMenu = async (id: number): Promise<void> => {
+export const openMenu = async (id: number): Promise<void> => {
   await rightPress(await lineInSight(id), "middle");
   await app.until(`document.querySelector('${MENU}')`, "the work item's menu");
 };
@@ -225,7 +230,7 @@ const publishDraft = publishDraftViews(() => show.drafts());
 const recordsEarlier = recordsViews(() => show.inbox());
 const adoptions = adoptionViews(() => show.inbox(), writeAccepted);
 
-export const show: Record<Exclude<View, UsageView | UpdateView | DaemonView | HeldView | MergeLeftView | WaitView | SubmoduleView | FilterView>, () => Promise<void>> = {
+export const show: Record<Exclude<View, UsageView | UpdateView | DaemonView | HeldView | MergeLeftView | WaitView | SubmoduleView | FilterView | PathView | BoardView | RenameWaitsView>, () => Promise<void>> = {
   summary: async () => {
     await app.click("#nav-summary");
     // The window chooses the summary's work items once, after a load, so a wrong choice stays, and the failure says what it chose.
@@ -467,12 +472,12 @@ export const show: Record<Exclude<View, UsageView | UpdateView | DaemonView | He
     await openLine(BUILDING_ID);
     await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(BUILDING)} && ${ROLES_DRAWN} === "framer,crafter,proofer,inspector" && document.querySelector('${place("crafter")} .note')?.textContent === "Failed" && [...document.querySelectorAll("#view-detail section.approval .under")].some((line) => line.textContent === ${JSON.stringify(`Crafter: ${BUILD_FAILURE.charAt(0).toUpperCase()}${BUILD_FAILURE.slice(1)}.`)}) && document.querySelector("#view-detail section.steps li.step .how")?.textContent === ${JSON.stringify(BUILDING_STEP.how)} && document.querySelector("#view-detail section.decisions li.decision")?.matches(".heavy") && document.querySelector("#view-detail section.decisions li.decision .kind")?.textContent === "Chosen, easiest to undo" && document.querySelector("#view-detail section.decisions li.decision .heavy")?.textContent === ${JSON.stringify(`Heavy: ${BUILDING_HEAVY.heavy}`)}`, `the view of ${BUILDING}, its approval line marking the crafter's place failed with the build's failure under it, its step left with its command, and its heavy decision first under the decisions with "Heavy:" and its reason`);
     // The opening brings the heavy decision into sight, once for the page, so the column is scrolled for each theme until the closed list of the kept findings under the decisions is the last thing in it, with the decision, the step and the approval line above it.
-    await app.until(`document.querySelector("#view-detail section.kept h3 .sum")?.textContent === "2" && document.querySelector("#view-detail section.kept li") === null`, "the list of the two kept findings, closed");
+    await app.until(`document.querySelector("#view-detail section.kept h3 .sum")?.textContent === "2" && document.querySelector("#view-detail section.kept li") === null && ${PATH_DRAWN}`, "the list of the two kept findings, closed, and the strip of the path");
     await app.evaluate(`document.querySelector("#view-detail section.kept").scrollIntoView({ block: "end" })`);
   },
   "kept-findings": async () => {
     await openLine(BUILDING_ID);
-    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(BUILDING)} && document.querySelector("#view-detail section.kept h3 button") !== null`, `the view of ${BUILDING} with its kept findings`);
+    await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(BUILDING)} && document.querySelector("#view-detail section.kept h3 button") !== null && ${PATH_DRAWN}`, `the view of ${BUILDING} with its kept findings and the strip of its path`);
     await app.evaluate(`document.querySelector("#view-detail section.kept").scrollIntoView({ block: "end" })`);
     await app.click("#view-detail section.kept h3 button");
     await app.until(`document.querySelectorAll("#view-detail section.kept li .copy-issue").length === 2`, "the two kept findings, each with its press");
@@ -604,6 +609,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | DaemonView | He
   },
   settings: () => readySettings(show.inbox, openSettings),
   "settings-setup": () => ownSettings(show.inbox, openSettings),
+  "settings-merges": () => idleMergeSettings(show.inbox, openSettings),
   accounts: async () => {
     await show.inbox();
     await app.click("#accounts-button");
@@ -879,6 +885,10 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
   "settings-setup": async () => {
     await leave.settings?.();
     await ownNone();
+  },
+  "settings-merges": async () => {
+    await leave.settings?.();
+    await noMerges();
   },
   accounts: async () => {
     await app.click("#accounts-close");

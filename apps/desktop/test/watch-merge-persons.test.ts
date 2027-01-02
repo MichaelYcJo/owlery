@@ -12,7 +12,7 @@
 // `merge-holds.test.ts` and `merge-queue.test.ts`, what a failed read keeps of
 // it in `pull-request-watch.test.ts`, and what is told of it in
 // `merge-left.test.ts`.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -284,7 +284,9 @@ describe("two sentences that said something untrue of the merge", () => {
     await firstRead(w);
     const draft = "The pull request is a draft, and Owlery merges none until it is marked ready for review.";
     expect(line(w)).toMatchObject({ held: draft, personHold: "draft" });
-    const end = failingGit(w.made.base, 'case "$*" in *inspection.md*) fails ;; esac; if [ "$*" = "cat-file --batch" ]; then given=$(cat); case "$given" in *inspection.md*) fails ;; esac; printf \'%s\\n\' "$given" | "$real" "$@"; exit; fi');
+    // The first read kept what the head holds of the records (`commit-files.ts`). A `.git` file of another time is another worktree to it, so the reads below ask git for the list again, which fails, as does each call that names the inspection.
+    utimesSync(join(w.first.worktree, ".git"), 1, 1);
+    const end = failingGit(w.made.base, 'case "$*" in "ls-tree -r -t "*|*inspection.md*) fails ;; esac; if [ "$*" = "cat-file --batch" ]; then given=$(cat); case "$given" in *inspection.md*) fails ;; esac; printf \'%s\\n\' "$given" | "$real" "$@"; exit; fi');
     const unread = `Owlery could not read the clone for the merge, so it does not merge the pull request: fatal: the disk is gone. ${READS_AGAIN}`;
     expect(await readAgain(w, 1)).toMatchObject({ held: `${draft}${LAST_READ_FAILED}${unread}`, personHold: "draft" });
     w.gh.unset("draft-1");

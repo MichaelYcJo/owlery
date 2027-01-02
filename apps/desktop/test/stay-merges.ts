@@ -9,6 +9,7 @@ import type { DaemonOptions } from "../src/daemon/daemon";
 import type { IdleCause, Wait } from "../src/daemon/stay";
 import type { PullRequest } from "../src/shared/protocol-github";
 import type { client, standing } from "./chain-run";
+import { untilStored } from "./chain-stages";
 import { NOW } from "./chain-work-item";
 import { until } from "./waits";
 
@@ -44,5 +45,5 @@ export async function leaves(run: Run, ...ids: number[]): Promise<void> {
 export const pullRequests = ({ runDir }: Run): (PullRequest | null)[] => (JSON.parse(readFileSync(join(runDir, "repositories.json"), "utf8")) as { repositories: { workItems: { pullRequest: PullRequest | null }[] }[] }).repositories[0]!.workItems.map(({ pullRequest }) => pullRequest);
 /** The states of those pull requests. */
 export const stored = (run: Run): (string | undefined)[] => pullRequests(run).map((pullRequest) => pullRequest?.state);
-/** Waits for the first time the daemon asks to exit. */
-export const exit = (exits: IdleCause[]): Promise<true> => until(() => (exits.length > 0 ? true : undefined), "the daemon's own request to exit");
+/** Waits for the first time the daemon asks to exit, after whatever steps the chains of its store take until then. */
+export const exit = ({ d }: Pick<Run, "d">, exits: IdleCause[]): Promise<true> => untilStored(d, () => (exits.length > 0 ? true : undefined), "the daemon's own request to exit");

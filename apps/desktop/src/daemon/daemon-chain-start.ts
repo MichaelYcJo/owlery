@@ -14,7 +14,6 @@
 // root (`daemon.ts#Daemon`) builds it once, and passes it by name the state
 // it reads that other subjects share and the acts of other subjects it calls
 // (`ChainStartUses`). What it alone reads and writes stands here.
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { WebSocket } from "ws";
@@ -25,9 +24,9 @@ import type { Chain, ChainStage } from "../shared/protocol-chain";
 import { type BatchItem, type RequestBatch, holdsBatch, requestBatch } from "../shared/batch";
 import type { RoleAdapter } from "./adapters/adapter";
 import { type ChainBase, recordedBase, whyNoBase, whyTookUnmerged } from "./chain/standing";
-import { cutStageRuns } from "./chain/store";
 import { dropsStood, whyStartStops } from "./planted-gitlinks-kept";
-import { READING_SAYS } from "./chain/says";
+import { endCut, stageGroupStands } from "./cut-stage-end";
+import { READING_SAYS, cutStandsSays, stageName } from "./chain/says";
 import { type RefusedStart, cutEnded, cutEntry, cutStage, refusalStored, restartsFrom, withoutCutLive } from "./chain-restart";
 import type { Alone } from "./chain-turn";
 import { ChainRuns, type RefusalEnds, type StartRefusal, StartRefused, type StartWait, StartWaits, pressOffered, refusalEnds, whyNoStart } from "./chain-start-refusal";
@@ -67,22 +66,19 @@ export function baseReads(item: Pick<StoredWorkItem, "worktree" | "baseBranch">,
   return readsAt(worktree, baseBranch === null || stands === null || stands.base === null ? undefined : { name: baseBranch, commit: stands.base });
 }
 
-/** How long the daemon waits, after `SIGTERM`, for the process group of a stage the daemon before it cut to end, and then again after `SIGKILL`, where the options name no time (`resumeCut`). */
+/** How long the daemon waits, after `SIGTERM`, for the process group of a stage the daemon before it cut to end, and then again after `SIGKILL`, where the options name no time (`endsCutStage`). */
 const CUT_WAIT_MS = 10_000;
 
 /** Why a chain does not start for the merge of the base once the person took back the merge that was held on the base. */
 export const MERGE_TAKEN_BACK = "You took the merge of the pull request back, so Owlery merges nothing into the branch for it.";
 
-/** How often the daemon asks whether a cut stage's process group has ended. */
-const CUT_POLL_MS = 50;
-
-/** A stage without its process id and its session: one the daemon's end cut, whose process has ended or is another's. It keeps the files another program runs that it names, which no decision names yet (`run-files-kept.ts`). */
+/** A stage without its process id, the mark of the Mac's start beside it and its session: one the daemon's end cut, whose process has ended or is another's. It keeps the files another program runs that it names, which no decision names yet (`run-files-kept.ts`). */
 function withoutProcess(stage: ChainStage): ChainStage {
-  const { pid: _pid, session: _session, ...rest } = stage;
+  const { pid: _pid, boot: _boot, session: _session, ...rest } = stage;
   return rest;
 }
 
-/** A stage without what it holds only while it works, its process id, its session and the files another program runs that it names: one that ended. */
+/** A stage without what it holds only while it works, its process id with the mark of the Mac's start, its session and the files another program runs that it names: one that ended. */
 export function withoutLive(stage: ChainStage): ChainStage {
   const { runFiles: _runFiles, ...rest } = withoutProcess(stage);
   return rest;
@@ -115,6 +111,8 @@ export interface ChainStartUses {
   accountsSubject: Pick<AccountsSubject, "loggedUsage">;
   /** What the daemon holds of the records of a work item whose folder is gone by hand (`daemon-record.ts#RecordSubject.heldWithoutFolder`). */
   heldWithoutFolder: RecordSubject["heldWithoutFolder"];
+  /** Reads a work item's records for the lists and writes their times (`daemon-record.ts#RecordSubject.readRecord`, `#flushTimes`). */
+  readsRecord: (held: Held) => void;
   /** Sends every client the lists, after any change of a work item. */
   broadcastInbox: () => void;
   /** Sends one client a message. */
@@ -147,6 +145,7 @@ export class ChainStartSubject {
   private readonly workItems: ChainStartUses["workItems"];
   private readonly accountsSubject: ChainStartUses["accountsSubject"];
   private readonly heldWithoutFolder: ChainStartUses["heldWithoutFolder"];
+  private readonly readsRecord: ChainStartUses["readsRecord"];
   private readonly broadcastInbox: ChainStartUses["broadcastInbox"];
   private readonly send: ChainStartUses["send"];
   private readonly queueChange: ChainStartUses["queueChange"];
@@ -165,6 +164,7 @@ export class ChainStartSubject {
     this.workItems = uses.workItems;
     this.accountsSubject = uses.accountsSubject;
     this.heldWithoutFolder = uses.heldWithoutFolder;
+    this.readsRecord = uses.readsRecord;
     this.broadcastInbox = uses.broadcastInbox;
     this.send = uses.send;
     this.queueChange = uses.queueChange;
@@ -358,7 +358,10 @@ export class ChainStartSubject {
    * every other start, a person's press and a read of the watch among them,
    * it is left and refuses the start, since the person may have resolved it
    * (#1738). A merge a person started under way is left at each, which
-   * `whyNoChain` refuses the start on. Before any of this, a chain that
+   * `whyNoChain` refuses the start on. Before anything else, what a stage the
+   * daemon's end cut left is ended (`endsCutStage`), and the start is refused
+   * while something of it still stands, which the chain's newest stage says by
+   * the process id it keeps. Before the merge is read too, a chain that
    * stopped on a repository a stage planted in the worktree starts by a
    * person's word alone, and a worktree a stage that the daemon's end cut
    * left is read for one (`planted-gitlinks-kept.ts#whyStartStops`): the
@@ -375,6 +378,10 @@ export class ChainStartSubject {
     await this.words.get(worktree);
     // The start reads whether the chain can start and stores it running inside the worktree's turn, so no act of the person's, such as a save, a send of line comments or a press that opens the pull request, takes the turn between the read that finds nothing running and the chain's entry into `chains`. None of `whyNoChain`'s reads waits for that turn.
     const started = (this.wordCommits.get(worktree) ?? Promise.resolve()).then(async () => {
+      // One worktree does not hold two agents, and nothing is written in it beside what a cut stage left at work.
+      const cut = this.chains.has(workItemId) ? undefined : this.store.workItem(workItemId);
+      const stands = cut === undefined || cutStage(cut.item.chain)?.pid === undefined ? null : await this.endsCutStage(cut);
+      if (stands !== null) throw new StartRefused({ says: stands, ends: "person" });
       // The take-back of a merge stages what stands, so what a cut stage planted is read before it.
       const item = this.store.workItem(workItemId)?.item;
       const planted = item === undefined || this.chains.has(workItemId) ? null : await whyStartStops(this.options.runDir, item, byPerson);
@@ -604,6 +611,8 @@ export class ChainStartSubject {
   async bringUpRefused(workItemId: number): Promise<RefusalEnds | null> {
     const item = this.store.workItem(workItemId)?.item;
     if (item !== undefined && this.workItems.paneStageOf(item) !== null) return "itself";
+    const cut = cutStage(item?.chain);
+    if (cut?.pid !== undefined && stageGroupStands(cut.pid, cut.boot)) return "person";
     try {
       if (!this.chains.has(workItemId)) await this.takeBackHanded(workItemId, false);
       const why = await this.whyNoChain(workItemId);
@@ -693,16 +702,10 @@ export class ChainStartSubject {
    * `running` (`RepositoryStore#cutAtLoad`), whoever started it. Its run
    * takes the queue of changes at the daemon's start, so nothing starts after
    * the close. Where the chain's newest stage is the one the load read as
-   * cut (`chain-restart.ts#cutStage`), the stage is given what
-   * `chain-restart.ts` decides it is owed, in this order: its process, where
-   * the stage stored one and it is still the stage's own, is ended
-   * (`chain-restart.ts#cutEnded`, `endCut`); the ledger entry
-   * `chain-restart.ts#cutEntry` gives is written, with what the log of the
-   * stage's session then says it used (`daemon-accounts.ts#AccountsSubject.loggedUsage`),
-   * unless the daemon before this one, which may still be closing, wrote the
-   * stage's entry meanwhile (`ledger.ts#Ledger.addLater`);
-   * and the stage keeps neither its process id nor its session
-   * (`chain-restart.ts#withoutCutLive`). The chain then starts, and
+   * cut (`chain-restart.ts#cutStage`), what it left is ended and entered in
+   * the ledger first (`endsCutStage`), and where something of it still stands
+   * the chain is stored `stopped` with the sentence that says so. Otherwise
+   * the chain starts, and
    * its run finishes the commit of that stage's record where the end cut it
    * there (`cut-commit.ts#finishCut`), and reads the step owed from the records. A chain that no longer
    * reads `stopped`, and a work item nothing runs in
@@ -718,17 +721,10 @@ export class ChainStartSubject {
     const held = this.store.workItem(workItemId);
     const chain = held?.item.chain;
     if (!held || chain?.state !== "stopped") return;
-    const cut = cutStage(chain);
-    if (cut !== undefined) {
-      const ended = await cutEnded(cut, (pid, startedAt) => this.endCut(pid, startedAt));
-      const entry = await cutEntry(cut, { workItemId, repo: held.repository.folder, branch: held.item.branch }, { entries: () => this.ledger.read(workItemId, held.item.createdAt).entries, ended, now: () => (this.options.now ?? Date.now)(), logged: ({ id, account }) => this.accountsSubject.loggedUsage(account?.id ?? null, id) });
-      if (entry !== null) await this.ledger.addLater(workItemId, Promise.resolve(entry));
-      // The stage's process is ended or is another's, so its id and its session are kept no longer. The write is no stop of the chain, which keeps its request.
-      const bare = withoutCutLive(this.store.workItem(workItemId)?.item.chain, cut, withoutProcess);
-      if (bare !== null) this.store.setWorkItem(workItemId, { chain: bare });
-    }
+    const stands = await this.endsCutStage(held);
     if (this.closed || this.workItems.whyNoRun(workItemId) !== null) return;
     try {
+      if (stands !== null) throw new Error(stands);
       await this.beginChain(workItemId, held.item.worktree, false, null, null, true);
     } catch (error) {
       this.storeRefusal(workItemId, "cut", error);
@@ -737,52 +733,34 @@ export class ChainStartSubject {
   }
 
   /**
-   * Ends the process group a cut stage stored the id of, where it still
-   * runs and is the stage's own (`chain/store.ts#cutStageRuns`, read from
-   * `ps -o lstart=` under the C locale): `SIGTERM` to the group, a wait of
-   * `cutWaitMs` for the group's end, then `SIGKILL` and the same wait. A
-   * process that is not shown to be the stage's own is left alone. It
-   * gives whether it signalled the group. A daemon that closes meanwhile
-   * waits no longer.
+   * Ends what the chain's newest stage left where the daemon's end cut it and
+   * it still stores its process's id (`cut-stage-end.ts#endCut`), and gives
+   * null once nothing of it stands, or else the sentence that says why
+   * nothing starts beside it, which the log names too. The ledger entry
+   * `chain-restart.ts#cutEntry` gives is written in both, with what the log of the
+   * stage's session then says it used (`daemon-accounts.ts#AccountsSubject.loggedUsage`),
+   * unless the daemon before this one, which may still be closing, wrote the
+   * stage's entry meanwhile (`ledger.ts#Ledger.addLater`). The stage keeps its
+   * process's id and its session while something of it stands, so each later
+   * start asks again, and neither once nothing does
+   * (`chain-restart.ts#withoutCutLive`).
    */
-  private async endCut(pid: number, startedAt: number): Promise<boolean> {
-    const printed = await new Promise<string | null>((resolve) => {
-      execFile("/bin/ps", ["-o", "lstart=", "-p", String(pid)], { env: { ...process.env, LC_ALL: "C" }, encoding: "utf8" }, (error, stdout) => {
-        // ps exits with 1 and prints nothing for a process that does not run; any other end is a start it could not read.
-        resolve(error !== null && error.code === 1 && stdout.trim() === "" ? null : stdout);
-      });
-    });
-    if (!cutStageRuns(printed, startedAt)) return false;
-    const signal = (name: NodeJS.Signals): void => {
-      try {
-        // The negative id names the group the stage's process leads.
-        process.kill(-pid, name);
-      } catch {
-        // The group is gone already.
-      }
-    };
-    const gone = (): boolean => {
-      try {
-        process.kill(-pid, 0);
-        return false;
-      } catch (error) {
-        return (error as NodeJS.ErrnoException).code === "ESRCH";
-      }
-    };
-    const waitMs = this.options.cutWaitMs ?? CUT_WAIT_MS;
-    const ends = async (): Promise<boolean> => {
-      for (const until = Date.now() + waitMs; !gone(); ) {
-        if (this.closed || Date.now() >= until) return false;
-        await new Promise((resolve) => setTimeout(resolve, CUT_POLL_MS));
-      }
-      return true;
-    };
-    signal("SIGTERM");
-    if (!(await ends())) {
-      signal("SIGKILL");
-      await ends();
+  private async endsCutStage(held: Held): Promise<string | null> {
+    const { id: workItemId, chain, branch, createdAt } = held.item;
+    const cut = cutStage(chain);
+    if (cut === undefined) return null;
+    const { signalled, stands } = await cutEnded(cut, (pid, startedAt) => endCut(pid, startedAt, { boot: cut.boot, waitMs: this.options.cutWaitMs ?? CUT_WAIT_MS, closed: () => this.closed }));
+    const entry = await cutEntry(cut, { workItemId, repo: held.repository.folder, branch }, { entries: () => this.ledger.read(workItemId, createdAt).entries, ended: signalled, now: () => (this.options.now ?? Date.now)(), logged: ({ id, account }) => this.accountsSubject.loggedUsage(account?.id ?? null, id) });
+    if (entry !== null) await this.ledger.addLater(workItemId, Promise.resolve(entry));
+    if (stands !== null) {
+      // A close cuts the wait for the group's end short, and the next daemon asks again.
+      if (!this.closed) console.error(`the process group ${String(cut.pid)} of a stage of work item ${String(workItemId)} that the daemon's end cut still stands, so nothing starts beside it: ${stands}`);
+      return cutStandsSays(stageName(cut.kind, cut.round), cut.pid ?? 0);
     }
-    return true;
+    // The write is no stop of the chain, which keeps its request.
+    const bare = withoutCutLive(this.store.workItem(workItemId)?.item.chain, cut, withoutProcess);
+    if (bare !== null) this.store.setWorkItem(workItemId, { chain: bare });
+    return null;
   }
 
   /**
@@ -927,8 +905,10 @@ export class ChainStartSubject {
 
   /**
    * Stores a work item's chain and sends every client the lists that carry
-   * it. The store holds the chain whether or not its file was written, and
-   * the log then says so. Where `request-hold.ts#leavesAtStop` says the work
+   * it. A chain that does not run has the work item's records read once it is
+   * stored, so the lists that carry its end carry what its last stage wrote: a decision,
+   * a question or a step. The store holds the chain whether or not its file
+   * was written, and the log then says so. Where `request-hold.ts#leavesAtStop` says the work
    * item leaves its request, from the chain and the work item as the store
    * held it before this write, with its batch read as `batch.ts#holdsBatch`
    * of `batchItemOf`, the same write gives it a request of its own
@@ -942,6 +922,9 @@ export class ChainStartSubject {
     } catch (error) {
       console.error(`the chain of work item ${String(workItemId)} was not written: ${error instanceof Error ? error.message : String(error)}`);
     }
+    // After the write, since the step a merged work item owes the person over a question shows only where the store holds no running chain (`unruled-questions.ts`).
+    const ended = chain.state === "running" ? undefined : this.store.workItem(workItemId);
+    if (ended !== undefined) this.readsRecord(ended);
     this.broadcastInbox();
   }
 }

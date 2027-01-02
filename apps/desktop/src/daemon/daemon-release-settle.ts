@@ -26,13 +26,14 @@
 // settle (`frame/plan.md` *Alternatives considered* row 19).
 import { type Release, releaseMergeOf } from "../shared/protocol-release";
 import { type SettleJudgment, type SettleJudgments, madeOf } from "./daemon-release-settle-judgment";
-import { viewPullRequest } from "./github";
+import { type GitHubCli, viewPullRequest } from "./github";
 import type { MergeCalls } from "./merge-end";
 import type { MergeTurns } from "./merge-turns";
 import type { CloseWorkItem, OpenPullRequest } from "./release-close";
 import { type CloseWait, type Learnt, closeWait, waitOf } from "./release-close-stops";
 import { type HoldMove, settleHold } from "./release-hold";
-import { delegatedMerge } from "./release-merge";
+import { type DelegatedMerge, delegatedMerge } from "./release-merge";
+import { ReleaseLeft } from "./release-removal";
 import { type SignatureTries, SignatureStop, type SigningStep } from "./release-signature-tries";
 import { movesOf, settleBody, settleBranch, settleMergeOwed, settleSays, settleStep, settleSubject, settleTitle, workMerged } from "./release-settle";
 import { type JudgmentShape, type SettleBranchEnd, type SettlePullRequest, type SettleReach, findSettlePullRequest, openSettlePullRequest, pushSettle, readSettleBranch, readSettleHead } from "./release-settle-github";
@@ -54,7 +55,7 @@ export interface SettleFacts {
   personMerges: string | null;
 }
 
-/** Where the settle reaches git and `gh`, with the turns of the merges into each base, which Owlery's merge of the settle's pull request takes its turn from (`merge-turns.ts`, #1107's G9), `signatures`, the tries to sign the settles' commits where the person's git signs them (`release-signature-tries.ts`, #2065), with `commitLimitMs`, how long one signature may take where it is not five minutes, `calls`, the calls of the close's merges that no read has found merged (`merge-end.ts`, #1641), and `hold`, which tells the close what the read moves the release's hold on the merges into its branch to (`release-hold.ts#settleHold`, #1739's H1): a hold that begins is stored before it returns, and one that the settle's closed pull request lifts the close lifts after the settle's steps, where it waits for something that settle would bring (`release-hold.ts#liftsHold`, #1837's H2). `unlisted` gives the wait on a check GitHub does not list at a head, a stop once the check has stayed unlisted (`daemon-release-close.ts#ReleaseCloseSubject`), and `learnt` takes that Owlery's merge was owed (`release-close-stops.ts#Learnt`). */
+/** Where the settle reaches git and `gh`, with the turns of the merges into each base, which Owlery's merge of the settle's pull request takes its turn from (`merge-turns.ts`, #1107's G9), `signatures`, the tries to sign the settles' commits where the person's git signs them (`release-signature-tries.ts`, #2065), with `commitLimitMs`, how long one signature may take where it is not five minutes, `calls`, the calls of the close's merges that no read has found merged (`merge-end.ts`, #1641), and `hold`, which tells the close what the read moves the release's hold on the merges into its branch to (`release-hold.ts#settleHold`, #1739's H1): a hold that begins is stored before it returns, and one that the settle's closed pull request lifts the close lifts after the settle's steps, where it waits for something that settle would bring (`release-hold.ts#liftsHold`, #1837's H2). `unlisted` gives the wait on a check GitHub does not list at a head, a stop once the check has stayed unlisted (`daemon-release-close.ts#ReleaseCloseSubject`), and `learnt` takes that Owlery's merge was owed (`release-close-stops.ts#Learnt`). `writes` asks before each write, and `begins` before the merge, whether what the close's read holds still stands, the repository kept and none of its removals begun among it (`daemon-release-close.ts`, #2194): where it does not, nothing is written, and a write, or the start of a settler's judgment, throws `ReleaseLeft` out of the settle. */
 export interface SettleMergeReach extends SettleReach {
   turns: MergeTurns;
   signatures: SignatureTries;
@@ -63,7 +64,8 @@ export interface SettleMergeReach extends SettleReach {
   hold: (move: HoldMove) => void;
   unlisted: (head: string, held: CloseWait & { unlisted?: string }) => Promise<CloseWait>;
   learnt: Learnt;
-  stands: () => boolean;
+  writes: GitHubCli;
+  begins: DelegatedMerge["begins"];
 }
 
 /** The release as the settle reads it: its id and its repository's, which a settler's judgment is begun with, its version, its branch and its remote, and the answer on its merge with the default branch it names (`protocol-release.ts#releaseMergeOf`). */
@@ -155,6 +157,7 @@ export async function startSettle(release: SettledRelease, reach: SettleMergeRea
     const pushed = await pushSettle(reach, { remote: release.remote, branch, tip: facts.tip, removes: removal.removes, moves, subject: settleSubject(release.version, { removes: removal.removes, moves }), judgment: shapeOf(judged), signing: signingOf(release, reach) });
     return await openSettle(judged, pushed);
   } catch (error) {
+    if (error instanceof ReleaseLeft) throw error;
     return failed(error);
   }
 }
@@ -230,7 +233,7 @@ async function bodyOf(facts: JudgedFacts, judged: string | null): Promise<string
 async function openSettle(facts: JudgedFacts, pushed: SettleBranchEnd): Promise<CloseWait> {
   const { release, branch } = facts;
   if (pushed.stands === "other") return closeWait(settleSays.other(branch, release.remote, pushed.commit, facts.atTip.commit), "settle", facts.atTip.commit);
-  const opened = await openSettlePullRequest(facts.reach.cli, { branch, base: release.branch, title: settleTitle(release.version), body: await bodyOf(facts, pushed.judged) });
+  const opened = await openSettlePullRequest(facts.reach.writes, { branch, base: release.branch, title: settleTitle(release.version), body: await bodyOf(facts, pushed.judged) });
   if (releaseMergeOf(release) !== "owlery") return closeWait(settleSays.waits(opened.number, release.branch), "person", facts.atTip.commit);
   return pushed.judged === null ? { says: settleSays.opened(opened.number, release.branch) } : closeWait(settleSays.judged(opened.number, release.branch), "held", facts.atTip.commit);
 }
@@ -262,6 +265,7 @@ async function judgeSettle(facts: JudgedFacts, judgments: SettleJudgments): Prom
   if (end === null || commit === null) {
     const standing = await readSettleBranch(reach, { remote: release.remote, branch, tip: atTip.commit, shape: shapeOf(facts) });
     if (standing !== null) return openSettle(facts, standing);
+    reach.writes.starts?.();
     judgments.begin(release, reach, atTip);
     return { says: judgmentSays.working(release.version, atTip.commit) };
   }
@@ -299,14 +303,14 @@ async function judgeSettle(facts: JudgedFacts, judgments: SettleJudgments): Prom
  * the turn. A call that throws, the view, the fetch or a read of the turn
  * among them, throws out of it.
  */
-async function mergeSettle(release: SettledRelease, { folder, cli, turns, calls, hold, unlisted, learnt, stands }: SettleMergeReach, given: { found: SettlePullRequest; branch: string; tip: string; removes: readonly string[]; moves: readonly VersionMove[] }): Promise<CloseWait | null> {
+async function mergeSettle(release: SettledRelease, { folder, cli, turns, calls, hold, unlisted, learnt, begins }: SettleMergeReach, given: { found: SettlePullRequest; branch: string; tip: string; removes: readonly string[]; moves: readonly VersionMove[] }): Promise<CloseWait | null> {
   const viewed = await viewPullRequest(cli, given.found.url);
   if (viewed.state === "closed") hold("lifts");
   const settle = viewed.state === "open" && (await readSettleHead({ folder, cli }, { remote: release.remote, branch: given.branch, tip: given.tip, removes: given.removes, moves: given.moves, head: viewed.head }));
   const judged = { branch: release.branch, tip: given.tip, pullRequest: viewed, settle };
   const first = settleMergeOwed({ ...judged, reads: null });
   if (first.owed === false) return unlisted(viewed.head, first);
-  const end = await delegatedMerge({ folder, cli, turns, of: `the settle of release ${release.version}`, calls, pullRequest: viewed, stands, judge: (reads) => {
+  const end = await delegatedMerge({ folder, cli, turns, of: `the settle of release ${release.version}`, calls, pullRequest: viewed, begins, judge: (reads) => {
     const owed = settleMergeOwed({ ...judged, reads });
     if (owed.owed === true) learnt.asked = true;
     return owed;

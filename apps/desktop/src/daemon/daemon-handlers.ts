@@ -12,6 +12,7 @@ import type { AdoptionsSubject } from "./daemon-adoptions";
 import type { SettleSubject } from "./daemon-settle";
 import type { CarrySubject } from "./daemon-carry";
 import type { ArchiveSubject } from "./daemon-archive";
+import type { BoardSubject } from "./daemon-board";
 import type { BudgetsSubject } from "./daemon-budgets";
 import type { ChainStartSubject } from "./daemon-chain-start";
 import type { ClientsSubject } from "./daemon-clients";
@@ -91,6 +92,8 @@ export interface Subjects {
   /** The person's word on a wait's handlers: the start of a build without work it waits for, and the stop of a chain that waits. */
   waitWord: Pick<WaitWordSubject, "startWithout" | "stopWaiting">;
   reads: ReadsSubject;
+  /** The turn of the paths a board draws. */
+  board: BoardSubject;
   ledgerExport: Pick<LedgerExportSubject, "exportLedger">;
   diffs: DiffsSubject;
   mergePullRequest: Pick<MergePullRequestSubject, "mergePullRequest">;
@@ -107,7 +110,7 @@ export interface Subjects {
 }
 
 /** The table of the subjects' handlers. */
-export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, carry, sharedGitHub, workItems, archive, creation, releases, releaseProposal, releaseNumber, gate, openPullRequest, chainStart, usageHold, waitWord, reads, ledgerExport, diffs, mergePullRequest, publishDraft, pullRequest, lineComments, handGit, unsavedEdits, workflowDrafts, clients }: Subjects): Handlers {
+export function handlerTable({ machine, accounts, panes, resume, conversations, roleSessions, word, route, budgets, repositories, adoptions, settle, carry, sharedGitHub, workItems, archive, creation, releases, releaseProposal, releaseNumber, gate, openPullRequest, chainStart, usageHold, waitWord, reads, board, ledgerExport, diffs, mergePullRequest, publishDraft, pullRequest, lineComments, handGit, unsavedEdits, workflowDrafts, clients }: Subjects): Handlers {
   return {
     setKeepAwake: (_socket, message) => machine.takeKeepAwake(message),
     setCaps: (socket, message) => machine.takeCaps(socket, message),
@@ -170,6 +173,7 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     fetchBase: (socket, message) => creation.fetchBase(socket, message),
     listMilestones: (socket, message) => releases.listMilestones(socket, message),
     listMilestoneIssues: (socket, message) => releases.listMilestoneIssues(socket, message),
+    readMilestone: (socket, message) => releases.readMilestone(socket, message),
     planRelease: (socket, message) => releases.planRelease(socket, message),
     openRelease: (socket, message) => releases.openRelease(socket, message),
     continueRelease: (socket, message) => releases.continueRelease(socket, message),
@@ -208,6 +212,8 @@ export function handlerTable({ machine, accounts, panes, resume, conversations, 
     startBuildWithout: (socket, message) => waitWord.startWithout(socket, message),
     stopWaiting: (socket, message) => waitWord.stopWaiting(socket, message),
     readBackRecords: (socket, message) => reads.readBackRecords(socket, message),
+    readPath: (socket, message) => void reads.readPath(socket, message),
+    readBoardPath: (socket, message) => board.readBoardPath(socket, message),
     readRecordFile: (socket, message) => reads.readRecordFile(socket, message),
     readDiffFiles: (socket, message) => diffs.readDiffFiles(socket, message),
     readDiffFile: (socket, message) => diffs.readDiffFile(socket, message),

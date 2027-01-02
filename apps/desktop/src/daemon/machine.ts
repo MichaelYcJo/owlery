@@ -8,6 +8,7 @@ import { availableParallelism, loadavg, totalmem } from "node:os";
 import { dirname } from "node:path";
 import { capRefusal } from "../shared/machine";
 import type { Cap, MachineReading } from "../shared/protocol-machine";
+import { runPs } from "./process-list";
 import { type AsideWords, type SetAside, StateFile, type Taken, asideSays, settingsSays } from "./state-file";
 
 const FILE = "limits.json";
@@ -15,14 +16,11 @@ const FILE = "limits.json";
 /** The caps in the order the file and the dialog give them, the scrollback after the panes, then the limit on heavy commands and the disk kept free, and the share of a usage limit at which runs are held last. */
 export const CAPS: readonly Cap[] = ["agents", "worktrees", "panes", "scrollback", "heavyCommands", "diskKeptFree", "usageHold"];
 
-/** The program macOS asks for the performance cores. It ships with macOS. */
+/** The program macOS gives its own figures and marks by. It ships with macOS. */
 const SYSCTL = "/usr/sbin/sysctl";
 
 /** The key under which macOS gives the cores of its first performance level, its performance cores. */
 const PERFORMANCE_CORES = "hw.perflevel0.physicalcpu";
-
-/** The program that gives a process's resident memory. It ships with macOS. */
-const PS = "/bin/ps";
 
 /** The program that measures a folder. It ships with macOS. */
 const DU = "/usr/bin/du";
@@ -41,23 +39,26 @@ export interface MachineProbes {
   sysctl(key: string): string;
   /** The free and total bytes of the volume that holds a folder. It throws where the folder does not stand. */
   statfs(folder: string): { freeBytes: number; totalBytes: number };
-  /** What `ps -o pid=,rss= -p <pids>` prints: a line for each process that stands, its id and its resident memory in kilobytes. A process that is gone has no line. */
+  /** What `ps -o pid=,rss= -p <pids>` prints: a line for each process that stands, its id and its resident memory in kilobytes. A process that is gone has no line, and none has one where `ps` could not be started. */
   ps(pids: readonly number[]): Promise<string>;
   /** What `du -sk <folder>` prints: the folder's size in kilobytes, a tab and the folder. A folder that is gone prints nothing on stdout, and neither does a `du` that `ended` ended, which `du` prints only once it has read the whole folder. */
   du(folder: string, ended?: AbortSignal): Promise<string>;
 }
 
+/** What macOS gives for `key`, from a program of its own, which a sandbox refuses only where it forbids more than programs with root's rights. It throws where the program exits with an error or cannot start. */
+export const sysctl = (key: string): string => execFileSync(SYSCTL, ["-n", key], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 });
+
 const SYSTEM: MachineProbes = {
   memoryBytes: () => totalmem(),
   cores: () => availableParallelism(),
   load: () => loadavg()[0] ?? 0,
-  sysctl: (key) => execFileSync(SYSCTL, ["-n", key], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 5000 }),
+  sysctl,
   statfs: (folder) => {
     const read = statfsSync(folder);
     return { freeBytes: read.bavail * read.bsize, totalBytes: read.blocks * read.bsize };
   },
   // `ps` exits 1 where one of the processes is gone, and prints the others all the same.
-  ps: (pids) => new Promise((resolve) => execFile(PS, ["-o", "pid=,rss=", "-p", pids.join(",")], { encoding: "utf8", timeout: 5000 }, (_, stdout) => resolve(stdout ?? ""))),
+  ps: (pids) => runPs(["-o", "pid=,rss=", "-p", pids.join(",")], { limitMs: 5000 }).then(({ printed }) => printed),
   // `du` exits 1 where a file under the folder cannot be read, and prints the size of the others all the same.
   // The signal sends `du` SIGTERM, as the time limit does.
   du: (folder, ended) => new Promise((resolve) => execFile(DU, ["-sk", folder], { encoding: "utf8", timeout: 120_000, signal: ended }, (_, stdout) => resolve(stdout ?? ""))),

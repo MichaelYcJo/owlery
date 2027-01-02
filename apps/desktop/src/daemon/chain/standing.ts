@@ -18,6 +18,7 @@ import { runnerBrought, runnerChanges } from "../test-runner-changes";
 import { checkInputOf, checksAt, configPathOf, inputSince } from "../gate-checks";
 import { BROAD_GATE_CHECK } from "../workflow";
 import { PhasesUnread, type Phase, readPhases } from "../plan-record";
+import { PrerequisitesUnread, readPrerequisites } from "../prerequisites-record";
 import { type BaseReads, blobIdAt, commitNamed, fileAt, filesAt, heldCommit, holdsCommit, lineSubjects, newestCommitOutside, pathsOfCommit, pathsOfCommits, pathsSinceFork, readsAt, sharedCommit, takenWork } from "../commit-reads";
 import { closingIn, lapsesSince } from "../left-steps";
 import { mergesAfter, owingRound } from "../round-commits";
@@ -34,7 +35,7 @@ import { weighingsOf } from "./should-weighing";
 import { COMMENTS_FOLDER, DESIGN_FILE, FRAME_FOLDER, GATE_FAILURES_FOLDER, INSPECTION_RULING_SUBJECT, MERGES_FOLDER, PLAN_FILE, ROUNDS_FOLDER, ROUTING_TRAILERS_READ, VERDICT_SUBJECT, batchNumber, failureNumber, frameFoot, mergeNumber, roundFile, roundNumber } from "./record-names";
 import { openComments, readBatchRecord } from "../comment-batch";
 import { type Failure, type FailureClose, readFailureRecord } from "../gate-failure-record";
-import { ChainStop, firstRefusal } from "./says";
+import { ChainStop, refusedAtHead } from "./says";
 import type { MergeAfter } from "../round-commits";
 import type { Check } from "../workflow";
 import type { Run } from "../inspection-records";
@@ -144,9 +145,12 @@ async function roundsAt(worktree: string, head: string, directory: string): Prom
   return roundsIn(await filesAt(worktree, head, join(directory, ROUNDS_FOLDER)));
 }
 
+/** The text of the plan `head` holds in the work item's directory, given from the worktree's top, or null where it holds none. */
+const planAt = (worktree: string, head: string, directory: string): Promise<string | null> => fileAt(worktree, head, join(directory, FRAME_FOLDER, PLAN_FILE));
+
 /** The phases of the plan `head` holds in the work item's directory, given from the worktree's top, or null where it holds no plan. It throws `PhasesUnread` where the plan does not read. */
 async function phasesAt(worktree: string, head: string, directory: string): Promise<Phase[] | null> {
-  const plan = await fileAt(worktree, head, join(directory, FRAME_FOLDER, PLAN_FILE));
+  const plan = await planAt(worktree, head, directory);
   return plan === null ? null : readPhases(plan);
 }
 
@@ -158,20 +162,35 @@ async function phasesAt(worktree: string, head: string, directory: string): Prom
  * (`step.ts#stepOwed`): the head holds no round record, and its
  * `frame/plan.md` holds an open phase (`roundsIn` and `phasesAt`, which
  * `standingOf` reads them by). True as well where the plan does not read, so
- * a start of the chain says what the reader refuses. One process of git lists
- * the frame with the rounds. `directory` is the work item's, a folder of
- * `worktree`. It throws git's words.
+ * a start of the chain says what the reader refuses. `buildAfter` is the
+ * issues the plan names as the work that build waits for
+ * (`prerequisites-record.ts#readPrerequisites`): none where no build is owed,
+ * and none where the plan's block does not read, which the hold of the build
+ * says. One read lists the frame with the rounds. `directory` is the work
+ * item's, a folder of `worktree`. It throws git's words.
  */
-export async function frameAt(worktree: string, directory: string, head: string): Promise<{ framed: boolean; buildOwed: boolean }> {
+export async function frameAt(worktree: string, directory: string, head: string): Promise<{ framed: boolean; buildOwed: boolean; buildAfter: number[] }> {
   const from = relative(worktree, directory);
   const design = join(from, FRAME_FOLDER, DESIGN_FILE);
   const held = await filesAt(worktree, head, join(from, ROUNDS_FOLDER), design);
   const framed = held.includes(design);
-  if (roundsIn(held).length > 0) return { framed, buildOwed: false };
+  const plan = roundsIn(held).length > 0 ? null : await planAt(worktree, head, from);
+  if (plan === null) return { framed, buildOwed: false, buildAfter: [] };
   try {
-    return { framed, buildOwed: (await phasesAt(worktree, head, from))?.some((phase) => phase.open) ?? false };
+    if (!readPhases(plan).some((phase) => phase.open)) return { framed, buildOwed: false, buildAfter: [] };
   } catch (error) {
-    if (error instanceof PhasesUnread) return { framed, buildOwed: true };
+    // A plan that does not read owes its build all the same.
+    if (!(error instanceof PhasesUnread)) throw error;
+  }
+  return { framed, buildOwed: true, buildAfter: builtAfter(plan) };
+}
+
+/** The issues a plan names as the work its build waits for, and none where its block does not read. */
+function builtAfter(plan: string): number[] {
+  try {
+    return readPrerequisites(plan);
+  } catch (error) {
+    if (error instanceof PrerequisitesUnread) return [];
     throw error;
   }
 }
@@ -379,7 +398,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const rounds: RoundStanding[] = [];
   for (const { round, path } of numbered) {
     const record = readRoundRecord((await fileAt(worktree, head, path)) ?? "");
-    const refused = firstRefusal(record, path);
+    const refused = refusedAtHead(record, path);
     if (refused !== null) throw new ChainStop(refused);
     if (record.target === null) throw new ChainStop(`${path} holds no round block`);
     rounds.push({ round, target: record.target, findings: record.findings });
@@ -427,7 +446,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const count = last !== undefined && counts ? await smallChangeAt(worktree, head, config, from(directory), readFrom(last), against) : null;
   const gateFile = join(from(directory), GATE_FILE);
   const gate = readGate((await fileAt(worktree, head, gateFile)) ?? "");
-  const unread = firstRefusal(gate, gateFile);
+  const unread = refusedAtHead(gate, gateFile);
   if (unread !== null) throw new ChainStop(unread);
   // A block with an `on-base:` or `on-base-by-hand:` line, which the plugin's gate writes, records a run that failed in the files it names, and no step of Owlery's takes a failed run as a check's newest pass: where a check's newest run is one, the person decides.
   // Where the base names the check that runs the broad gate, no step reads a run of it.
@@ -442,7 +461,7 @@ export async function standingOf(worktree: string, directory: string, head: stri
   const gateCommit = newest === undefined ? null : await heldCommit(worktree, newest.commit, head);
   const inspectionFile = join(from(directory), INSPECTION_FILE);
   const inspection = readInspection((await fileAt(worktree, head, inspectionFile)) ?? "");
-  const unreadVerdict = firstRefusal(inspection, inspectionFile);
+  const unreadVerdict = refusedAtHead(inspection, inspectionFile);
   if (unreadVerdict !== null) throw new ChainStop(unreadVerdict);
   const verdict = inspection.verdicts.at(-1);
   const route = routeRows((await fileAt(worktree, head, join(from(directory), ROUTING_FILE))) ?? "");
@@ -587,7 +606,7 @@ export async function failuresAt(worktree: string, head: string, item: string): 
   const held: { path: string; failure: Failure; close: FailureClose | null }[] = [];
   for (const { number, path } of numbered) {
     const record = readFailureRecord((await fileAt(worktree, head, path)) ?? "");
-    const refused = firstRefusal(record, path);
+    const refused = refusedAtHead(record, path);
     if (refused !== null) throw new ChainStop(refused);
     if (record.failure?.number !== number) throw new ChainStop(`${path} holds the block of failure ${String(record.failure?.number ?? 0)}, and its name is failure ${String(number)}'s`);
     held.push({ path, failure: record.failure, close: record.close });
@@ -713,7 +732,7 @@ export async function mergeRecordsSince(worktree: string, head: string, item: st
 export async function batchesOwed(worktree: string, head: string, item: string): Promise<{ batch: number; open: number[] } | null> {
   for (const { batch, path } of await batchRecords(worktree, head, item)) {
     const record = readBatchRecord((await fileAt(worktree, head, path)) ?? "");
-    const refused = firstRefusal(record, path);
+    const refused = refusedAtHead(record, path);
     if (refused !== null) throw new ChainStop(refused);
     if (record.batch?.number !== batch) throw new ChainStop(`${path} holds the block of batch ${String(record.batch?.number ?? 0)}, and its name is batch ${String(batch)}'s`);
     const open = openComments(record);

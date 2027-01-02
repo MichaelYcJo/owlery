@@ -27,6 +27,7 @@ if (!showTheme()) {
 
 const api: OwleryApi = {
   daemon: () => ipcRenderer.invoke(Channel.daemon),
+  daemonAgain: () => ipcRenderer.invoke(Channel.daemonAgain),
   pickFolder: () => ipcRenderer.invoke(Channel.pickFolder),
   appearance,
   saveAppearance: (choice) => ipcRenderer.invoke(Channel.saveAppearance, choice),
