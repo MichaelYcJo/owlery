@@ -137,10 +137,10 @@ function deletedTo(state: EditorState, unit: string, forward: boolean): number |
   return end !== at && runsAt(state, Math.min(at, end), Math.max(at, end)).length > 0 ? end : null;
 }
 
-/** What the page's event types into the text, or null where it types nothing. */
+/** What the page's event types into the text, or null where it types nothing. The drawing takes plain text, in which Enter is a line break with Shift and without. */
 function typedBy(event: InputEvent, state: EditorState): string | null {
   if (event.inputType === "insertText") return event.data;
-  return event.inputType === "insertParagraph" || event.inputType === "insertLineBreak" ? state.lineBreak : null;
+  return event.inputType === "insertLineBreak" ? state.lineBreak : null;
 }
 
 /**

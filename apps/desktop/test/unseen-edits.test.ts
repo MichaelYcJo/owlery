@@ -169,8 +169,12 @@ describe("the keys at the sign of what a person cannot see in a file being edite
     await holds(["const name = 1;"], "the sign deleted by Option and Backspace");
     await press(UNDO, LINE_START, WORD_RIGHT, WORD_RIGHT, WORD_DELETE);
     await holds(["const name = 1;"], "the sign deleted by Option and Delete");
+    await press(UNDO, LINE_START, WORD_RIGHT, WORD_RIGHT, KILL);
+    await holds(["const name"], "the sign deleted with the rest of the line by Control and K before it");
     await press(UNDO, LINE_START, RIGHT, KILL);
     await holds(["c"], "the rest of the line deleted by Control and K");
+    await press(UNDO, LINE_START, WORD_RIGHT, WORD_RIGHT, RIGHT, LINE_BACKSPACE);
+    await holds([" = 1;"], "the sign deleted with the line before it by Command and Backspace after it");
     await press(UNDO, LINE_END, LEFT, LINE_BACKSPACE);
     await holds([";"], "the line before the caret deleted by Command and Backspace");
     await saved();
@@ -178,13 +182,13 @@ describe("the keys at the sign of what a person cannot see in a file being edite
 
   it("keeps two signs that a deletion brings together while the caret stands between them, and draws one once it leaves", async () => {
     // Joined, the two runs are so long that the editor draws the line's start and the place of the caret as two parts, which both touch them.
-    await edits([`ef${"\u200B".repeat(3_000)}`, `${TAGS.repeat(900)}gh`], 1);
+    await edits([`ef${"\u200B".repeat(3_900)}`, `${TAGS.repeat(900)}gh`], 1);
     const signs = (drawn: string[], what: string): Promise<void> => app.until(`JSON.stringify([...document.querySelectorAll("${CONTENT} .unseen")].map((sign) => sign.dataset.sign)) === ${JSON.stringify(JSON.stringify(drawn))}`, what);
     await press(LINE_END, DELETE);
     await app.until(`document.querySelectorAll("${CONTENT} > .cm-line").length === 1`, "the two lines joined");
-    await signs(["⟨U+200B and 2999 more⟩", "⟨U+E0067 and 1799 more⟩"], "two signs with the caret between them");
+    await signs(["⟨U+200B and 3899 more⟩", "⟨U+E0067 and 1799 more⟩"], "two signs with the caret between them");
     await press(LEFT);
-    await signs(["⟨U+200B and 4799 more⟩"], "one sign once the caret left");
+    await signs(["⟨U+200B and 5699 more⟩"], "one sign once the caret left");
     await saved();
   });
 
