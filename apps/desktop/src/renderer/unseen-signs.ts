@@ -11,7 +11,7 @@
 // by itself. So a character of the run that turns the order of a text turns
 // nothing outside the element, and the line reads in the order it runs.
 import { type EditorState, RangeSetBuilder } from "@codemirror/state";
-import { type Command, Decoration, type DecorationSet, Direction, EditorView, keymap, ViewPlugin, WidgetType } from "@codemirror/view";
+import { type Command, Decoration, type DecorationSet, EditorView, keymap, ViewPlugin, WidgetType } from "@codemirror/view";
 import { signOf, unseenRuns } from "../shared/unseen-text";
 
 /** The class of a sign's element, and of the part of it that holds the run. */
@@ -158,7 +158,7 @@ const edits = EditorView.domEventHandlers({
   beforeinput(event, view) {
     const { state } = view;
     const { main } = state.selection;
-    if (event.isComposing || state.readOnly) return false;
+    if (event.isComposing) return false;
     const typed = typedBy(event, state);
     const [, unit = null, way] = /^delete(Content|Word|SoftLine|HardLine)(Backward|Forward)$/u.exec(event.inputType) ?? [];
     if (!main.empty) {
@@ -175,7 +175,7 @@ const edits = EditorView.domEventHandlers({
   // A composition replaces the selection too, and its events cannot be refused, so the selection goes before it starts.
   compositionstart(_event, view) {
     const { main } = view.state.selection;
-    if (!view.state.readOnly && !main.empty && runsAt(view.state, main.from, main.to).length > 0) view.dispatch(view.state.replaceSelection(""), { userEvent: "delete.selection" });
+    if (!main.empty && runsAt(view.state, main.from, main.to).length > 0) view.dispatch(view.state.replaceSelection(""), { userEvent: "delete.selection" });
     return false;
   },
 });
@@ -185,7 +185,7 @@ const steps = (left: boolean, extend: boolean): Command => (view) => {
   const { main } = view.state.selection;
   if (!extend && !main.empty) return false;
   // The side in the text, which is the other one in a part that runs from right to left.
-  const ahead = view.moveByChar(main, (view.textDirectionAt(main.head) === Direction.LTR) !== left).head > main.head;
+  const ahead = view.moveByChar(main, !left).head > main.head;
   const past = pastSign(view.state, main.head, ahead);
   if (past === null) return false;
   view.dispatch({ selection: { anchor: extend ? main.anchor : past, head: past }, userEvent: "select", scrollIntoView: true });

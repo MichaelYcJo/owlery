@@ -40,6 +40,12 @@ const LEFT: Press = { ...KEYS.ArrowLeft, commands: ["moveLeft"] };
 const RIGHT: Press = { ...KEYS.ArrowRight, commands: ["moveRight"] };
 const BACKSPACE: Press = { ...KEYS.Backspace, commands: ["deleteBackward"] };
 const DELETE: Press = { key: "Delete", code: "Delete", windowsVirtualKeyCode: 46, commands: ["deleteForward"] };
+/** The keys that pass a character or a word besides the arrows, each with its way, as macOS gives them to any text. */
+const control = (letter: string, command: string, modifiers = CONTROL): Press => ({ key: letter, code: `Key${letter.toUpperCase()}`, windowsVirtualKeyCode: letter.toUpperCase().charCodeAt(0), modifiers, commands: [command] });
+const LETTER_WAYS: [Press, Press][] = [
+  [control("f", "moveForward"), control("b", "moveBackward")],
+  [control("f", "moveWordForward", CONTROL | OPTION), control("b", "moveWordBackward", CONTROL | OPTION)],
+];
 const SELECT_RIGHT: Press = { ...RIGHT, modifiers: SHIFT, commands: ["moveRightAndModifySelection"] };
 const WORD_LEFT: Press = { ...LEFT, modifiers: OPTION, commands: ["moveWordLeft"] };
 const WORD_RIGHT: Press = { ...RIGHT, modifiers: OPTION, commands: ["moveWordRight"] };
@@ -49,8 +55,9 @@ const WORD_DELETE: Press = { ...DELETE, modifiers: OPTION, commands: ["deleteWor
 const LINE_START: Press = { ...LEFT, modifiers: COMMAND, commands: ["moveToLeftEndOfLine"] };
 const LINE_END: Press = { ...RIGHT, modifiers: COMMAND, commands: ["moveToRightEndOfLine"] };
 const LINE_BACKSPACE: Press = { ...BACKSPACE, modifiers: COMMAND, commands: ["deleteToBeginningOfLine"] };
-const KILL: Press = { key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: CONTROL, commands: ["deleteToEndOfParagraph"] };
+const KILL = control("k", "deleteToEndOfParagraph");
 const ENTER: Press = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" };
+const SHIFT_ENTER: Press = { ...ENTER, modifiers: SHIFT, commands: ["insertLineBreak"] };
 const UNDO: Press = { key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: COMMAND };
 const SAVE: Press = { key: "s", code: "KeyS", windowsVirtualKeyCode: 83, modifiers: COMMAND };
 const typed = (text: string): Press => ({ key: text, code: "", windowsVirtualKeyCode: text.toUpperCase().charCodeAt(0), text });
@@ -119,6 +126,17 @@ describe("the keys at the sign of what a person cannot see in a file being edite
       await holds([`xa${sign}bc`], "the sign back");
       await press(LINE_START, RIGHT, RIGHT, SELECT_RIGHT, typed("3"));
       await holds(["xa3bc"], "the sign alone selected and typed over");
+      await press(UNDO);
+      for (const [right, left] of LETTER_WAYS) {
+        await press(LINE_START, RIGHT, RIGHT, right, typed("4"));
+        await holds([`xa${sign}4bc`], "a digit after the sign, which Control and F passed");
+        await press(BACKSPACE, left, typed("5"));
+        await holds([`xa5${sign}bc`], "a digit before the sign, which Control and B passed");
+        await press(BACKSPACE);
+      }
+      // An arrow over a selection leaves the caret at the selection's end, and the sign after it where it stands.
+      await press(LINE_START, RIGHT, SELECT_RIGHT, RIGHT, typed("6"));
+      await holds([`xa6${sign}bc`], "a digit at the end of the selection the right arrow let go");
       await saved();
     }
   });
@@ -154,6 +172,17 @@ describe("the keys at the sign of what a person cannot see in a file being edite
     await saved();
   });
 
+  it("keeps two signs that a deletion brings together while the caret stands between them, and draws one once it leaves", async () => {
+    await edits(["ef\u200B", `${TAGS}gh`], 1);
+    const signs = (drawn: string[], what: string): Promise<void> => app.until(`JSON.stringify([...document.querySelectorAll("${CONTENT} .unseen")].map((sign) => sign.dataset.sign)) === ${JSON.stringify(JSON.stringify(drawn))}`, what);
+    await press(LINE_END, DELETE);
+    await holds([`ef\u200B${TAGS}gh`], "the two lines joined");
+    await signs(["⟨U+200B⟩", "⟨U+E0067 and 1 more⟩"], "two signs with the caret between them");
+    await press(LEFT);
+    await signs(["⟨U+200B and 2 more⟩"], "one sign once the caret left");
+    await saved();
+  });
+
   it("puts what is typed, composed or broken over a selection in its place, with a sign on either side of it, and saves it so (S37)", async () => {
     const lines = ["ab", `${TAGS}cd`, "ef\u200B", `${TAGS}gh`, `i\u200Bj`, "kl", `${TAGS}mn`];
     await edits(lines, 1);
@@ -169,7 +198,16 @@ describe("the keys at the sign of what a person cannot see in a file being edite
     await app.rawInput("Input.imeSetComposition", { text: "\uAE00", selectionStart: 1, selectionEnd: 1 });
     await app.rawInput("Input.insertText", { text: "\uAE00" });
     await holds([`abqr${TAGS}cd`, `ef\u200B\uD55C\uAE00${TAGS}gh`, ...lines.slice(4)], "two syllables composed over the line break between two signs");
+    // A letter being composed right after a sign and taken back takes nothing of the sign with it.
     await app.click(`${CONTENT} > .cm-line:nth-child(3)`);
+    await press(LINE_START, RIGHT, RIGHT);
+    for (const text of ["\u3147", ""]) await app.rawInput("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+    await press(typed("s"));
+    await holds([`abqr${TAGS}cd`, `ef\u200B\uD55C\uAE00${TAGS}gh`, "i\u200Bsj", ...lines.slice(5)], "a letter typed after the sign, in the place of one composed and taken back");
+    await press(BACKSPACE, LINE_START, RIGHT, SELECT_RIGHT, SHIFT_ENTER);
+    await holds([`abqr${TAGS}cd`, `ef\u200B\uD55C\uAE00${TAGS}gh`, "i", "j", ...lines.slice(5)], "a sign broken into two lines by Shift and Enter over it");
+    await press(UNDO);
+    await holds([`abqr${TAGS}cd`, `ef\u200B\uD55C\uAE00${TAGS}gh`, "i\u200Bj", ...lines.slice(5)], "the sign back");
     await press(LINE_START, RIGHT, SELECT_RIGHT, ENTER, typed("s"));
     await holds([`abqr${TAGS}cd`, `ef\u200B\uD55C\uAE00${TAGS}gh`, "i", "sj", ...lines.slice(5)], "a sign broken into two lines by Enter over it");
     await app.click(`${CONTENT} > .cm-line:nth-child(5)`);
