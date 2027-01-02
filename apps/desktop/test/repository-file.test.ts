@@ -1,11 +1,15 @@
 // layer: process
 // The daemon's read of a file a person's repository holds: a plain file of a
-// bounded size, and never what a link, a pipe or a device stands for.
+// bounded size, and never what a link, a pipe or a device stands for. The two
+// files a check's command may write in its run's folder are read by it too, so
+// what their reads do at a pipe stands here, and the rest of them in
+// `gate-folder.test.ts`.
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { GATE_NOTES_VARIABLE, GATE_WAITS_VARIABLE, gateFolder } from "../src/daemon/gate-folder";
 import { REPOSITORY_FILE_BYTES, repositoryFileText } from "../src/daemon/repository-file";
 import { recordReading } from "./recorded-times";
 
@@ -48,9 +52,8 @@ describe("the read of a file of a person's repository", () => {
     expect(() => repositoryFileText(join(dir, "README.md"), "followed")).toThrow("README.md is not a plain file");
   });
 
-  it("does not wait on a pipe that nobody writes to", () => {
-    const dir = folder();
-    const pipe = join(dir, "decisions.md");
+  /** Makes a pipe at `pipe`, where nobody writes, and holds that `read` is over before anyone opens it. */
+  const overAtOnce = (pipe: string, read: () => void): void => {
     execFileSync("mkfifo", [pipe]);
     // An open that waits for a writer ends when this one opens the pipe, after its sleep, so a read that waits fails the case and does not hold it. The bound's clock starts before the sleep does.
     const sleepMs = 2000;
@@ -58,10 +61,23 @@ describe("the read of a file of a person's repository", () => {
     const opener = spawn("/bin/sh", ["-c", `sleep ${String(sleepMs / 1000)}; exec 3<>"$1"`, "sh", pipe], { stdio: "ignore" });
     cleanups.push(() => opener.kill());
     const before = Date.now();
-    expect(() => repositoryFileText(pipe)).toThrow("decisions.md is not a plain file");
+    read();
     const ended = Date.now();
     recordReading("the milliseconds the read took to refuse a pipe", ended - before);
     expect(ended - began).toBeLessThan(sleepMs);
+  };
+
+  it("does not wait on a pipe that nobody writes to", () => {
+    const pipe = join(folder(), "decisions.md");
+    overAtOnce(pipe, () => expect(() => repositoryFileText(pipe)).toThrow("decisions.md is not a plain file"));
+  });
+
+  it.each([
+    ["notes", GATE_NOTES_VARIABLE, null],
+    ["waits", GATE_WAITS_VARIABLE, ""],
+  ] as const)("does not wait on a pipe a check's command left in place of the file of its %s, and reads nothing there", (file, variable, nothing) => {
+    const run = gateFolder(folder());
+    overAtOnce(run.variables[variable] ?? "", () => expect(run[file]()).toBe(nothing));
   });
 
   it(`reads a file of ${String(REPOSITORY_FILE_BYTES)} bytes whole, and refuses one of a byte more with both counts`, () => {
