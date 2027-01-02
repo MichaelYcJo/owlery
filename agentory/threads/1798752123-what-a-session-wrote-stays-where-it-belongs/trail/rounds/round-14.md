@@ -65,6 +65,12 @@ In `daemon-wait-cases.ts`, with `pullRequestUrl` imported:
 
 The case of `gh-stand-in.test.ts` takes the four orders of the table. What the stand-in cannot know stays so, and the comment of `pullRequestOf` says it: a number no case told is taken for the only work item's, a release's own pull request among them, and for the main checkout's where no worktree is linked.
 
+```aicd
+verdict: fixed 30b5fdafc
+answer: The stand-in of `chain-run.ts` takes the round's fix, with four differences, each toward refusing more. A number nobody told is kept for its first work item in the same file `of-<number>` that a telling writes, and not in a second kind of file, so `pr create` passes over it and a telling for another work item is refused too. A telling of a number that the stand-in's own `pr create` gave is refused. Neither the main checkout nor a worktree on no branch is taken for a work item's: such a read fails. The one guess left, the only linked worktree on a branch, is stated at `pullRequestOf`. Of the files that read the helpers, `gh-stand-in.test.ts`, `merge-pull-request-cases.ts` and `pull-request-send-head.test.ts` had passed on the main checkout's head or on a detached worktree's, and now tell the stand-in (the last two in a0d70a1b4). A case of `daemon-pull-request.test.ts`, whose worktree is gone before the daemon starts, gives the answer itself. `daemon-wait-cases.ts` takes the round's second number. Each refusal was seen red with its guard out. Cases that drive another program: none in `gh-stand-in.test.ts`, `daemon-pull-request.test.ts`, `pull-request-send-head.test.ts`, `chain-run.ts`, `daemon-wait-cases.ts` and `merge-pull-request-cases.ts`, whose changed cases start stand-ins of their own and wait out each call.
+location: `apps/desktop/test/chain-run.ts`, `apps/desktop/test/gh-stand-in.test.ts`
+```
+
 ### 2. Two more stand-ins answer a pull request's read with the main checkout's head where its worktree is gone
 
 ```aicd
@@ -89,6 +95,12 @@ For `turnGh`, in the place of the line that sets `h`:
 
 ```ts
       'if [ -n "$of_w" ] && [ ! -d "$of_w" ]; then h=$(cat "$d/last-$of_n" 2>/dev/null); else h=$(git ls-remote origin "refs/heads/$(git symbolic-ref --short HEAD)" | cut -f1); [ -z "$of_n" ] || echo "$h" > "$d/last-$of_n"; fi',
+```
+
+```aicd
+verdict: fixed 30b5fdafc
+answer: Both stand-ins give the head the pull request last had once the worktree is not to be read, and refuse a read that has none, where the round's `turnGh` gave an empty one. "Not to be read" holds a folder whose `.git` leads nowhere too, which a case of `daemon-bring-up.test.ts` makes. `turnGh` also refuses the merge of a pull request whose worktree is gone, which pushed the main checkout's head, and a list whose head it cannot read. A daemon takes exit 97 for a read that failed and goes on, so a refusal also fails the case at its end, as it does in `chain-run.ts` (`stand-ins.ts#nothingUntold`). The head of the release's pull request #80 is set once, in `watch-merge-cases.ts#delegated`, since `wait-merge.test.ts` read it as well. `watch-merge.test.ts` now asserts that the work item keeps its head once its folder is gone. Both stand-ins have a case in `gh-stand-in.test.ts`, and each refusal was seen red with its guard out. Cases that drive another program: none in `gh-stand-in.test.ts`, `watch-merge.test.ts`, `watch-merge-cases.ts`, `bring-up-world.ts` and `stand-ins.ts`, and none in the files whose call of `turnGh` alone changed.
+location: `apps/desktop/test/bring-up-world.ts`, `apps/desktop/test/watch-merge-cases.ts`, `apps/desktop/test/stand-ins.ts`
 ```
 
 ## Confirmations
