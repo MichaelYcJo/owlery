@@ -58,3 +58,20 @@ Issue #2086, first part. A repository can have git run a program at each push, i
 - If git's configuration names a hook or a program by a path into a worktree of the repository, Owlery's push uses the main checkout's file at that place. If the configuration takes settings from a file of a worktree, Owlery opens no pull request there and names the file. Your own push does not change that. Owlery can go on once the configuration takes no settings from that file.
 - If you have git check or push submodules at a push (`push.recurseSubmodules`), it does neither for a commit an agent made in a submodule of the worktree when Owlery pushes, and Owlery does not say so. The remote can then hold a branch whose submodule names a commit no remote has. At a push from the Changes tab git does as you set it, so push there before the pull request opens.
 - If a worktree has git settings of its own, by `git config --worktree` or by an `includeIf` for its branch, Owlery's push for a pull request does not read them. It goes to the address your main checkout has for the remote, and not to one you set for the worktree alone. A push from the Changes tab reads them.
+
+## An archive and a delete lose no change that git hides, and a restore names your hooks
+
+Issue #2086, second part. When you archived a work item, git looked inside each submodule of its worktree, and could run a program that the submodule's settings name. An agent's command can leave such a submodule. And where git had been told to pass over a file, by `git update-index --assume-unchanged` or `--skip-worktree`, neither the archive nor the list of what a delete loses named a change in it. The change went with the folder. Both are closed now. A restore also tells you which of your git hooks it runs.
+
+### What is different
+
+- **An archive looks inside no submodule, so nothing a submodule's settings name runs.** It keeps the folder of a worktree with a submodule, as before.
+- **The archive and the delete dialog name a changed file that git was told to pass over.** An archive keeps it as it keeps every other change, and a delete asks for "Force delete". That holds inside a submodule too.
+- **The restore dialog names the hooks git runs.** Git runs up to three kinds of hook as it makes the folder: `post-checkout`, `post-index-change` and `reference-transaction`. A hook can run a file of the branch, which an agent may have written. So the dialog shows each hook before you press "Restore", by its file or by the setting that names its command. If a hook changes while the dialog is open, Owlery restores nothing and asks you to read again.
+- **Where your settings name the hooks folder by a relative path (`core.hooksPath`), each new worktree uses your main checkout's folder.** Until now git took some of the hooks from the branch.
+
+### What to know
+
+- After a restore git no longer passes over the file you had told it to, and shows its change. Tell git again if you want it hidden.
+- A file you set `--skip-worktree` and then deleted is not named, since it looks like one a sparse checkout leaves out.
+- The dialog names a hook and not what stands in it. If only the text of a hook file changes while the dialog is open, the restore goes on.

@@ -98,6 +98,20 @@ state: closed
 closure: ran `pnpm run screenshots` at `d273ea892836d8a48e48a66ff90f530fc90c3916`: the run passed with its 3 cases, and `merge-left` was opened in both themes: the line stands whole under the merge's own sentence, and nothing is cut or overlaps. The merge of the base after it changed no file the window draws
 ```
 
+```aicd
+unverified: 13
+item: The whole suite, the lint and the typecheck of the repository at phase 4's tree, among them the built-app files that archive, delete and restore a work item
+answerer: the broad run
+state: open
+```
+
+```aicd
+unverified: 14
+item: The screenshot run at phase 4, over the view `restore`, whose dialog now names the hook git runs as it makes the folder (S11)
+answerer: before the preflight: the orchestrator, by *Orchestrator: the runs on the real path* of skills/implement/before-the-preflight.md, with `pnpm run screenshots` in apps/desktop
+state: open
+```
+
 ## Not done
 
 Phase 1:
@@ -135,3 +149,14 @@ Phase 3:
 Phase 7:
 
 - A document the person changed and did not commit is not told to the person at a proposal, though the judgment does not read it. `frame/plan.md` chose the commit's files alone, and `changelog.md` says it.
+
+Phase 4:
+
+- **A restore that is asked with no stamp runs a hook nobody named.** A window of an earlier build sends none, and shows no hook either. The daemon takes its request as before, so that window still restores.
+- **The stamp of a restore's plan covers which hooks run and the command of a configured one, and not the text of a hook's file.** A hook file whose text changes while the dialog is open runs as it then stands.
+- **A hook that an include names for the new worktree alone is not named.** Such an include stands in git's configuration under `includeIf`, by the worktree's branch or its git directory. The plan reads the main checkout's configuration, since the worktree it would read does not stand yet. Git runs such a hook at a restore as it does at each making of a worktree.
+- **A restore is refused where git cannot say which hooks it runs.** The dialog then gives git's words. `git worktree add` fails at the same configuration, so nothing that worked is lost.
+- **A file set `skip-worktree` that a person deleted is not named before a delete, and a restore brings it back.** Git marks the files that a checkout in part leaves out in the same way, and the index holds nothing that tells the two apart.
+- **The flags of an index do not come back at a restore.** The change they hid is then one git names. The store keeps files and the staged state, and a flag is neither.
+- **A change is not seen where the index holds the changed file's own size and times.** Git compares a file by these first, and reads its text only where one differs. Setting a file's times back is not enough, since git also compares the time the file system itself keeps, unless the configuration turns `core.trustctime` off. A program that writes an index file by itself can put any size and times there. Neither was run.
+- **The Changes tab, the Files tab and the chain still pass over what an index passes over.** *Scope* 14 names the look before a folder goes, and no change is lost at the others. A reviewer of the branch sees no such change either, since no commit holds it.
