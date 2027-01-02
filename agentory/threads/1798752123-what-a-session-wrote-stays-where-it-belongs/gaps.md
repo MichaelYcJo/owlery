@@ -214,3 +214,4 @@ Phase 12:
 - **The configuration is read once, as the session starts.** A setting the person adds while a crafter runs is refused from the next session on.
 - **The command of a check at the gate reads replacements and grafts.** It is the repository's own, and the git it starts has the environment of a terminal. A check that reads the history, as one of the commit messages does, can be shown another commit than the one that is sent. An agent in a terminal pane is shown the same.
 - **The content of an object is not compared with its name.** A command that writes an object's file by hand can have git show another content, and a host that checks what it takes refuses it at the push. The frame leaves this out.
+- **A crafter's command can write git's `shallow` file, and Owlery's git then shows the commit named there with no parent.** The list of the branch's commits is then shorter than what is sent. The diff of two commits stays whole.
