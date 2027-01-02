@@ -46,14 +46,16 @@ closure: ran `pnpm --filter @owlery/desktop run role:run:left` at `b2f858b84ee77
 unverified: 6
 item: The whole suite, the repository-wide lint and the built-app files over phase 3
 answerer: the broad run: the narrow runs of the phase stand in `trail/phases/phase-3.md`
-state: open
+state: closed
+closure: ran `agentic gate` at `bc8993ed6e7030a547824d59059cf86f1cbb266c`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 7
 item: The whole suite, the repository-wide lint and the built-app files over phase 4
 answerer: the broad run: the narrow runs of the phase stand in `trail/phases/phase-4.md`
-state: open
+state: closed
+closure: ran `agentic gate` at `bc8993ed6e7030a547824d59059cf86f1cbb266c`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
