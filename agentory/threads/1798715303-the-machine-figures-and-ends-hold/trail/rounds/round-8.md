@@ -38,6 +38,12 @@ export const outlived = (pid: number): DaemonStands =>
   new DaemonStands(`Owlery's background process did not stop. It is process ${String(pid)}. It can still stop by itself within eleven minutes. If it does not, or if the Mac is too busy to list the programs the process had started, an agent among them can go on working with no window that shows it. A restart of the Mac ends them all.`, pid);
 ```
 
+```aicd
+verdict: fixed cf0ed4ee8
+answer: Told, in the sentence of `held-daemon.ts#outlived`, which the person reads 15 seconds after the first press and after each later one, in the dialog or the status line. The round's text was taken in other words: it also says that the person can try again once the eleven minutes are over. A window that waits for the process no longer takes that back: where the log says that the last stop of the process ended it without what it had started (`stop-record.ts#cutUnread`), its sentence on the ended process says that an agent can go on and that a restart of the Mac ends it. Not told: an Owlery opened later, or whose next daemon has started by then, and a stop that no window asked for; both would take a mechanism of their own and stand in `gaps.md` *Not done*. Documents in 91cd456f6, 8f0ca09fc and 066f53877, in both editions; the row of *Cases left out* is gone and S9 holds the case; the nit on R2 and *Rule changes* is folded there too. Cases: "says of a process that did not stop in time that it ..." and the two of S10 in `daemon-look.test.ts`, 3 failed with the sources as 17d587827 holds them, and "finds that a process was ended without what it had started in the last stop of its id alone" in `stop-record.test.ts`. `agentic mutate`: `stop-record.ts` 3 of 3 red, `daemon-look.ts` 2 of 2 red, none survived. The `evidence:` search, run at 066f53877, still prints `held-daemon.ts:214`, the sentence itself; `daemon-look.test.ts:23`, its one copy in a case; and `daemon-control.test.ts:90`, `:91`, `:116` and `:117`, an error of the case's own. The other cases now compare with `outlived`. Cases that drive another program: none in `apps/desktop/test/daemon-look.test.ts` and `apps/desktop/test/stop-record.test.ts`, which give values; `apps/desktop/test/daemon-client.test.ts`, `apps/desktop/test/held-daemon.test.ts` and `apps/desktop/test/held-daemon-guards.test.ts`: the sentence a case compares with alone changed, and each act and read stands where it stood.
+location: `apps/desktop/src/main/held-daemon.ts:213`, `apps/desktop/src/main/daemon-look.ts:36`, `apps/desktop/src/daemon/stop-record.ts:54`, `apps/desktop/test/daemon-look.test.ts`, `apps/desktop/test/stop-record.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`, `docs/design.md`, `docs/design.ko.md`, `agentory/threads/1798715303-the-machine-figures-and-ends-hold/frame/design.md`, `agentory/threads/1798715303-the-machine-figures-and-ends-hold/changelog.md`, `agentory/threads/1798715303-the-machine-figures-and-ends-hold/user-flow.md`
+```
+
 ### 2. On a Mac that needs more than two seconds for the list, a stop that hangs asks for ten minutes, never gets it, and ends the process alone
 
 ```aicd
@@ -64,6 +70,12 @@ import { PS_LIMIT_MS } from "./process-list";
       const left = limitMs - (since() - asked);
 ```
 
+```aicd
+verdict: fixed 3e83acae4
+answer: As the round gives it: the first reading has 2 seconds, and each one after a reading that gave nothing has the 10 of the press, as does the reading after the end, less what the list took. The comment on `endHeld` says so. Case: "gives each reading after one that gave nothing as long as the press of an end by force has, and the one after the end what is left of it" in `stop-limit.test.ts`, failed with the source as 17d587827 holds it. `agentic mutate`: 2 of 2 red, none survived. `trail/phases/phase-4.md` says "A held stop keeps 2 seconds for each reading", which was true of its commit and at HEAD holds for the first reading alone. Cases that drive another program: none in `apps/desktop/test/stop-limit.test.ts`, whose readings the case gives.
+location: `apps/desktop/src/daemon/held-stop.ts:136`, `apps/desktop/test/stop-limit.test.ts`
+```
+
 ### 3. A case of the run's steps fails where a command's shell outlives its last mark, and the run then counts an ended command as still running
 
 ```aicd
@@ -83,6 +95,12 @@ With the fix below and the same delay, all five cases of the file passed. The re
       // A command leaves its last mark before its shell has ended, so the shell's end is the command's, and the mark says which end it was.
       if (ends.has(n) || shell === null || runs(shell)) continue;
       ends.set(n, existsSync(join(worktree, MARKS, `${String(n)}.ended`)) ? { endedMs: now, goneMs: null } : { endedMs: null, goneMs: now });
+```
+
+```aicd
+verdict: fixed 0425f5387
+answer: As the round gives it: a command counts as ended once its shell has ended, and its last mark says which end it was. The stand-in's shell now outlives the command's last mark by 2 seconds in every case of the file (b82f12aad), so the fault shows on any machine: with `role-session-left.ts` as 17d587827 holds it, "looks on after a session that ended at once" failed with `stillRan` 2. What the replaced lines handled, each kept: a command that still runs, held by "follows a session that goes on"; one that ran to its end, held by the same case and by "looks on after"; one that was cut short, held by "tells a command that was ended with its session"; one whose shell ended between the two looks, which the fix decides by the same order, the shell first and the mark after. `agentic mutate` broke each of the first three: 3 of 3 red, none survived. The run on Claude Code itself is owed again, in row 9 of `gaps.md`. Cases that drive another program: `apps/desktop/test/role-session-left.test.ts` "follows a session that goes on": the kill stands on the first command at work, shown reached by the wait for its mark in `role-session-left.ts#buildApart`, and the reads on the model's last answer, shown reached by the wait in `role-session-left.ts#leftAfterKill`; "looks on after a session that ended at once" and "tells a command that was ended with its session": the kill as above, and the reads on the end of the session and of the command's shell, shown reached by the same wait; "leaves no process and no folder where it fails": as the round read it, unchanged.
+location: `apps/desktop/test/role-session-left.ts:251`, `apps/desktop/test/role-session-left.test.ts:53`
 ```
 
 ## Confirmations
