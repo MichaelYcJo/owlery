@@ -29,7 +29,7 @@ import { git } from "./worktree-git";
 const AS_COMMITTED = "* -filter -text -ident !working-tree-encoding\n";
 
 /** The settings of the one fetch, which reads the clone by its path: git is let do so whatever the person's configuration says of it, with the protocol that takes a commit by its id where the clone hides its refs, and takes a commit whose form a stricter check refuses, since the clone holds it. */
-const FETCHES = ["protocol.file.allow=always", "protocol.version=2", "fetch.fsckObjects=false", "transfer.fsckObjects=false"].flatMap((setting) => ["-c", setting]);
+const FETCHES = ["protocol.file.allow=always", "protocol.version=2", "fetch.fsckObjects=false"].flatMap((setting) => ["-c", setting]);
 
 /** How a making runs: the environment of the person's git; the signal that ends it; and its limit, `gitLimitMs` where none is given. */
 export type RepositoryMaking = Pick<CommitBounds, "ended" | "limitMs"> & { env: Record<string, string> };
@@ -59,7 +59,7 @@ export async function makeCommitRepository(main: string, folder: string, { env, 
     await ran("init", "--quiet", "--template=", "--initial-branch=main", `--object-format=${commit.length === 64 ? "sha256" : "sha1"}`);
     mkdirSync(join(folder, ".git", "info"), { recursive: true });
     writeFileSync(join(folder, ".git", "info", "attributes"), AS_COMMITTED);
-    await ran(...FETCHES, "fetch", "--quiet", "--depth=1", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance", "--recurse-submodules=no", main, commit);
+    await ran(...FETCHES, "fetch", "--quiet", "--depth=1", "--no-tags", "--no-write-fetch-head", main, commit);
     await ran("checkout", "--quiet", "--detach", commit);
   } catch (error) {
     await removeCommitRepository(folder).catch((left: unknown) => {

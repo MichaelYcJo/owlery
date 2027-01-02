@@ -33,7 +33,7 @@ const FILES: Readonly<Record<string, string>> = { ".gitattributes": "*.filled fi
 
 /**
  * A clone whose main checkout stands at a commit with `FILES`, after one that
- * held `gone.txt`, with a tag at the first, a branch nobody pushed, a stash
+ * held `gone.txt`, with a tag at each, a branch nobody pushed, a stash
  * that holds the ignored `.env`, and a linked worktree. The checkout holds a
  * changed file, the ignored one and one git does not know.
  */
@@ -51,6 +51,7 @@ const clone = world(() => {
   for (const [name, text] of Object.entries(FILES)) writeFileSync(join(repo, name), text);
   git(repo, "add", "--all");
   git(repo, "commit", "--quiet", "-m", "the commit that is judged");
+  git(repo, "tag", "-a", "-m", "the last release", "v2");
   git(repo, "worktree", "add", "--quiet", "-b", "item", join(base, "item"));
   writeFileSync(join(repo, ".env"), SECRET);
   git(repo, "stash", "push", "--quiet", "--all");
@@ -111,7 +112,7 @@ describe("the repository that holds one commit of a clone", () => {
     expect(stateOf(repo)).toEqual(before);
     holdsOnly(repo, headOf(repo), folder);
     expect(() => git(folder, "symbolic-ref", "--quiet", "HEAD")).toThrow();
-    for (const kept of ["v1", "unpushed", "stash@{0}", "HEAD~1"].map((name) => git(repo, "rev-parse", name).trim())) expect(objectsOf(folder)).not.toContain(kept);
+    for (const kept of ["v1", "v2", "unpushed", "stash@{0}", "HEAD~1"].map((name) => git(repo, "rev-parse", name).trim())) expect(objectsOf(folder)).not.toContain(kept);
     const own = readdirSync(join(folder, ".git"), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
     expect(own.filter((entry) => readFileSync(join(entry.parentPath, entry.name)).includes(base)).map(({ name }) => name)).toEqual([]);
   });
@@ -135,6 +136,7 @@ describe("the repository that holds one commit of a clone", () => {
       writeFileSync(person, configured(hooksAt));
       const env = environment({ GIT_CONFIG_GLOBAL: person, GIT_TEMPLATE_DIR: template });
       await make(repo, at, { env });
+      expect(existsSync(join(at, ".git", "hooks"))).toBe(false);
       expect(existsSync(join(base, "ran"))).toBe(false);
       expect([filesOf(at)["key.filled"], filesOf(at)["run.bat"], filesOf(at)["line.id"]]).toEqual([FILES["key.filled"], FILES["run.bat"], FILES["line.id"]]);
       // Git reads a file whose time moved again, by the filter it would clean it with.
@@ -147,7 +149,7 @@ describe("the repository that holds one commit of a clone", () => {
     expect(readFileSync(join(base, "linked", "key.filled"), "utf8")).toBe(SECRET);
   });
 
-  const kinds: [string, (at: Awaited<ReturnType<typeof copied>>) => { main: string; env?: Record<string, string> }][] = [
+  const kinds: [string, (at: Awaited<ReturnType<typeof copied>>) => { main: string; env?: Record<string, string>; files?: Record<string, string> }][] = [
     ["a shallow clone", ({ base, repo }) => (git(base, "clone", "--quiet", "--depth=1", `file://${repo}`, "other"), { main: join(base, "other") })],
     ["a repository of SHA-256", ({ base, repo }) => {
       const main = join(base, "other");
@@ -164,6 +166,14 @@ describe("the repository that holds one commit of a clone", () => {
       git(join(base, "outer"), "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", repo, "inner");
       return { main: join(base, "outer", "inner") };
     }],
+    ["a repository with a submodule, and a person whose git goes into each", ({ base, repo }) => {
+      git(base, "clone", "--quiet", repo, "library");
+      // The submodule's folder is empty in a clone whose submodules nobody asked for, and so it is here.
+      git(repo, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", join(base, "library"), "sub");
+      git(repo, "commit", "--quiet", "-m", "a submodule", ".gitmodules", "sub");
+      writeFileSync(join(base, "person"), "[submodule]\n\trecurse = true\n[fetch]\n\trecurseSubmodules = true\n");
+      return { main: repo, env: environment({ GIT_CONFIG_GLOBAL: join(base, "person") }), files: { ...FILES, ".gitmodules": git(repo, "show", "HEAD:.gitmodules") } };
+    }],
     ["a repository that hides its refs", ({ repo }) => (git(repo, "config", "transfer.hideRefs", "refs"), { main: repo })],
     ["a person whose git allows no transport between folders, asks by the oldest protocol and checks what it takes", ({ base, repo }) => {
       // A commit whose line of the author lacks the space that git's check asks for.
@@ -176,9 +186,9 @@ describe("the repository that holds one commit of a clone", () => {
   ];
   it.each(kinds)("is the same from %s (S10)", async (_, other) => {
     const at = await copied();
-    const { main, env } = other(at);
+    const { main, env, files } = other(at);
     await make(main, at.folder, { env });
-    holdsOnly(main, headOf(main), at.folder);
+    holdsOnly(main, headOf(main), at.folder, files);
   });
 
   it("is whole from a clone that leaves out objects by a filter and files by a sparse checkout, whose store gains what the commit lacked, and is not made where the remote does not answer (S8, S11)", async () => {
