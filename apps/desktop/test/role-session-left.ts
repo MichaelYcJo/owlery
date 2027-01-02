@@ -70,11 +70,13 @@ interface BuildApart {
  * `test/fixtures/build-run/` with a crafter session of `found` against the
  * stand-in model at `url`, and gives the build once its stage holds the
  * session's process's id and `reached` says so of the stage and the worktree.
- * `script` names the package script in the work item's records, and
- * `signature` what the program of `found` satisfies where it is no Claude
- * Code. A cleanup ends every process of it, and a later one removes its folder.
+ * `made` is given the worktree before the session starts, so what the model
+ * answers its first request can name it. `script` names the package script in
+ * the work item's records, and `signature` what the program of `found`
+ * satisfies where it is no Claude Code. A cleanup ends every process of it,
+ * and a later one removes its folder.
  */
-export async function buildApart({ found, url, script, reached, signature, heard }: { found: Found; url: string; script: string; reached: (stage: ChainStage, worktree: string) => boolean; signature?: string; heard?: () => unknown }): Promise<BuildApart> {
+export async function buildApart({ found, url, script, made, reached, signature, heard }: { found: Found; url: string; script: string; made?: (worktree: string) => void; reached: (stage: ChainStage, worktree: string) => boolean; signature?: string; heard?: () => unknown }): Promise<BuildApart> {
   const repository = buildRunRepository();
   cleanups.push(() => repository.remove());
   const kept = repository.base;
@@ -94,6 +96,7 @@ export async function buildApart({ found, url, script, reached, signature, heard
   c.send({ type: "createWorkItem", requestId: 1, repo: repository.repo, title: "Build a farewell and a greeting of many names", kind: "shell", cols: 80, rows: 24, base: "main", branch: BUILT_BRANCH });
   const { workItem } = await c.message("workItemCreated");
   recordBuildRun(workItem.worktree, script);
+  made?.(workItem.worktree);
   first.stdin.write(`${String(workItem.id)}\n`);
   const chain = (): ReturnType<typeof chainIn> => chainIn(c.messages, workItem.id);
   const stage = await until(
@@ -223,10 +226,8 @@ export async function leftAfterKill({ found, signature, commandSeconds, laterSec
     url: model.url,
     script: "role:run:left",
     signature,
-    reached: (_stage, of) => {
-      worktree = of;
-      return shellOf(1) !== null;
-    },
+    made: (of) => void (worktree = of),
+    reached: () => shellOf(1) !== null,
     heard: () => asks.at(-1)?.results.map(textOf),
   });
   const kept = repository.base;
