@@ -53,6 +53,11 @@ function* graftsKept(stands: Stands): Steps<[string, string][]> {
   const off = [...kept, ...(stands.shares === null || hooks === "kept" ? [] : noHooks(named.names))];
 ```
 
+```aicd
+verdict: fixed 8dda47d9f
+answer: Owlery's gits read past a graft as before, and clean nothing where a grafts file stands: `madeIn` of `git-hooks.ts` adds `maintenance.auto=false`, `gc.auto=0` and `gc.pruneExpire=never` there, the last for a `git gc` that a hook of the act types. The crafter's session, whose commands can type `git gc --prune=now`, gets `GIT_NO_REPLACE_OBJECTS` alone, so its git sees the join and keeps it, and `info/grafts` is refused to its commands. The other roles' commands cannot write git's folder and keep both variables. Giving the variables to the reads alone was weighed and not taken: one start serves reads and writes, and a commit or a push that reads a graft sends by another history than the one judged. The ways into and out of `ruled`: a main checkout by its first return, a linked worktree, one with the hooks kept, a `git worktree add`, a `gh`, and the start with no turn of the event loop, each ending with settings or without; beside it `offAt` in a worktree and in a main checkout, `apartAt`, and the fallback of `startWithoutHooks`. The first ten are rows of `STARTS`, each of which commits in a repository whose cleaning is due, in the case `stays whole after a commit by each start of Owlery's` of `as-made.test.ts`, where a git with the two variables alone loses the history; the fallback, a grafts file that `GIT_GRAFT_FILE` names and a main checkout that the configuration names are its third case, and a typed `git gc` of an act and of a crafter's session its second. Each use of `madeIn`, its settings, the file that `GIT_GRAFT_FILE` names, the fallback and the crafter's variable is red when broken by `agentic mutate`. What stays: a crafter's session reads a graft of the person's, and a hook that itself types `git prune` removes the history, as `gaps.md` and `changelog.md` say. In `trail/phases/phase-12.md` the sentence that every role's session gets both variables held until this fix. Cases that drive another program: none in `apps/desktop/test/as-made.test.ts`, `apps/desktop/test/crafter-sandbox.test.ts` and `apps/desktop/test/git-hooks.test.ts`: git, a shell and `sandbox-exec`, each waited for to its end; `apps/desktop/test/claude-role-launch.test.ts` "gives each role's launch the settings": the read of the environment stands on the stand-in's end, shown reached by the run's own end; `apps/desktop/test/role-session-filter.ts`, whose setup gives a run of Claude Code an alias before the session starts, not run here; none in `apps/desktop/test/read-steps.test.ts`, `apps/desktop/test/role-grants.test.ts`, `apps/desktop/test/configured-files.test.ts` and `apps/desktop/test/launch-sandbox.ts`: values, files of their own, and a helper
+```
+
 ### 2. One alias such as `du -sh .git/*` in the person's git settings has every commit of a crafter refused
 
 ```aicd
@@ -88,6 +93,11 @@ The snippet drops a name that does not stand and holds a letter of a pattern. Wh
       return places;
 ```
 
+```aicd
+verdict: fixed 8dda47d9f
+answer: A name that does not stand names no file where it, or a part after it, holds what a shell fills in: a pattern, a variable or the output of a command. A place that git writes itself, such as a branch, an object or `packed-refs`, is left out too, since an alias can name one plainly and refuse the same commits. An included file keeps its place in both cases, since no shell reads its path. No entry with a `*` or a `?` reaches the sandbox; the file that stands at such a name is refused to the file tools. An entry with brackets stays, since the sandbox also reads it as the name it spells: it refuses besides that file one whose name holds a letter of the brackets in their place. `launch-sandbox.ts` is byte for byte the helper of the branch of #2247, and `crafter-sandbox.test.ts` takes its refused writes from it. Ten aliases, the five of this finding among them, each commit, tag, make and delete a branch, pack the refs and clean under that profile, and each was red against the code of `8e7d68543` (`agentic red`). The run with Claude Code is row 16 of `gaps.md`, and its repository now holds such an alias. The values of `branch.*` and of a remote's `fetch` and `push` are no longer read, and the places are worked out once at a start. With 2,000 branches that step took about 1 ms, where it took 920 to 950 ms at `8e7d68543` in the same run, for both of its turns. The files of other worktrees are asked eight together: 30 worktrees with settings of their own took 110 ms, where they took 480 to 510 ms
+```
+
 ### 3. A program that a setting names by `/System/Volumes/Data/...` is not refused to a crafter
 
 ```aicd
@@ -118,6 +128,11 @@ function usualName(path: string): string {
       } else if (is === null || is.isDirectory() || left.length > 0) at = usualName(realLocation(place) ?? place);
 ```
 
+```aicd
+verdict: fixed 8dda47d9f
+answer: Not by the name of the volume: a folder above a place is compared with the worktree and with git's folder by the file the system has there (its device and number), so any second path of either is told. The case `writes no file that the configuration names by the other path of the person's volume` holds it for a program that stands, one that does not and an included file, and was red at `8e7d68543`
+```
+
 ### 4. No case fails where the reading of the files named is handed neither the linked worktrees nor the home
 
 ```aicd
@@ -140,6 +155,11 @@ Why it matters: `configured-files.test.ts` hands `filesNamed` its worktrees and 
     expect(went("echo x > tools/own")).toBe(true);
     expect(went('echo x >> "$common/tools/clean"')).toBe(false);
   });
+```
+
+```aicd
+verdict: fixed 8dda47d9f
+answer: The case `writes a program of its worktree that the configuration names by the worktree's full path, and none in git's folder that it names from the home` of `crafter-sandbox.test.ts` holds both. It is red with `worktrees: []` and red with `undefined` in the place of the home, each broken by itself in `git-hooks.ts`
 ```
 
 ## Confirmations
