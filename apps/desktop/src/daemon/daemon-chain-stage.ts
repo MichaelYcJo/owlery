@@ -62,6 +62,7 @@ import { repositoryFileText } from "./repository-file";
 import { type GivenBack, stillOwed } from "./given-back";
 import { putBackSession } from "./session-put-back";
 import { HeldRecords, type HeldState, type PutBack, changedPaths, endedSays, notPutBackSays, recordsDecision, stageRecords } from "./session-record";
+import { endsCommits, keepsHead } from "./session-commits-kept";
 import { dropSessionTexts, keepSessionTexts } from "./session-texts-kept";
 import { takenBackFolder } from "./taken-back-copies";
 import { whyNoCommit } from "./worktree-stands";
@@ -323,6 +324,13 @@ export class ChainStageSubject {
    * since its `git add` can enter the repository, and it throws a
    * `StageStopped` with the sentence that names it, over any hold on the usage
    * limit: only the person starts the chain again.
+   *
+   * A role whose commands commit can put a folder of the person's machine into
+   * a record past the filter its git is given (`session-commits.ts`). So its
+   * commits are read once it ended, and where one did, the stage ends and
+   * commits as it would have, and it throws a `StageStopped` with the sentence
+   * that names the commit, over any hold on the usage limit too
+   * (`session-commits-kept.ts`).
    */
   async runStage<T>(workItemId: number, kind: ChainStageKind, round: number, role: RoleStage, worktree: string, prompt: StagePrompt, after: (answer: string, refused: StageRefusals, named: HeadlessSession["named"], left: LeftChange | null, keep: CommitKeeper) => Promise<T>, says: string = runningSays(kind, round), mayResume: MayResume | null = null, silent = false, merges: { paths: readonly string[]; drafts: readonly string[] } | null = null): Promise<T> {
     await this.pullRequest.mergedMeanwhile.atTurn(workItemId, "stage");
@@ -331,6 +339,8 @@ export class ChainStageSubject {
     if (gone !== null) throw new ChainStop(gone);
     this.pullRequest.mergedMeanwhile.stopsMerged(workItemId);
     const directory = workItemDirectory(worktree, this.store.workItem(workItemId)?.item.branch ?? null);
+    // Whether the role's commands write the repository's git folder, and so commit.
+    const commits = grantOf(role).commands === "worktree";
     const read = await this.launchReads(worktree, directory, role.stage);
     const held = this.store.workItem(workItemId);
     const before = held?.item.chain;
@@ -408,7 +418,11 @@ export class ChainStageSubject {
       if (!this.closed) dropRunFiles(this.options.runDir, workItemId);
     };
     // A session that waits for the machine has not started, so what the person writes by hand meanwhile is read as theirs.
-    session.starts = () => records?.hold();
+    session.starts = () => {
+      records?.hold();
+      // The head is read by now, and what the session commits after it is read once it ended.
+      if (commits) keepsHead(this.options.runDir, runOf, session.head);
+    };
     // A file that another program runs is named on the working stage before the daemon answers the call that writes it, so a window shows it before the file stands. The adapter starts after this turn, so no call comes before this stands.
     session.allowsWrite = (id, path) => {
       called.set(id, runFilesOfCall(path, worktree));
@@ -447,6 +461,14 @@ export class ChainStageSubject {
     const planted = stood === null ? null : await plantedNow(worktree);
     if (this.closed) throw new ChainStop("the daemon closed");
     const plantedStop = stood === null ? null : endsStage(this.options.runDir, runOf, stageName(kind, round), planted);
+    // The commits of the session are read before anything of the stage is committed, and the records they changed are written as the head holds them. Neither git of it enters a repository inside the worktree.
+    const ofCommits = { ...runOf, branch: chainBranch(this.store.workItem(workItemId)?.item ?? held.item), baseBranch: held.item.baseBranch };
+    const stage = stageName(kind, round);
+    const from = session.head;
+    const foldersStop = !commits || from === null ? null : await this.turnOf(held.item)(() => endsCommits(this.options.runDir, ofCommits, `${stage.slice(0, 1).toLowerCase()}${stage.slice(1)}`, from, () => this.closed));
+    if (this.closed) throw new ChainStop("the daemon closed");
+    // What only the person's word goes on from, whatever the stage came to.
+    const personStop = [plantedStop, foldersStop].filter((each) => each !== null).join(" ");
     let left: { gave: T } | undefined;
     // Whether the stage's commit alone waits for the person, over what was planted.
     let waits = false;
@@ -531,7 +553,7 @@ export class ChainStageSubject {
     // Listed as ended, the stage is no cut one, and what it left stands told or kept.
     dropSessionTexts(this.options.runDir, workItemId);
     if (left === undefined) {
-      if (plantedStop !== null) throw new StageStopped(waits ? plantedStop : `${plantedStop} ${stoppedSays(kind, round, failure ?? SESSION_FAILED)}`);
+      if (personStop !== "") throw new StageStopped(waits && plantedStop !== null ? personStop : `${personStop} ${stoppedSays(kind, round, failure ?? SESSION_FAILED)}`);
       // A stage that ended at the usage limit rests the chain until the limit resets, and stops it where the agent named no reset time.
       if (limited !== null && unput === null) {
         const says = limitEndSays(kind, round, limited.name, limited.value, endedAt);
@@ -540,7 +562,7 @@ export class ChainStageSubject {
       }
       throw new StageStopped(stoppedSays(kind, round, failure ?? SESSION_FAILED));
     }
-    if (plantedStop !== null) throw new StageStopped(plantedStop);
+    if (personStop !== "") throw new StageStopped(personStop);
     return left.gave;
   }
 

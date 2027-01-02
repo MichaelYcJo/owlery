@@ -32,6 +32,7 @@ import { BoardSubject } from "./daemon-board";
 import { LedgerExportSubject } from "./daemon-ledger-export";
 import { dropsStood } from "./planted-gitlinks-kept";
 import { dropRunFiles } from "./run-files-kept";
+import { dropsHead } from "./session-commits-kept";
 import { dropKeptCommit } from "./stage-commit-kept";
 import { dropCopies, keptTexts, setCopiesAside } from "./taken-back-copies";
 import { WorkItemWrites } from "./work-item-writes";
@@ -79,7 +80,7 @@ export function wireWorkItems(root: Wiring): void {
     checkIdle: () => parts.clientsSubject.checkIdle(),
     queueChange: root.queueChange,
     readBranchNow: (workItemId) => parts.reads.readBranchNow(workItemId),
-    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), dropKeptCommit(options.runDir, workItemId), dropRunFiles(options.runDir, workItemId), parts.ignored.drop(workItemId), parts.cutSessions.drop(workItemId), dropsStood(options.runDir, workItemId), parts.unruled.drop(workItemId)),
+    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), dropKeptCommit(options.runDir, workItemId), dropRunFiles(options.runDir, workItemId), parts.ignored.drop(workItemId), parts.cutSessions.drop(workItemId), dropsStood(options.runDir, workItemId), dropsHead(options.runDir, workItemId), parts.unruled.drop(workItemId)),
     comments: parts.comments,
     unsavedEdits: { pathOf: (workItemId) => parts.unsavedEdits.pathOf(workItemId), letGo: (workItemIds) => parts.unsavedEdits.letGo(workItemIds) },
     stopGate: (workItemId, by, why) => parts.gate.stopGate(workItemId, by, why),
@@ -173,7 +174,7 @@ export function wireWorkItems(root: Wiring): void {
     broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
     queueChange: root.queueChange,
     readBranch: (held) => parts.reads.readBranch(held),
-    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), dropKeptCommit(options.runDir, workItemId), dropRunFiles(options.runDir, workItemId), parts.ignored.drop(workItemId), parts.cutSessions.drop(workItemId), dropsStood(options.runDir, workItemId), setCopiesAside(options.runDir, workItemId)),
+    dropKept: (workItemId) => (parts.gate.dropGateOutput(workItemId), parts.pullRequest.dropTexts(workItemId), dropKeptCommit(options.runDir, workItemId), dropRunFiles(options.runDir, workItemId), parts.ignored.drop(workItemId), parts.cutSessions.drop(workItemId), dropsStood(options.runDir, workItemId), dropsHead(options.runDir, workItemId), setCopiesAside(options.runDir, workItemId)),
     dropPaneRecords: (ids) => parts.resume.dropWorkItems(ids),
     commandEnvironment: () => parts.pullRequest.commandEnvironment(),
     githubCli: (env, worktree, does) => parts.pullRequest.githubCli(env, worktree, does),

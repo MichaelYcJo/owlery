@@ -19,7 +19,7 @@ import { rewriteRecordFile } from "./record-writer";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /** The bytes of a blob of the repository, by its id or by `<commit>:<path>`. It throws git's words where git gives none. */
-function blobBytes(worktree: string, blob: string): Promise<Buffer> {
+export function blobBytes(worktree: string, blob: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     execGit(["cat-file", "blob", blob], { cwd: worktree, encoding: "buffer", maxBuffer: BRANCH_OUTPUT_BYTES }, (error, stdout) => {
       if (error) reject(error);

@@ -109,8 +109,8 @@ async function main(): Promise<void> {
   };
 
   // Every headless session is the user's own CLI, found once through their login shell. A role session loads the
-  // role bundle the build put beside this script, and its rules file is written into the run folder.
-  const roleAdapter = claudeAdapter(process.env, { bundleDir: beside === undefined ? undefined : join(beside, "bundle"), rulesDir: join(runDir, "roles"), version: OWLERY_VERSION, signature });
+  // role bundle the build put beside this script, and its rules file is written into the run folder, as is the program a crafter's git stores the records by.
+  const roleAdapter = claudeAdapter(process.env, { bundleDir: beside === undefined ? undefined : join(beside, "bundle"), rulesDir: join(runDir, "roles"), version: OWLERY_VERSION, signature, ...(beside === undefined ? {} : { recordFilter: { node: process.execPath, script: join(beside, "record-filter.js") } }) });
 
   const daemon = new Daemon({
     token,
