@@ -80,7 +80,7 @@ done
 read -r handshake
 read -r prompt
 case "$prompt" in
-  *'"text":"The proposal of a release of the repository whose main checkout is '*)
+  *'"text":"The proposal of a release of the repository checked out at '*)
     printf '{"type":"system","subtype":"init","claude_code_version":"2.1.330","session_id":"5f0c2b7e-proposal-sample","model":"claude-opus-sample","agents":["claude","%s"]}\n' "$agent"
     while [ -e "${CLAUDE_CONFIG_DIR:-}/sample-cli.hold-proposal" ]; do sleep 0.1; done
     if [ -e "${CLAUDE_CONFIG_DIR:-}/sample-cli.fail-proposal" ]; then

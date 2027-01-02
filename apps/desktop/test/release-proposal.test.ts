@@ -108,11 +108,11 @@ describe("the prompt of a release's proposal", () => {
     { number: 42, title: "Cut the export", labels: [], state: "closed", body: "" },
   ]);
 
-  it("names the main checkout on its first line and says the judgment is a release's proposal for no work item, then the tag, the held releases, the costs, each change and the form of the answer", () => {
-    const { shown, diff } = proposalPrompt({ checkout: "/repo/main", changes: set, lastTag: "v0.14.0", held: ["0.15.0", "0.16.0"], costs: ["feat/x: 1 review round; rounds, fix passes and judgments $1.00; broad gate and inspection $0.50"] });
+  it("names the folder of the session on its first line and says the judgment is a release's proposal for no work item, then the tag, the held releases, the costs, each change and the form of the answer", () => {
+    const { shown, diff } = proposalPrompt({ checkout: "/worktrees/main/judged", changes: set, lastTag: "v0.14.0", held: ["0.15.0", "0.16.0"], costs: ["feat/x: 1 review round; rounds, fix passes and judgments $1.00; broad gate and inspection $0.50"] });
     expect(diff).toBe("");
     const [first] = shown.split("\n");
-    expect(first).toBe("The proposal of a release of the repository whose main checkout is `/repo/main`: a judgment made for the repository, which belongs to no work item. Every path below is from that checkout's top.");
+    expect(first).toBe("The proposal of a release of the repository checked out at `/worktrees/main/judged`, a worktree of its main checkout's commit made for this session: a judgment made for the repository, which belongs to no work item. Every path below is from that checkout's top.");
     for (const said of [
       "- The last release's tag on the remote: `v0.14.0`.",
       "- The releases Owlery holds for the repository that are not closed: `0.15.0` and `0.16.0`. A proposal of one of these numbers does not read.",
@@ -129,7 +129,7 @@ describe("the prompt of a release's proposal", () => {
   });
 
   it("says in place of each absent input that no release was tagged, that Owlery holds no other release, and that the ledger holds no earlier work item", () => {
-    const { shown } = proposalPrompt({ checkout: "/repo/main", changes: set.slice(0, 1), lastTag: null, held: [], costs: [] });
+    const { shown } = proposalPrompt({ checkout: "/worktrees/main/judged", changes: set.slice(0, 1), lastTag: null, held: [], costs: [] });
     for (const said of [
       "- The last release's tag: none. No tag of the remote reads as a release's version, so no release was tagged.",
       "- The releases Owlery holds for the repository that are not closed: none. Owlery holds no other release of it.",
