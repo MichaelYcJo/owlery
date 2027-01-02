@@ -241,11 +241,12 @@ export interface LoginStatus {
   name: string | null;
 }
 
-/** The process a sign-in pane runs: the file to execute, its arguments, and the whole environment it is given, to which the terminal adds only its own names. */
+/** The process a sign-in pane runs: the file to execute, its arguments, the whole environment it is given, to which the terminal adds only its own names, and the folder it starts in, or the config folder where it names none. */
 export interface LoginCommand {
   command: string;
   args: string[];
   env: Record<string, string>;
+  cwd?: string;
 }
 
 /** An adapter's part of the accounts the daemon keeps, each named by its config folder. */

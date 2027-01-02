@@ -15,6 +15,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { claudeAdapter } from "./adapters/claude";
 import { writeStatusLineSettings } from "./adapters/claude-status-line";
+import { takeSignature } from "./claude-program";
 import { eventsTo, HookServer, hookSettings, paneCommands, setupPaneCommand, writeHookSettings } from "./hooks";
 import { carriedIn, writePaneChain, writeRunner } from "./pane-chain";
 import { Daemon } from "./daemon";
@@ -38,6 +39,7 @@ declare const OWLERY_VERSION: string;
 async function main(): Promise<void> {
   // Out of the environment before anything is started from it, so no pane and no session sees the program (./notifier).
   const notifier = notifierOf(takeNotifierText(process.env));
+  const signature = takeSignature(process.env);
   const runDir = process.env.OWLERY_RUN_DIR;
   if (!runDir) {
     console.error("OWLERY_RUN_DIR is not set");
@@ -108,7 +110,7 @@ async function main(): Promise<void> {
 
   // Every headless session is the user's own CLI, found once through their login shell. A role session loads the
   // role bundle the build put beside this script, and its rules file is written into the run folder.
-  const roleAdapter = claudeAdapter(process.env, { bundleDir: beside === undefined ? undefined : join(beside, "bundle"), rulesDir: join(runDir, "roles"), version: OWLERY_VERSION });
+  const roleAdapter = claudeAdapter(process.env, { bundleDir: beside === undefined ? undefined : join(beside, "bundle"), rulesDir: join(runDir, "roles"), version: OWLERY_VERSION, signature });
 
   const daemon = new Daemon({
     token,

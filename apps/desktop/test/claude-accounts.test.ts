@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { claudeEnv } from "../src/daemon/adapters/claude";
 import { claudeLogins } from "../src/daemon/adapters/claude-accounts";
+import { homeFolder } from "../src/daemon/credential-places";
 import { authStandIn, cleanups, folder, linksIn, loginsOf, ownFolder } from "./accounts-cases";
 
 afterEach(async () => {
@@ -29,7 +30,7 @@ describe("Claude Code's part of the accounts", () => {
     expect(Object.keys(linksIn(account)).sort()).toEqual(["CLAUDE.md", "history.jsonl", "projects", "settings.json", "skills"]);
     expect(await logins.status(account)).toEqual({ signedIn: false, loginEndsAt: null, name: null });
     const signIn = await logins.signIn(account);
-    expect(signIn).toEqual({ command: cli, args: ["auth", "login"], env: claudeEnv(process.env, process.env.PATH ?? "/usr/bin:/bin", account) });
+    expect(signIn).toEqual({ command: cli, args: ["auth", "login"], env: claudeEnv(process.env, process.env.PATH ?? "/usr/bin:/bin", account), cwd: homeFolder(process.env) });
     expect(signIn.env.CLAUDE_CONFIG_DIR).toBe(account);
     // The pane's process, run here as a pane would run it.
     await new Promise<void>((resolve, reject) => {

@@ -11,6 +11,8 @@
 import { spawn } from "node:child_process";
 import { basename } from "node:path";
 import type { Readable } from "node:stream";
+import { homeFolder } from "./credential-places";
+import { noGhSays } from "./gh-on-path";
 import { terminalEnv } from "./pty";
 
 /** The shells a POSIX line is handed to as it stands, by the last part of the shell's path. */
@@ -110,7 +112,9 @@ const SHELL_KILLED_MS = 2000;
 const standing = new Set<{ shell: string; stdout: string }>();
 
 /**
- * Runs a start of the login shell with nothing on its input. The shell leads
+ * Runs a start of the login shell in the person's home folder, with nothing on
+ * its input, so no file of the folder the app was started in takes part
+ * (`credential-places.ts#homeFolder`). The shell leads
  * a session and a group of its own, and at the limit that group is ended, so
  * a program its files wait for ends with it. The group is signalled only
  * while the shell still runs, since only then does its number surely name the
@@ -130,7 +134,7 @@ export function askShell(start: ShellStart, env: NodeJS.ProcessEnv, timeoutMs: n
   const held = [...standing].filter((one) => one.shell === shell);
   if (held.length > 0) return Promise.resolve({ stdout: held.map((one) => one.stdout).join(""), code: null, signal: null, overdue: true, standing: true, unstarted: null });
   return new Promise((resolve) => {
-    const child = spawn(start.command, start.args, { env: { ...terminalEnv(env), ...start.env }, detached: true, stdio: ["ignore", "pipe", "ignore"] });
+    const child = spawn(start.command, start.args, { cwd: homeFolder(env), env: { ...terminalEnv(env), ...start.env }, detached: true, stdio: ["ignore", "pipe", "ignore"] });
     let stdout = "";
     let overdue = false;
     let kill: NodeJS.Timeout | undefined;
@@ -241,9 +245,8 @@ export class ShellPath {
     }));
   }
 
-  /** Why Owlery runs no `gh`, with what it cannot do without it: none stands on the login shell's `PATH`, or, where that shell gave no `PATH`, on the daemon's own, which stands in for it (`gate.ts#gateEnvironment`). */
-  noGhSays(does: string): string {
-    if (this.missing) return `the login shell (${shellOf(this.env)}) gave Owlery no PATH, and no gh stands on the PATH Owlery was started with, so Owlery cannot ${does}`;
-    return `no gh stands on the PATH of the login shell, so Owlery cannot ${does}; GitHub's CLI is at https://cli.github.com`;
+  /** Why Owlery runs no `gh`, with what it cannot do without it, in the words of `gh-on-path.ts#noGhSays`. `path` is the `PATH` it was looked for on: the login shell's, or, where that shell gave none, the daemon's own, which stands in for it (`gate.ts#gateEnvironment`). */
+  noGhSays(path: string | undefined, does: string): string {
+    return noGhSays(path, does, this.missing ? shellOf(this.env) : null);
   }
 }

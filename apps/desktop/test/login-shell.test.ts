@@ -113,6 +113,14 @@ describe("the login shell's PATH", () => {
     expect(await loginPath({ SHELL: shell(`PATH=/from/profile:/usr/bin:/bin; shift 3; eval "$1"`), PATH: "/usr/bin:/bin" }, LOOKUP_MS)).toBe("/from/profile:/usr/bin:/bin");
   });
 
+  it("asks the login shell in the home folder, so no file of the folder the app was started in takes part (S6 of #2201)", async () => {
+    const home = folder();
+    const at = (): string => shell(`printf '\\n__owlery_path=%s\\n' "$(pwd -P)"`);
+    expect(await loginPath({ SHELL: at(), HOME: home, PATH: "/usr/bin:/bin" }, LOOKUP_MS)).toBe(home);
+    // Where no home stands, it is the top folder.
+    expect(await loginPath({ SHELL: at(), HOME: join(home, "gone"), PATH: "/usr/bin:/bin" }, LOOKUP_MS)).toBe("/");
+  });
+
   it("reads the PATH of the Mac's own tcsh, set in its .tcshrc (S2 of #2099)", async () => {
     const home = folder();
     writeFileSync(join(home, ".tcshrc"), "setenv PATH /of/tcshrc:/usr/bin:/bin\n");
@@ -192,9 +200,9 @@ describe("the login shell's PATH", () => {
     now += 1;
     const again = path.read();
     // While the shell is asked again, what the last answer was still holds.
-    expect(path.noGhSays("read the pull request")).toContain(lacks);
+    expect(path.noGhSays("/login/bin", "read the pull request")).toContain(lacks);
     expect([await again, asked()]).toEqual(["/login/bin", 2]);
-    expect(path.noGhSays("read the pull request")).not.toContain(lacks);
+    expect(path.noGhSays("/login/bin", "read the pull request")).not.toContain(lacks);
     now += 600_000;
     expect([await path.read(), asked()]).toEqual(["/login/bin", 2]);
   });
@@ -204,10 +212,10 @@ describe("the login shell's PATH", () => {
     const given = new ShellPath({ SHELL: counting, PATH: "/usr/bin:/bin" }, LOOKUP_MS);
     expect([await given.read(), await given.read()]).toEqual(["/login/bin", "/login/bin"]);
     expect(readFileSync(`${counting}.asked`, "utf8")).toBe("x\n");
-    expect(given.noGhSays("open the pull request")).toBe("no gh stands on the PATH of the login shell, so Owlery cannot open the pull request; GitHub's CLI is at https://cli.github.com");
+    expect(given.noGhSays("/login/bin", "open the pull request")).toBe("no gh stands on the PATH of the login shell, so Owlery cannot open the pull request; GitHub's CLI is at https://cli.github.com");
     const silent = shell("exit 1");
     const none = new ShellPath({ SHELL: silent, PATH: "/usr/bin:/bin" }, LOOKUP_MS);
     expect(await none.read()).toBeNull();
-    expect(none.noGhSays("open the pull request")).toBe(`the login shell (${silent}) gave Owlery no PATH, and no gh stands on the PATH Owlery was started with, so Owlery cannot open the pull request`);
+    expect(none.noGhSays("/login/bin", "open the pull request")).toBe(`the login shell (${silent}) gave Owlery no PATH, and no gh stands on the PATH Owlery was started with, so Owlery cannot open the pull request`);
   });
 });

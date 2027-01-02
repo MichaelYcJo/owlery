@@ -108,7 +108,7 @@ describe("the records of a work item whose folder is gone by hand", () => {
     rmSync(join(s.worktree, "agentory"), { recursive: true });
     expect(saying(await readNow(s.c, s.id))).toEqual([]);
     rmSync(s.worktree, { recursive: true });
-    const held = heldGit(s.base, '[ "$3" = ls-tree ]');
+    const held = heldGit(s.base, `[ "$TOLD $1" = '${s.repo} ls-tree' ]`);
     const answer = readNow(s.c, s.id);
     await until(() => (held.waiting() ? true : undefined), "the read of the branch to reach git");
     mkdirSync(s.worktree);
@@ -154,7 +154,7 @@ describe("the records of a work item whose folder is gone by hand", () => {
     const broken = join(s.base, "broken");
     const path = process.env.PATH ?? "";
     mkdirSync(bin);
-    standIn(join(bin, "git"), `[ "$3" = ls-tree ] && [ -e '${broken}' ] && { echo 'the drive is gone' >&2; exit 128; }\nPATH='${path}' exec git "$@"`);
+    standIn(join(bin, "git"), `[ "$TOLD $1" = '${s.repo} ls-tree' ] && [ -e '${broken}' ] && { echo 'the drive is gone' >&2; exit 128; }\nPATH='${path}' exec git "$@"`);
     process.env.PATH = `${bin}:${path}`;
     cleanups.push(() => void (process.env.PATH = path));
     writeFileSync(broken, "");
@@ -173,7 +173,7 @@ describe("the records of a work item whose folder is gone by hand", () => {
 
     // Git does not answer for the files of the head a commit moved the branch to.
     decidedOnBranch(s.repo, s.base, s.branch, "Leave the watch out.");
-    const held = heldGit(s.base, '[ "$3" = ls-tree ]');
+    const held = heldGit(s.base, `[ "$TOLD $1" = '${s.repo} ls-tree' ]`);
     expect(await readNow(s.c, s.id)).toMatchObject(listed(10));
     expect([held.waiting(), said().length]).toEqual([true, 3]);
     held.release();

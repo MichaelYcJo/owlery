@@ -5,10 +5,9 @@
 // place. An alias is read as text. Neither an alias nor a function is run to
 // find out more (docs/architecture.md, "Agent adapters").
 import { accessSync, constants, statSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { CONFIG_DIR_VARIABLE } from "./adapters/claude-accounts";
-import { CREDENTIAL_NAMES } from "./credential-places";
+import { CREDENTIAL_NAMES, homeOf } from "./credential-places";
 import { askShell, inLoginShell, kindOf, markedLine, PATH_SCRIPT, printedPath, type ShellEnd, type ShellStart, shellOf, tryLine } from "./login-shell";
 
 /**
@@ -150,7 +149,7 @@ export function parseLookup(printed: string, env: NodeJS.ProcessEnv): ClaudeInSh
   const answer = kind === "ksh" ? unquoted(printedCli) : printedCli;
   const path = printedPath(printed);
   const held = ASKS[kind]?.held(printed) ?? posixHeld(kind, answer, path);
-  const file = held === null || held === "function" ? undefined : aliasPath(held.alias, env.HOME || homedir());
+  const file = held === null || held === "function" ? undefined : aliasPath(held.alias, homeOf(env));
   const aliased = file !== undefined && runnable(file);
   if (held !== null && !aliased) {
     const says = held === "function" ? "a function" : file === undefined ? "an alias that Owlery cannot read as the path of one file" : `the alias "${held.alias}", which names no file you can run`;

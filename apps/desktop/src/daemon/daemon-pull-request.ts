@@ -1,9 +1,8 @@
 // The pull request, one subject of the daemon: the watch
 // that reads it again from GitHub, and the merge Owlery makes where the
 // person delegated it, with the environment and the person's `gh` these run
-// with. The chain's stage that opens
-// a work item's pull request or carries its head to the one open stands in
-// `daemon-pull-request-stage.ts`, which this subject makes and holds. The watch's decisions from what it read, which work items it reads,
+// with. The chain's stage that opens a work item's pull request or carries
+// its head to the one open stands in `daemon-pull-request-stage.ts`, which this subject makes and holds. The watch's decisions from what it read, which work items it reads,
 // whether it rewrites a body, the sentence it stores where that rewrite did
 // not go, and what a merge does around
 // `chain/pull-request.ts#mergeOwed`, stand in `pull-request-watch.ts`, and
@@ -62,7 +61,8 @@ import type { ReleasesDoes } from "./daemon-releases";
 import type { SharedGitHubDoes } from "./daemon-shared-github";
 import { gateEnvironment } from "./gate";
 import { pathAt } from "./git-hooks";
-import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghCall, ghEnvironment, pushTarget, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
+import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, ghCall, ghEnvironment, pushTarget, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
+import { findOnPath } from "./gh-on-path";
 import type { HoldEnds, MergeHold } from "./release-hold";
 import { PullRequestFind, branchRefs, listOpen, lookedFor } from "./pull-request-find";
 import { ShellPath } from "./login-shell";
@@ -287,10 +287,10 @@ export class PullRequestSubject {
     return this.options.gateEnv ?? gateEnvironment(process.env, await this.shellPath.read());
   }
 
-  /** The person's `gh` in a folder, run with the environment given: the `gh` option, or the first `gh` on that environment's `PATH` as the folder reads it (`git-hooks.ts#pathAt`). It throws, with the second half of a sentence that says what Owlery cannot do without it, where none stands there. */
+  /** The person's `gh` for the repository of a folder, run with the environment given: the `gh` option, or the first `gh` on that environment's `PATH` as the folder reads it (`git-hooks.ts#pathAt`). It starts where `worktree-starts.ts#ghFolder` says, in the main checkout for a worktree. It throws, with the second half of a sentence that says what Owlery cannot do without it, where none stands there. */
   githubCli(env: Record<string, string>, worktree: string, does: "open the pull request" | "read the pull request" | "merge the pull request" | "list the issues" | "search the issues" | "read the issue" | "open the issue" | "read the repository a carry goes to" | DraftsDoes | PublishDraftDoes | "close the release" | SharedGitHubDoes | ReleasesDoes | "read the release's milestone" | "take the word on the release's number" | "propose the release" | "list the pull requests of the branch it pushes to"): GitHubCli {
     const found = this.options.gh ?? findOnPath("gh", pathAt(worktree, env));
-    if (found === null) throw new Error(this.shellPath.noGhSays(does));
+    if (found === null) throw new Error(this.shellPath.noGhSays(env.PATH, does));
     return { gh: typeof found === "string" ? [found] : found, env: ghEnvironment(env), cwd: worktree, limitMs: this.options.githubLimitMs ?? GITHUB_LIMIT_MS };
   }
 

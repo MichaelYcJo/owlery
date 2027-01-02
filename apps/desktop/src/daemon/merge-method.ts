@@ -4,7 +4,7 @@
 // it is one. `mergeMethodOf` decides it from values alone. The repository's
 // methods come with its default branch from one `gh repo view`
 // (`github.ts#repositoryFacts`, which reads them with `repositoryMethods`), and
-// `readMergeMethod` reads the rules on the branch through the person's `gh` in
+// `readMergeMethod` reads the rules on the branch through the person's `gh` for
 // a work item's worktree, with one `gh api`, whose answer also gives the
 // status checks those rules require (#1641's M3). It stores nothing, and it never
 // throws: a call that fails, or an answer it cannot read, gives no method and

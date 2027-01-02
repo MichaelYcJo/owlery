@@ -256,7 +256,7 @@ describe("the issue of an earlier build's store", () => {
       const base = join(made.base, `held-${command}`);
       mkdirSync(base);
       // Git does not answer until the release, which the case makes only once the read ended.
-      const held = heldGit(base, `[ "$3" = ${command} ]`);
+      const held = heldGit(base, `[ "$1" = ${command} ]`);
       try {
         expect(await archivedRecords(given, 2_000)).toEqual([NONE, NONE]);
         expect(given.map(({ store: folder }) => readdirSync(folder))).toEqual([[STORE_FILES], [STORE_FILES]]);
@@ -272,19 +272,23 @@ describe("the issue of an earlier build's store", () => {
   it("is read for each repository beside one whose git does not answer, however many stores that one has, for each of more repositories than are read at once, and for every store of one beside more that hang than are read at once", async () => {
     const said = logged();
     const other = temporaryRepository();
-    // The git that reads the first repository says where it was started, and does not answer.
-    const held = heldGit(other.base, `case "$2" in '${made.repo}'|*/hanging-*) pwd -P >> '${join(other.base, "started-in")}' ;; *) false ;; esac`);
+    // The git that reads the first repository says where it was started, which its stand-in left for the folder git works in, and does not answer.
+    const held = heldGit(other.base, `case "$(pwd -P)" in '${made.repo}'|*/hanging-*) echo "$OLDPWD" >> '${join(other.base, "started-in")}' ;; *) false ;; esac`);
     try {
       const nowhere = Array.from({ length: 20 }, (_, number) => store(whole, directory("1-work", BRANCH, 20 + number), { repo: join(made.base, `nowhere-${String(number)}`) }));
       const hanging = Array.from({ length: 20 }, () => store(whole));
       const kept = () => store(whole, directory("1-work", BRANCH, 9), { repo: other.repo });
       expect((await archivedRecords([...hanging, kept()], 3_000)).map(({ issue }) => issue?.number ?? null)).toEqual([...hanging.map(() => null), 9]);
       expect((await archivedRecords([...hanging, ...nowhere], 3_000)).map(({ issue }) => issue?.number ?? null)).toEqual([...hanging.map(() => null), ...nowhere.map((_, number) => 20 + number)]);
-      const apart = Array.from({ length: 17 }, (_, number) => store(whole, {}, { repo: join(other.base, `hanging-${String(number)}`) }));
+      const apart = Array.from({ length: 17 }, (_, number) => {
+        const repo = join(other.base, `hanging-${String(number)}`);
+        mkdirSync(repo);
+        return store(whole, {}, { repo });
+      });
       expect((await archivedRecords([...apart, kept(), kept(), kept()], 3_000)).map(({ issue }) => issue?.number ?? null)).toEqual([...apart.map(() => null), 9, 9, 9]);
       // The daemon's thread waits while a process enters the folder it is started in, so none is started in the repository's.
       const startedIn = readFileSync(join(other.base, "started-in"), "utf8").trim().split("\n");
-      expect(new Set(startedIn)).toEqual(new Set([realpathSync(process.cwd())]));
+      expect(new Set(startedIn)).toEqual(new Set(["/"]));
       // The first read had two repositories, whose shares are eight each, and the others more than are read at once, whose shares are one each.
       expect(startedIn.length).toBeLessThanOrEqual(8 + 1 + apart.length);
     } finally {
@@ -299,10 +303,11 @@ describe("the issue of an earlier build's store", () => {
     const base = join(made.base, "places");
     mkdirSync(base);
     const [hanging, begun] = [join(base, "hanging"), join(base, "begun")];
+    mkdirSync(hanging);
     const kept = directory("1-work", BRANCH, 9);
     const [first, rest] = [committed({}), committed({ "rest.txt": "rest\n" })];
     // Git answers for the first of the many stores and for the repositories of one store, and says which repository each other read is of and holds it.
-    const held = heldGit(base, `case "$*" in *' ${hanging} '*|*'${rest}'*) echo "$2" >> '${begun}' ;; *) false ;; esac`);
+    const held = heldGit(base, `case "$(pwd -P) $*" in '${hanging} '*|*'${rest}'*) pwd -P >> '${begun}' ;; *) false ;; esac`);
     const single = Array.from({ length: 4 }, (_, number) => store(first, kept, { repo: join(base, `single-${String(number)}`) }));
     const given = [...Array.from({ length: 20 }, () => store(first, kept, { repo: hanging })), store(first, kept), ...Array.from({ length: 30 }, () => store(rest, kept)), ...single];
     try {
@@ -319,7 +324,7 @@ describe("the issue of an earlier build's store", () => {
     const said = logged();
     const base = join(made.base, "failing");
     mkdirSync(base);
-    const held = heldGit(base, '[ "$3" = cat-file ] && exit 3');
+    const held = heldGit(base, '[ "$1" = cat-file ] && exit 3');
     try {
       expect(await numbers(store(whole), store(committed({}), directory("1-work", BRANCH, 9)))).toEqual([null, 9]);
     } finally {

@@ -6,7 +6,6 @@ import type { HeadlessInfo, PaneKind, PaneKindInfo } from "../shared/protocol-se
 import type { RoleStage } from "../shared/protocol-roles";
 import type { RoleAdapter } from "./adapters/adapter";
 import { type CommitBounds, setGitLimit } from "./bounded-git";
-import { checkoutsFrom } from "./git-hooks";
 import { Turns } from "./acts";
 import type { BranchOwed } from "./branch-making";
 import { ChangeQueue } from "./change-queue";
@@ -35,6 +34,7 @@ import { removeLeftFolders } from "./gate-folders-left";
 import type { ReadProcesses } from "./gate-leftovers";
 import type { PortsOptions } from "./worktree-ports";
 import { repositoryOf } from "./worktree-repository";
+import { checkoutsFrom } from "./worktree-starts";
 import type { DaemonParts, Wiring } from "./daemon-parts";
 import { whyNoGit } from "./planted-gitlinks-kept";
 import { wireLoad } from "./daemon-wiring-load";
@@ -145,7 +145,7 @@ export interface DaemonOptions extends DraftsOptions, FailingCasesOptions, Relea
   readProcesses?: ReadProcesses;
   /** How long the daemon waits, after `SIGTERM`, for the process group of a stage the daemon before it cut to end before it sends `SIGKILL` (`daemon-chain-start.ts#ChainStartSubject.resumeCut`); `CUT_WAIT_MS` of `daemon-chain-start.ts` when absent. */
   cutWaitMs?: number;
-  /** The environment a broad gate's command runs with. When absent, it is a pane's without the variables that say a terminal stands and without the variables and the ports of the pane the daemon was started from (`hooks.ts#withoutPaneVariables`), with the `PATH` the person's interactive login shell prints, which the daemon asks that shell for once (`gate.ts#gateEnvironment`). */
+  /** The environment a broad gate's command runs with. When absent, it is a pane's without the variables that say a terminal stands and without the variables and the ports of the pane the daemon was started from (`hooks.ts#withoutPaneVariables`), with the `PATH` the person's interactive login shell prints (`login-shell.ts#ShellPath`, `gate.ts#gateEnvironment`). */
   gateEnv?: Record<string, string>;
   /** How many of the last characters a broad gate's command printed the daemon keeps; `GATE_OUTPUT_CHARS` of `gate.ts` when absent. */
   gateOutputChars?: number;

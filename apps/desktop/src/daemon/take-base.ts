@@ -17,7 +17,7 @@ import { resolve } from "node:path";
 import { ChainStop } from "./chain/says";
 import { type CommitBounds, commitRunner, gitLimitMs } from "./bounded-git";
 import { holdsCommit, worktreeHead } from "./commit-reads";
-import { hookEnvironment } from "./git-hooks";
+import { startOf } from "./git-hooks";
 import { asConfigured, leftByPrograms } from "./git-programs";
 import { unmergedPaths } from "./merge-sides";
 import { gitBytes, type TakenBack, takeMergeBack, takenBackSays } from "./merge-take-back";
@@ -102,7 +102,7 @@ async function failingFilter(worktree: string, head: string, commit: string, bou
   // One file of each filter, by the name of its driver.
   const asks = new Map<string, string>();
   try {
-    if ((await hookEnvironment(worktree, undefined, { limitMs: gitLimitMs(), ended: bounds.ended })) === undefined) return null;
+    if ((await startOf(worktree, { limitMs: gitLimitMs(), ended: bounds.ended })).first.length === 0) return null;
     const changed = (await gitBytes(worktree, ["diff", "--raw", "-z", "--no-renames", "--diff-filter=AMT", `${head}...${commit}`])).toString("utf8").split("\0");
     // A filter converts a file alone, and no link and no submodule.
     const files = changed.flatMap((entry, at) => (at % 2 === 0 && /^:\d+ 100/u.test(entry) ? [`${changed[at + 1] ?? ""}\0`] : []));

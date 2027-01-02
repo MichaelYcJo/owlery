@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { PullRequest } from "../src/shared/protocol-github";
 import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
-import { PULL_REQUEST_URL, type GhStandIn, ghStandIn, stageWorld, type StandingWorld } from "./chain-run";
+import { PULL_REQUEST_URL, pullRequestUrl, type GhStandIn, ghStandIn, stageWorld, type StandingWorld } from "./chain-run";
 import { type Cleanups, head } from "./chain-work-item";
 import { writeStore } from "./repositories";
 import { removeFolder } from "./remove-folder";
@@ -56,9 +56,11 @@ describe("the merge button of a work item's view, in the built app", () => {
           writeStore(runDir, built.made.repo, built.workItems);
           const file = join(runDir, "repositories.json");
           const store = JSON.parse(readFileSync(file, "utf8")) as { repositories: { workItems: Record<string, unknown>[] }[] };
-          // Each work item stores an open pull request at its head, so each view offers "Merge".
+          // Each work item stores an open pull request of its own at its head, so each view offers "Merge", and the daemon's read of each answers with that head.
           for (const [index, { worktree }] of built.workItems.entries()) {
-            const pullRequest: PullRequest = { number: 1, url: PULL_REQUEST_URL, state: "open", head: head(worktree), pushed: head(worktree), checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
+            const number = index + 1;
+            gh.pullRequestOf(number, worktree);
+            const pullRequest: PullRequest = { number, url: pullRequestUrl(number), state: "open", head: head(worktree), pushed: head(worktree), checks: "none", list: [], listCount: 0, readAt: 1, failure: null, base: "main", draft: false };
             store.repositories[0]!.workItems[index] = { ...store.repositories[0]!.workItems[index], pullRequest };
           }
           writeFileSync(file, JSON.stringify(store), { mode: 0o600 });

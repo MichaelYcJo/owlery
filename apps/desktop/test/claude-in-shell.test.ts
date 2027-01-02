@@ -170,7 +170,7 @@ describe("finding the user's CLI", () => {
     expect(await says(env, never)).toBe(given);
     const path = new ShellPath(env, never);
     expect(await path.read()).toBeNull();
-    expect(path.noGhSays("read the pull request")).toContain("gave Owlery no PATH");
+    expect(path.noGhSays("/login/bin", "read the pull request")).toContain("gave Owlery no PATH");
     // Another login shell is asked as before.
     expect(await loginPath({ ...env, SHELL: script(temporaryFolder(), "zsh", "echo __owlery_path=/other/bin") }, LOOKUP_MS)).toBe("/other/bin");
     await until(() => (started(shell).length > 0 ? true : undefined), "the start of the shell that was given up");
