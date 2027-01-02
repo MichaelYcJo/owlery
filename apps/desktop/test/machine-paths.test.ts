@@ -6,9 +6,9 @@
 // are made up, and a checkout is the files git lays out, written by the case.
 // What a commit does with the rule is `respelled-records.test.ts`'s.
 import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type MachineFolders, machineFolders, recordRespelling, respelledOver, respelling, searchedFor, textOfBytes } from "../src/daemon/machine-paths";
 import { removeFolder } from "./remove-folder";
 
@@ -26,7 +26,8 @@ function folder(): string {
 
 const HOME = "/Users/ada.b";
 /** The folders of a person who keeps Owlery's own two outside the home. */
-const FOLDERS: MachineFolders = { worktree: `${HOME}/trees/owlery/greet`, main: `${HOME}/code/owlery`, worktrees: "/Volumes/work/trees", run: "/Volumes/work/run", home: HOME };
+const FOLDERS: MachineFolders = { worktree: `${HOME}/trees/owlery/greet`, main: `${HOME}/code/owlery`, worktrees: "/Volumes/work/trees", run: "/Volumes/work/run", home: HOME, account: "/Users/account" };
+const NONE: MachineFolders = { worktree: null, main: null, worktrees: null, run: null, home: null, account: null };
 const respell = respelling(FOLDERS);
 
 describe("the folders of a machine", () => {
@@ -38,7 +39,7 @@ describe("the folders of a machine", () => {
     writeFileSync(join(main, ".git/worktrees/greet/commondir"), "../..\n");
     writeFileSync(join(worktree, ".git"), `gitdir: ${main}/.git/worktrees/greet\n`);
     const env = { HOME, OWLERY_WORKTREES: "/Volumes/trees", OWLERY_RUN_DIR: "/Volumes/run" };
-    expect(machineFolders(join(worktree, "agentory/threads"), env)).toEqual({ worktree, main, worktrees: "/Volumes/trees", run: "/Volumes/run", home: HOME });
+    expect(machineFolders(join(worktree, "agentory/threads"), env)).toEqual({ worktree, main, worktrees: "/Volumes/trees", run: "/Volumes/run", home: HOME, account: userInfo().homedir });
     expect(machineFolders(join(main, ".git"), env)).toMatchObject({ worktree: main, main });
     // A pane's launcher names the run folder where nothing else does, and a daemon that no variable tells keeps both in the home.
     expect(machineFolders(worktree, { HOME, OWLERY_CHAIN: "/Volumes/run/chain" })).toMatchObject({ worktrees: null, run: "/Volumes/run" });
@@ -70,6 +71,12 @@ describe("a text by the rule", () => {
     ["the home as Claude Code names a project by it", "~/.claude/projects/-Users-ada-b-code-owlery/x.jsonl", "~/.claude/projects/-home-code-owlery/x.jsonl"],
     ["a home and a home's project in one path", `${HOME}/.claude/projects/-Users-ada-b/x.jsonl`, "~/.claude/projects/-home/x.jsonl"],
     ["a home in an address", `file://${HOME}/notes.md`, "file://~/notes.md"],
+    ["a home in an address with a host of its own", `file://localhost${HOME}/a and editor://file${HOME}/b`, "file://localhost~/a and editor://file~/b"],
+    ["a home after a sign that is no part of a name", `HOME=${HOME} host:${HOME}/x (${HOME})`, "HOME=~ host:~/x (~)"],
+    ["a home after an option's letter, a diff's sign and the sign of a file given to a program", `-I${HOME}/a +${HOME}/b\n-${HOME}/c\n++${HOME}/d @${HOME}/e`, "-I~/a +~/b\n-~/c\n++~/d @~/e"],
+    ["a home after an escaped sign and a terminal's colour", `"a\\n${HOME}/x" \u001b[31m${HOME}/y`, '"a\\n~/x" \u001b[31m~/y'],
+    ["the home on macOS's disk of the homes", `/System/Volumes/Data${HOME}/x`, "~/x"],
+    ["the home the system holds for the account", "/Users/account/x", "~/x"],
   ])("names %s and not whose it is", (_, text, as) => {
     expect(respell(text)).toBe(as);
     expect(respell(as)).toBe(as);
@@ -80,12 +87,13 @@ describe("a text by the rule", () => {
     ["a folder that begins like one of Owlery's", "/Volumes/work/trees-2/x and /Volumes/work/running"],
     ["another home's project", "-Users-ada-bc-code, -Users-ada-b9 and old-Users-ada-b-code"],
     ["a folder that holds the home", "/Users/ada and /Users"],
+    ["a longer path that holds the home's", `test/fixtures${HOME}/a.ts:3, https://example.com${HOME}/x, /Volumes/Backup${HOME}/x, src/${HOME}/x, a-I${HOME}/x and ./-I${HOME}/x`],
   ])("keeps %s", (_, text) => {
     expect(respell(text)).toBe(text);
   });
 
   it("takes the longest folder first, whichever stands in which", () => {
-    const nested = respelling({ worktree: "/Users/ada/app/.trees/greet", main: "/Users/ada/app", worktrees: "/Users/ada/app/.trees", run: "/Volumes/run", home: "/Users/ada" });
+    const nested = respelling({ worktree: "/Users/ada/app/.trees/greet", main: "/Users/ada/app", worktrees: "/Users/ada/app/.trees", run: "/Volumes/run", home: "/Users/ada", account: null });
     expect(nested("/Users/ada/app/.trees/greet/a.ts /Users/ada/app/.trees/other/a.ts /Users/ada/app/a.ts /Users/ada/a.ts")).toBe("a.ts .trees/other/a.ts a.ts ~/a.ts");
     const inside = respelling({ ...FOLDERS, worktrees: "/Volumes/owlery", run: "/Volumes/owlery/run" });
     expect(inside("/Volumes/owlery/run/log /Volumes/owlery/app/greet")).toBe("$OWLERY_RUN_DIR/log $OWLERY_WORKTREES/app/greet");
@@ -96,8 +104,8 @@ describe("a text by the rule", () => {
     expect(own(`${HOME}/.owlery/trees/a ${HOME}/.owlery/run/log`)).toBe("~/.owlery/trees/a ~/.owlery/run/log");
   });
 
-  it("meets a home at the disk's top only where a path opens, and a program's option like its project's name never", () => {
-    const root = respelling({ worktree: null, main: null, worktrees: null, run: null, home: "/root" });
+  it("meets a home at the disk's top, and a program's option like its project's name never", () => {
+    const root = respelling({ ...NONE, home: "/root" });
     expect(root("/root/a.ts, src/root/a.ts and --root -root")).toBe("~/a.ts, src/root/a.ts and --root -root");
   });
 
@@ -110,12 +118,28 @@ describe("a text by the rule", () => {
   });
 
   it("leaves a text it gave as it is, where what is left of a path closes up into another", () => {
-    const twice = respelling({ worktree: "/w/a", main: null, worktrees: null, run: null, home: "/h/b" });
-    expect(twice("/h//w/a/b/c")).toBe("~/c");
+    const twice = respelling({ ...NONE, worktree: "/w", home: "/h (x)/b" });
+    const as = twice("in /w/a, /h (/w/x)/b/c");
+    expect(as).toBe("in ./a, /h (./x)/b/c");
+    expect(twice(as)).toBe(as);
+  });
+
+  it("walks a text the same few times, however many paths of it close up one into the next", () => {
+    const worktree = "/w (x)";
+    const walked = (deep: number): number => {
+      const text = `${"/w (".repeat(deep)}${worktree}${"/x)".repeat(deep)}`;
+      const replaces = vi.spyOn(String.prototype, "replace");
+      respelling({ ...NONE, worktree })(text);
+      const signs = replaces.mock.contexts.reduce((sum: number, each) => sum + String(each).length, 0);
+      replaces.mockRestore();
+      return signs / text.length;
+    };
+    expect(walked(10)).toBeGreaterThan(1);
+    expect(walked(2000)).toBeLessThan(5);
   });
 
   it("changes nothing where no folder is known, and the disk's top is none", () => {
-    for (const home of [null, "/"]) expect(respelling({ worktree: null, main: null, worktrees: null, run: null, home })("/a/b -a")).toBe("/a/b -a");
+    for (const home of [null, "/"]) expect(respelling({ ...NONE, home })("/a/b -a")).toBe("/a/b -a");
   });
 });
 
@@ -129,8 +153,8 @@ describe("the bytes of a file", () => {
 describe("what a search looks for", () => {
   it("is in each text the rule changes", () => {
     const searched = searchedFor(FOLDERS);
-    expect(searched).toEqual([FOLDERS.worktree, FOLDERS.main, "/Volumes/work/trees", "/Volumes/work/run", HOME, "-Users-ada-b"]);
-    expect(searchedFor({ worktree: null, main: null, worktrees: null, run: null, home: "/root" })).toEqual(["/root"]);
+    expect(searched).toEqual(["/Volumes/work/trees", "/Volumes/work/run", "/Users/account", HOME, "-Users-account", "-Users-ada-b"]);
+    expect(searchedFor({ ...NONE, home: "/root" })).toEqual(["/root", "-System-Volumes-Data-root"]);
   });
 });
 

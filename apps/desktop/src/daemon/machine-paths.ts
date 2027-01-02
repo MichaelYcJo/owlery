@@ -11,9 +11,11 @@
 //
 // What it does not see: a folder spelled another way than a path is, such as
 // in letters of another case or with each `/` escaped; a folder Owlery does
-// not know, such as one on another disk; and the name of a file.
+// not know, such as one on another disk; a known folder whose path a longer
+// one holds, such as a copy of the home on another disk; and the name of a
+// file.
 import { readFileSync, realpathSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
 /** The names that stand for a folder Owlery keeps outside the home: the variable that sets each. */
@@ -31,6 +33,8 @@ export interface MachineFolders {
   worktrees: string | null;
   run: string | null;
   home: string | null;
+  /** The home the system holds for the account, which `HOME` need not name. */
+  account: string | null;
 }
 
 /** A text as a record holds it. */
@@ -42,6 +46,15 @@ function real(folder: string): string {
     return realpathSync(folder);
   } catch {
     return folder;
+  }
+}
+
+/** The home the system holds for the account the process runs as, or null where it holds none. */
+function accountHome(): string | null {
+  try {
+    return userInfo().homedir;
+  } catch {
+    return null;
   }
 }
 
@@ -82,6 +95,7 @@ export function machineFolders(folder: string, env: NodeJS.ProcessEnv = process.
     worktrees: env.OWLERY_WORKTREES || null,
     run: env.OWLERY_RUN_DIR || (env.OWLERY_CHAIN ? dirname(env.OWLERY_CHAIN) : null),
     home: env.HOME || homedir(),
+    account: accountHome(),
   };
 }
 
@@ -91,6 +105,17 @@ const escaped = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|]/gu, "
 const NAMED = String.raw`\p{L}\p{N}\p{M}_@+~\-`;
 /** Where a folder ends: the text goes on with no sign of `NAMED`, and with no dots that one of them or a `/` follows. */
 const ENDS = `(?![${NAMED}]|\\.+[${NAMED}/])`;
+/**
+ * What stands before a folder where its path begins: no sign of a name and no
+ * `.`, with any `/` between passed over, since a folder after one of these is a
+ * part of a longer path, such as `test/fixtures/Users/ada` or an address. A
+ * path begins after these too, though each ends with a sign of a name: a run
+ * of `-`, `+` and `@` that begins a word, as a line of a diff and a file given
+ * to a program have; an option's one letter, as in `-I/Users/ada`; an escaped
+ * sign, as in `\n/Users/ada`; a terminal's colour; and the host of an address
+ * that names a file of this machine.
+ */
+const BEGINS = `(?:(?<![${NAMED}.]/*)|(?<![${NAMED}./])(?:[-+@]+|-[A-Za-z])|\\\\[a-z]|\\[[0-9;]*m|://(?:file|localhost)/*)`;
 /** What follows a checkout's folder where a path inside it goes on. */
 const GOES_ON = "(?:/+(?=[^\\s/`'\"),;:\\]}>]))?";
 
@@ -100,39 +125,45 @@ interface Spelling {
   as: string | null;
 }
 
-/** Every spelling of the folders, as given and with every link resolved, the longest first. */
-function spellings({ worktree, main, worktrees, run, home }: MachineFolders): Spelling[] {
+/** Where macOS shows the disk of the homes a second time. */
+const DATA_DISK = "/System/Volumes/Data";
+
+/** Every spelling of the folders, as given and with every link resolved, each below `DATA_DISK` too, the longest first. */
+function spellings({ worktree, main, worktrees, run, home, account }: MachineFolders): Spelling[] {
   const found = new Map<string, string | null>();
   const add = (folder: string | null, as: string | null): void => {
     if (folder === null) return;
     // The disk's own top is no folder of the person's.
-    for (const each of [resolve(folder), real(resolve(folder))]) if (each !== "/" && !found.has(each)) found.set(each, as);
+    for (const each of [resolve(folder), real(resolve(folder))]) if (each !== "/") for (const at of [each, `${DATA_DISK}${each}`]) if (!found.has(at)) found.set(at, as);
   };
-  const inHome = (folder: string): boolean => home !== null && `${real(resolve(folder))}/`.startsWith(`${real(resolve(home))}/`);
+  const inHome = (folder: string): boolean => [home, account].some((each) => each !== null && `${real(resolve(folder))}/`.startsWith(`${real(resolve(each))}/`));
   add(worktree, null);
   add(main, null);
   if (worktrees !== null && !inHome(worktrees)) add(worktrees, WORKTREES_NAME);
   if (run !== null && !inHome(run)) add(run, RUN_NAME);
   add(home, HOME_NAME);
+  add(account, HOME_NAME);
   return [...found].map(([folder, as]) => ({ folder, as })).sort((a, b) => b.folder.length - a.folder.length);
 }
 
 /** The home's spellings as Claude Code names a project's folder by them: none of a home at the disk's top, such as `/root`, which names no person and whose name there reads as an option of a command. */
 const projectsOf = (each: readonly Spelling[]): string[] => [...new Set(each.filter(({ folder, as }) => as === HOME_NAME && folder.lastIndexOf("/") > 0).map(({ folder }) => folder.replace(/[^A-Za-z0-9]/gu, "-")))].sort((a, b) => b.length - a.length);
 
-/** What finds one spelling. A folder at the disk's top has one short name, which a longer path such as `src/app` can hold, so it is met only where a path opens. */
+/** What finds one spelling, where a path begins with it. What stands before it is read once the folder's own text is met, so a text is walked once however it is made. */
 function found({ folder, as }: Spelling): string {
-  const opens = folder.lastIndexOf("/") === 0 ? `(?<![${NAMED}.])` : "";
-  return `${opens}${escaped(folder)}${ENDS}${as === null ? GOES_ON : ""}`;
+  const text = escaped(folder);
+  return `${text}(?<=${BEGINS}${text})${ENDS}${as === null ? GOES_ON : ""}`;
 }
 
 /**
  * The rule for the folders given: each spelling of one, wherever it stands in
  * a text, gives way, the longest first. The worktree and the main checkout give
  * way to the path from the repository's top, or to `.` for the folder itself,
- * and each other folder to its name above. A folder is met where the text goes
+ * and each other folder to its name above. A folder is met where a path begins
+ * with it (`BEGINS`) and the text goes
  * on with `/`, ends, or goes on with a sign that no name of a file goes on with
- * (`NAMED`), so a path that only begins like one stays. The home's name in the
+ * (`NAMED`), so a path that only begins like one stays, and so does one that
+ * holds a folder's path further in. The home's name in the
  * form Claude Code gives a project's folder, each sign but a letter or a digit
  * written `-`, goes on with a `-` in the place of a `/`. A text the rule gave
  * is one it leaves as it is.
@@ -144,17 +175,16 @@ export function respelling(folders: MachineFolders): Respell {
   const parts = [...each.map((spelling) => `(?:${found(spelling)})`), ...projects.map((name) => `(?<![A-Za-z0-9])${escaped(name)}(?![A-Za-z0-9])`)];
   if (parts.length === 0) return (text) => text;
   const pattern = new RegExp(parts.join("|"), "gu");
-  const once = (text: string): string =>
+  const once = (text: string, top: "" | "./"): string =>
     text.replace(pattern, (met) => {
       if (projects.includes(met)) return HOME_PROJECT_NAME;
       const folder = met.replace(/\/+$/u, "");
-      return as.get(folder) ?? (folder === met ? "." : "");
+      return as.get(folder) ?? (folder === met ? "." : top);
     });
   return (text) => {
-    // What is left of a path can close up into another spelling. Each pass takes a sign out of the text, so the passes end.
-    let [was, is] = [text, once(text)];
-    while (is !== was) [was, is] = [is, once(is)];
-    return is;
+    const is = once(text, "");
+    // What is left of a path can close up into another spelling, and that one into a next. Written from `./` no path closes up, so the text is walked three times at most.
+    return is === text || once(is, "") === is ? is : once(text, "./");
   };
 }
 
@@ -171,10 +201,11 @@ export function textOfBytes(bytes: Buffer): string | null {
 /** The rule for a record of the checkout `folder` stands in, by `machineFolders`. */
 export const recordRespelling = (folder: string, env?: NodeJS.ProcessEnv): Respell => respelling(machineFolders(folder, env));
 
-/** The fixed texts one of which stands in each text the rule changes, for a search that reads many files at once. */
+/** The fixed texts one of which stands in each text the rule changes, none of them in another, for a search that reads many files at once. */
 export function searchedFor(folders: MachineFolders): string[] {
   const each = spellings(folders);
-  return [...each.map(({ folder }) => folder), ...projectsOf(each)];
+  const texts = [...each.map(({ folder }) => folder), ...projectsOf(each)];
+  return texts.filter((text) => !texts.some((other) => other !== text && text.includes(other)));
 }
 
 /**

@@ -23,7 +23,7 @@ import { inspectionWith, roundRecord } from "./chain-roles";
 
 const HOME = "/Users/ada.b";
 const WORKTREE = `${HOME}/trees/greet`;
-const respell = respelling({ worktree: WORKTREE, main: `${HOME}/code/app`, worktrees: null, run: null, home: HOME });
+const respell = respelling({ worktree: WORKTREE, main: `${HOME}/code/app`, worktrees: null, run: null, home: HOME, account: null });
 /** The file a record names, as a session of the worktree spells it. */
 const GREET = `${WORKTREE}/src/greet.ts`;
 const block = (...lines: string[]): string => ["```aicd", ...lines, "```", ""].join("\n");
