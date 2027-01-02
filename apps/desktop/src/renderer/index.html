@@ -684,6 +684,10 @@
       :is(#changes, #files) .cm-editor.cm-focused { outline: none; }
       /* A held text draws no caret, so a ring round it says that the keyboard is in it. It stands over the text, since the column of numbers would cover the drawing's own outline. */
       #files .cm-editor:has(.cm-content[contenteditable="false"]:focus)::after { content: ""; position: absolute; inset: 0; z-index: 201; pointer-events: none; outline: 2px solid var(--focus); outline-offset: -2px; }
+      /* A sign in the place of what a person cannot see (./unseen-signs). It is a block inside its line, so the page orders its words by themselves, and the run it holds, at no size, turns no text round it. */
+      .unseen { display: inline-block; direction: ltr; white-space: nowrap; border-radius: var(--radius-chip); background: var(--badge); color: var(--badge-ink); }
+      .unseen::before { content: attr(data-sign); }
+      .unseen-run { font-size: 0; }
       :is(#changes, #files) .cm-scroller { font-family: var(--font-mono); line-height: 1.5; }
       :is(#changes, #files) .cm-gutters { background: var(--ground-sunken); color: var(--ink-faint); border-right: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
       /* A drawing only read, the diff and a file held read-only, draws no caret; a file open for editing draws it in the ink, so a person sees where typing lands. */

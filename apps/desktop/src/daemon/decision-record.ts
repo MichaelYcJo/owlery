@@ -8,6 +8,7 @@
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type DecisionRecord, readDecisionRecord } from "./decision-record-text";
+import { recordRespelling, respelledOver } from "./machine-paths";
 import { rootOf } from "./records-place";
 import { repositoryFileText } from "./repository-file";
 import { writeRecordFile } from "./record-writer";
@@ -101,7 +102,8 @@ export function changedRecord(directory: string, change: (text: string) => strin
  * applies the change and puts the whole file back, then returns the record
  * as it now reads (`changedRecord`). A record that stands and cannot be read
  * throws, and is left as it is, so a write never replaces a link it read
- * with a file. The write goes
+ * with a file. What the change writes names no folder of the person's machine
+ * (`machine-paths.ts#respelledOver`), and a line that stood stays. The write goes
  * through `record-writer.ts#writeRecordFile`, which throws, with nothing
  * written, where the directory or a folder above it is a link or a link
  * stands at the partial file's path. The write's rename does replace a link
@@ -109,7 +111,9 @@ export function changedRecord(directory: string, change: (text: string) => strin
  * leaves the file as it is, and creates none.
  */
 export function writeRecord(worktree: string, directory: string, change: (text: string) => string): DecisionRecord {
-  const { before, after } = changedRecord(directory, change);
-  if (after !== before) writeRecordFile(worktree, join(directory, RECORD_FILE), after, (stood) => change(stood ?? head(basename(directory))));
+  const respell = recordRespelling(worktree);
+  const written = (text: string): string => respelledOver(change(text), text, respell);
+  const { before, after } = changedRecord(directory, written);
+  if (after !== before) writeRecordFile(worktree, join(directory, RECORD_FILE), after, (stood) => written(stood ?? head(basename(directory))));
   return readDecisionRecord(after);
 }

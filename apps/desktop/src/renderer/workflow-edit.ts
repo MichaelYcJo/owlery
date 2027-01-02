@@ -27,6 +27,7 @@ import type { DraftNamed } from "../shared/protocol-workflow-draft";
 import type { TextDrawing } from "./diff-editor";
 import { tabDraws } from "./draws";
 import { asksAgain, codeNodes, held, type HoldAtAsk, holdAtAsk, part, request, send, withCode } from "./shared";
+import { withSigns } from "./unseen-signs";
 import { valueSpan } from "./view/json-places";
 import { answersText, type ChoiceMenu, type ChoicesShown, choicesShown, DRAFT_PAUSE_MS, type DraftAnswer, type DraftRead, draftSays, refusedAsk, refusedLine, savesSays } from "./view/workflow-edit";
 
@@ -73,6 +74,7 @@ function putWords(current: Reading, says: string | null): void {
   keepingLines(current, () => {
     current.element.hidden = says === null;
     current.element.replaceChildren(...(says === null ? [] : codeNodes(says)));
+    withSigns(current.element);
   });
 }
 

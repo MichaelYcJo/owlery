@@ -2,8 +2,8 @@
 // the daemon's discovery file, its repositories, its last look, the heavy decisions a person read, its choice of
 // when to keep the Mac awake, the person's default model and range of each stage, the
 // times it first read each block of a work item's record at and each file of
-// a work item's directory
-// (`record-writer.ts`), and the main process's theme file, its file of the
+// a work item's directory but for a change of one that stands
+// (`record-writer.ts#rewriteRecordFile`), and the main process's theme file, its file of the
 // editor a person chose and its file of the choice the "New work item" form
 // was asked to remember. It is kept beside the
 // daemon's files, whose writers use it, and the app's

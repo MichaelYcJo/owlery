@@ -75,7 +75,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { type Elsewhere, holdsPath, leadingNowhere, makesWorktree, namesMissing, namesProgram, namesRelative, ofProgram, pathsNamed, type ProgramPlace, type Setting, startedElsewhere } from "./git-programs";
 import { madeFrom } from "./made-from";
 import { type EndedBy, boundRead } from "./read-bound";
-import { namesIn, orNull, realOf, statsOf, type Step, type Steps, take, textsOf } from "./read-steps";
+import { atOnce, namesIn, orNull, realOf, statsOf, type Step, type Steps, take, textsOf } from "./read-steps";
 import { checkoutOf, ghFolder, ledInto, mainOf, outside, outsideWorktrees, type Repository, standsAt, type Stands, startFor, type StartsIn } from "./worktree-starts";
 
 /** The most bytes a repository's configuration is read from git with. */
@@ -520,13 +520,6 @@ export const withSetting = (env: NodeJS.ProcessEnv, key: string, value: string):
 
 /** A file's full path by the rule on a folder of `PATH` (`worktree-starts.ts#outside`): itself where it leads into no linked worktree, its place in a main checkout where it does, or null where Owlery knows none. */
 export const fileOutside = (file: string, bounds: ReadBounds = {}): Promise<string | null> => waited(outside(file), bounds);
-
-/** Takes the steps with no turn of the event loop. */
-function atOnce<T>(steps: Steps<T>, limitMs?: number): T {
-  let next = steps.next();
-  while (next.done !== true) next = steps.next(next.value.now(limitMs));
-  return next.value;
-}
 
 /** What `gitStart` gives a git that keeps no hook and makes no worktree, with no turn of the event loop. */
 export function gitStartSync(folder: string, env?: NodeJS.ProcessEnv, limitMs?: number): GitStart {

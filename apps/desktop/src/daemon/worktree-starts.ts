@@ -21,7 +21,8 @@
 //   which is a link into a linked worktree, with every other program in it.
 //   This holds at each start, also for a main checkout.
 // - For a folder in no linked worktree `git-hooks.ts#gitStart` gives the folder
-//   itself.
+//   itself, but for a repository Owlery made for a judgment (`made-from.ts`):
+//   a `git` for it starts in the main checkout that repository was made from.
 //
 // A session can put in its worktree a link that leads out, or a linked worktree
 // of a repository it made elsewhere, whose main checkout it writes. So where a
@@ -30,13 +31,17 @@
 // folder of `PATH` stands for.
 //
 // What a folder is to git is read here, by the files git itself goes by, with
-// no git started. `git-hooks.ts` reads it for a start, gives each start
-// its folder beside its environment, and states which hooks it runs. Where a
-// program that the configuration names starts is `git-programs.ts`'s.
+// no git started. The way to a folder is `path-ways.ts`'s, which gives the one
+// it read for an earlier start where each thing it stood on is what it was, so
+// a start sees what was changed before it. `git-hooks.ts` reads what a folder
+// is for a start, gives each start its folder beside its environment, and
+// states which hooks it runs. Where a program that the configuration names
+// starts is `git-programs.ts`'s.
 import type { BigIntStats } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { FOLDERS, folderNamed } from "./git-programs";
-import { realOf, statsOf, type Steps, take, textsOf, type Way, waysOf } from "./read-steps";
+import { everyFolderOn, type Way, waysOf } from "./path-ways";
+import { realOf, statsOf, type Steps, take, textsOf } from "./read-steps";
 
 /** Where a program starts: its working folder, and the arguments it is given before its own. */
 export interface StartsIn {
@@ -62,7 +67,7 @@ export interface Linked {
 /**
  * What a folder is to git: the folder with every link resolved; the linked
  * worktree it stands in, the innermost where worktrees stand in each other;
- * the first one the way to it comes to (`read-steps.ts#Way`), which is the
+ * the first one the way to it comes to (`path-ways.ts#Way`), which is the
  * outermost, or one that holds a link on the way; and the repository its own
  * `.git` file names, null where it holds no such file. `worktree` and `shares`
  * are the first one's where the way passes through one and ends outside, and
@@ -91,17 +96,16 @@ function upFrom(folder: string): string[] {
   }
 }
 
-/** The repository of each folder the ways come to that holds a `.git` which names one, and whether the folder is a linked worktree. */
+/** The repository of each folder the ways come to whose `.git` names one, and whether the folder is a linked worktree. */
 function* repositoriesOn(ways: readonly Way[]): Steps<Map<string, { linked: boolean; repository: Repository }>> {
-  const folders = [...new Set(ways.flatMap(({ passed }) => passed.map(({ at }) => at)))];
-  // Most folders hold no `.git`, so one look for it is all they cost.
-  const marks = yield* take(statsOf(folders.map((at) => join(at, ".git"))));
-  const marked = folders.filter((_, index) => marks[index] !== null);
-  const pointers = yield* take(textsOf(marked.map((at) => join(at, ".git"))));
-  const links = yield* take(textsOf(marked.map((at) => join(at, ".git", "commondir"))));
+  // Most folders hold no `.git`, and a folder of that name holds no pointer.
+  const marked = [...new Map(ways.flatMap(({ passed }) => passed.map(({ at, mark }) => [at, mark === "folder"] as const)))];
+  const texts = yield* take(textsOf(marked.map(([at, folder]) => join(at, ".git", folder ? "commondir" : ""))));
   const found = new Map<string, { linked: boolean; repository: Repository }>();
-  for (const [index, at] of marked.entries()) {
-    const named = /^gitdir: (.*?)[\r\n]*$/su.exec(pointers[index] ?? "")?.[1] ?? (links[index] === null ? undefined : ((yield* take(realOf(join(at, ".git")))) ?? undefined));
+  for (const [index, [at, folder]] of marked.entries()) {
+    const pointer = folder ? undefined : /^gitdir: (.*?)[\r\n]*$/su.exec(texts[index] ?? "")?.[1];
+    const own = folder ? texts[index] : pointer === undefined ? (yield* take(textsOf([join(at, ".git", "commondir")])))[0] : null;
+    const named = pointer ?? (own === null ? undefined : ((yield* take(realOf(join(at, ".git")))) ?? undefined));
     if (named !== undefined) found.set(at, yield* repositoryAt(resolve(at, named)));
   }
   return found;
@@ -127,13 +131,6 @@ function firstOn({ passed }: Way, repositories: ReadonlyMap<string, { linked: bo
   return null;
 }
 
-/** The first linked worktree along each full path (`firstOn`). */
-function* firstAlong(paths: readonly string[]): Steps<(Met | null)[]> {
-  const ways = yield* take(waysOf(paths));
-  const repositories = yield* repositoriesOn(ways);
-  return ways.map((way) => firstOn(way, repositories));
-}
-
 /**
  * What a folder is to git. Each folder the way to it comes to is asked whether
  * it is a linked worktree, so a submodule and any other repository inside a
@@ -143,9 +140,9 @@ function* firstAlong(paths: readonly string[]): Steps<(Met | null)[]> {
  * such a directory marks one too, which `git-annex` puts in the file's place.
  */
 export function* standsAt(folder: string): Steps<Stands> {
-  const ways = yield* take(waysOf([resolve(folder)]));
+  const ways = yield* waysOf([resolve(folder)]);
   const repositories = yield* repositoriesOn(ways);
-  const [way = { passed: [], place: folder, stands: false }] = ways;
+  const [way = { passed: [], place: folder, stands: false, below: [], sure: false }] = ways;
   const { place } = way;
   const met = firstOn(way, repositories);
   if (!way.stands && met === null) return { folder, worktree: null, shares: null, first: null, repository: null };
@@ -213,7 +210,9 @@ export function* ghFolder({ folder, worktree, shares }: Stands, named: string | 
 
 /** The full path itself where the way along it comes to no linked worktree, the place in a main checkout that stands for it where it does, or null where no such checkout is known. */
 export function* outside(path: string, left = NESTED): Steps<string | null> {
-  const [met = null] = yield* firstAlong([path]);
+  const ways = yield* waysOf([path]);
+  const repositories = yield* repositoriesOn(ways);
+  const met = ways[0] === undefined ? null : firstOn(ways[0], repositories);
   if (met === null) return path;
   const main = left === 0 ? null : yield* checkoutOf(met.shares, null);
   return main === null ? null : yield* outside([main, ...met.rest].join("/"), left - 1);
@@ -224,7 +223,8 @@ export function* outside(path: string, left = NESTED): Steps<string | null> {
  * in whatever spelling, with the place that stands for it in the main
  * checkout `main`, or null where `main` is null or that place comes to one of
  * them again. A folder is told by what the system says it is, since macOS
- * finds one under other letters' cases too.
+ * finds one under other letters' cases too. A worktree that git lists counts
+ * with no `.git` in it too.
  */
 export function* ledInto(paths: readonly string[], worktrees: readonly string[], main: string | null): Steps<Map<string, string | null>> {
   const led = new Map<string, string | null>();
@@ -232,7 +232,7 @@ export function* ledInto(paths: readonly string[], worktrees: readonly string[],
   const tops = new Set((yield* take(statsOf(worktrees))).map(is).filter((top) => top !== ""));
   let asked = new Map(paths.map((path) => [path, path]));
   for (let turn = 0; turn < NESTED && tops.size > 0 && asked.size > 0; turn += 1) {
-    const ways = yield* take(waysOf([...asked.values()]));
+    const ways = yield* everyFolderOn([...asked.values()]);
     const folders = [...new Set(ways.flatMap(({ passed }) => passed.map(({ at }) => at)))];
     const stats = yield* take(statsOf(folders));
     const inside = new Set(folders.filter((_, at) => tops.has(is(stats[at]))));
@@ -255,8 +255,15 @@ export function* ledInto(paths: readonly string[], worktrees: readonly string[],
 /** The programs Owlery starts by the rule at the head of this file. */
 const PROGRAMS = ["git", "gh"] as const;
 
-/** A folder, and the place of each program of `PROGRAMS` in it, whether or not one stands there. */
-const withPrograms = (folder: string): string[] => [folder, ...PROGRAMS.map((name) => `${folder}/${name}`)];
+/** For each folder, whether the way to it comes to a linked worktree, and whether the way to it or to a program of `PROGRAMS` in it does. A program that is no link stands where its folder does. */
+function* insideOf(folders: readonly string[]): Steps<{ inside: boolean; holds: boolean }[]> {
+  const ways = yield* waysOf(folders, PROGRAMS);
+  const repositories = yield* repositoriesOn(ways.flatMap((way) => [way, ...way.below]));
+  return ways.map((way) => {
+    const inside = firstOn(way, repositories) !== null;
+    return { inside, holds: inside || way.below.some((program) => firstOn(program, repositories) !== null) };
+  });
+}
 
 /**
  * The environment in which a program that starts in `from` is looked for, with
@@ -267,13 +274,12 @@ const withPrograms = (folder: string): string[] => [folder, ...PROGRAMS.map((nam
 export function* outsideWorktrees(env: NodeJS.ProcessEnv, from: string): Steps<NodeJS.ProcessEnv> {
   const named = FOLDERS.flatMap((name) => (env[name]?.split(":") ?? []).map((folder) => folderNamed(env, name, folder, from)));
   const folders = [...new Set(named)];
-  const met = yield* firstAlong(folders.flatMap(withPrograms));
   const places = new Map<string, string | null>();
-  for (const [at, folder] of folders.entries()) {
-    const [inside, ...programs] = met.slice(at * (PROGRAMS.length + 1), (at + 1) * (PROGRAMS.length + 1)).map((first) => first !== null);
-    const place = inside === true ? yield* outside(folder) : folder;
-    const links = inside === true && place !== null ? (yield* firstAlong(withPrograms(place))).map((first) => first !== null) : programs;
-    places.set(folder, links.includes(true) ? null : place);
+  for (const [at, { inside, holds }] of (yield* insideOf(folders)).entries()) {
+    const folder = folders[at] ?? "";
+    const place = inside ? yield* outside(folder) : folder;
+    const leads = inside && place !== null ? ((yield* insideOf([place]))[0]?.holds ?? false) : holds;
+    places.set(folder, leads ? null : place);
   }
   if (folders.every((folder) => places.get(folder) === folder)) return env;
   const made = { ...env };
