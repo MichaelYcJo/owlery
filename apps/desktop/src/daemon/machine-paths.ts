@@ -105,17 +105,25 @@ const escaped = (text: string): string => text.replace(/[\\^$.*+?()[\]{}|]/gu, "
 const NAMED = String.raw`\p{L}\p{N}\p{M}_@+~\-`;
 /** Where a folder ends: the text goes on with no sign of `NAMED`, and with no dots that one of them or a `/` follows. */
 const ENDS = `(?![${NAMED}]|\\.+[${NAMED}/])`;
+/** The part of an address that stands before a path of this machine. */
+const ADDRESS = "(?:file://[A-Za-z0-9][A-Za-z0-9.-]*|://(?:file|localhost)|/@fs)";
 /**
- * What stands before a folder where its path begins: no sign of a name and no
- * `.`, with any `/` between passed over, since a folder after one of these is a
- * part of a longer path, such as `test/fixtures/Users/ada` or an address. A
- * path begins after these too, though each ends with a sign of a name: a run
- * of `-`, `+` and `@` that begins a word, as a line of a diff and a file given
- * to a program have; an option's one letter, as in `-I/Users/ada`; an escaped
- * sign, as in `\n/Users/ada`; a terminal's colour; and the host of an address
- * that names a file of this machine.
+ * What stands before a folder where its path begins, and not a longer one that
+ * holds it, such as `test/fixtures/Users/ada`. A longer path has a name there,
+ * and a name has two letters or digits, or a `.`, or more of the path before
+ * it. So a path begins after signs with one letter or digit at most, whatever
+ * put them there: an option's `-I`, a diff's `+`, Markdown's `_` and git's `a`
+ * of a side, which `side` is for. It begins too after what stands for no text:
+ * a sign that `\` or `%` and its letter or number spell, and a terminal's
+ * colour. And it begins after `ADDRESS`, as `/@fs` of a web development server is.
+ *
+ * What it leaves, since each reads like a name: a folder right after a word or
+ * an option of more letters, and one in an address of another form. What it
+ * takes with the rest is a folder of one letter that holds the whole path.
  */
-const BEGINS = `(?:(?<![${NAMED}.]/*)|(?<![${NAMED}./])(?:[-+@]+|-[A-Za-z])|\\\\[a-z]|\\[[0-9;]*m|://(?:file|localhost)/*)`;
+const begins = (side: boolean): string => `(?:(?<![${NAMED}.]/*)|(?<![${NAMED}./])(?:[-+@_]${side ? "*" : "+"}[\\p{L}\\p{N}]?|~~)|[\\\\%](?:[a-z]|[ux]?[0-9A-Fa-f]{2,4})|\\[[0-9;]*[A-Za-z]|${ADDRESS}/*)`;
+/** Where a path's own `/` parts it from what stands before, which a path from the repository's top then keeps: git's letter of a side, and an address. */
+const PARTED = new RegExp(`(?<=(?<![${NAMED}./\\\\%]|\\u001b\\[)[\\p{L}\\p{N}]|${ADDRESS})`, "uy");
 /** What follows a checkout's folder where a path inside it goes on. */
 const GOES_ON = "(?:/+(?=[^\\s/`'\"),;:\\]}>]))?";
 
@@ -149,10 +157,10 @@ function spellings({ worktree, main, worktrees, run, home, account }: MachineFol
 /** The home's spellings as Claude Code names a project's folder by them: none of a home at the disk's top, such as `/root`, which names no person and whose name there reads as an option of a command. */
 const projectsOf = (each: readonly Spelling[]): string[] => [...new Set(each.filter(({ folder, as }) => as === HOME_NAME && folder.lastIndexOf("/") > 0).map(({ folder }) => folder.replace(/[^A-Za-z0-9]/gu, "-")))].sort((a, b) => b.length - a.length);
 
-/** What finds one spelling, where a path begins with it. What stands before it is read once the folder's own text is met, so a text is walked once however it is made. */
+/** What finds one spelling, where a path begins with it. A folder at the disk's top has one short name, which git's letter of a side can stand before in a path of the repository, such as `a/app/page.ts`. What stands before it is read once the folder's own text is met, so a text is walked once however it is made. */
 function found({ folder, as }: Spelling): string {
   const text = escaped(folder);
-  return `${text}(?<=${BEGINS}${text})${ENDS}${as === null ? GOES_ON : ""}`;
+  return `${text}(?<=${begins(folder.lastIndexOf("/") > 0)}${text})${ENDS}${as === null ? GOES_ON : ""}`;
 }
 
 /**
@@ -160,7 +168,7 @@ function found({ folder, as }: Spelling): string {
  * a text, gives way, the longest first. The worktree and the main checkout give
  * way to the path from the repository's top, or to `.` for the folder itself,
  * and each other folder to its name above. A folder is met where a path begins
- * with it (`BEGINS`) and the text goes
+ * with it (`begins`) and the text goes
  * on with `/`, ends, or goes on with a sign that no name of a file goes on with
  * (`NAMED`), so a path that only begins like one stays, and so does one that
  * holds a folder's path further in. The home's name in the
@@ -176,10 +184,13 @@ export function respelling(folders: MachineFolders): Respell {
   if (parts.length === 0) return (text) => text;
   const pattern = new RegExp(parts.join("|"), "gu");
   const once = (text: string, top: "" | "./"): string =>
-    text.replace(pattern, (met) => {
+    text.replace(pattern, (met, at: number) => {
       if (projects.includes(met)) return HOME_PROJECT_NAME;
       const folder = met.replace(/\/+$/u, "");
-      return as.get(folder) ?? (folder === met ? "." : top);
+      const name = as.get(folder);
+      if (name) return name;
+      PARTED.lastIndex = at;
+      return `${PARTED.test(text) ? "/" : ""}${folder === met ? "." : top}`;
     });
   return (text) => {
     const is = once(text, "");

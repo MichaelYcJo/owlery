@@ -75,6 +75,10 @@ describe("a text by the rule", () => {
     ["a home after a sign that is no part of a name", `HOME=${HOME} host:${HOME}/x (${HOME})`, "HOME=~ host:~/x (~)"],
     ["a home after an option's letter, a diff's sign and the sign of a file given to a program", `-I${HOME}/a +${HOME}/b\n-${HOME}/c\n++${HOME}/d @${HOME}/e`, "-I~/a +~/b\n-~/c\n++~/d @~/e"],
     ["a home after an escaped sign and a terminal's colour", `"a\\n${HOME}/x" \u001b[31m${HOME}/y`, '"a\\n~/x" \u001b[31m~/y'],
+    ["a home after a side's letter in a diff, whose path keeps its `/`", `diff --git a${HOME}/x b${HOME}/y\n--- a${FOLDERS.worktree ?? ""}/src/a.ts\n+++ b${FOLDERS.main ?? ""}`, "diff --git a~/x b~/y\n--- a/src/a.ts\n+++ b/."],
+    ["a home in Markdown's emphasis and struck out", `_${HOME}/x_ __${HOME}/y__ ~~${HOME}/z~~`, "_~/x_ __~/y__ ~~~/z~~"],
+    ["a folder after a sign a program spells and after a coloured search's", `\\u0027${HOME}/x \\x27${HOME}/y \\012${HOME}/z %20${HOME}/v \u001b[K${HOME}/w \u001b[K${FOLDERS.worktree ?? ""}/a.ts \\n${FOLDERS.worktree ?? ""}/b.ts`, "\\u0027~/x \\x27~/y \\012~/z %20~/v \u001b[K~/w \u001b[Ka.ts \\nb.ts"],
+    ["a home in an address of a web development server and of a named machine", `http://localhost:5173/@fs${HOME}/a.ts file://Adas-Mac.local${HOME}/b http://localhost:5173/@fs${FOLDERS.worktree ?? ""}/c.ts`, "http://localhost:5173/@fs~/a.ts file://Adas-Mac.local~/b http://localhost:5173/@fs/c.ts"],
     ["the home on macOS's disk of the homes", `/System/Volumes/Data${HOME}/x`, "~/x"],
     ["the home the system holds for the account", "/Users/account/x", "~/x"],
   ])("names %s and not whose it is", (_, text, as) => {
@@ -87,7 +91,7 @@ describe("a text by the rule", () => {
     ["a folder that begins like one of Owlery's", "/Volumes/work/trees-2/x and /Volumes/work/running"],
     ["another home's project", "-Users-ada-bc-code, -Users-ada-b9 and old-Users-ada-b-code"],
     ["a folder that holds the home", "/Users/ada and /Users"],
-    ["a longer path that holds the home's", `test/fixtures${HOME}/a.ts:3, https://example.com${HOME}/x, /Volumes/Backup${HOME}/x, src/${HOME}/x, a-I${HOME}/x and ./-I${HOME}/x`],
+    ["a longer path that holds the home's", `test/fixtures${HOME}/a.ts:3, https://example.com${HOME}/x, /Volumes/Backup${HOME}/x, src/${HOME}/x, a-I${HOME}/x, ./-I${HOME}/x, src/a${HOME}/x, .${HOME}/x and ~${HOME}/x`],
   ])("keeps %s", (_, text) => {
     expect(respell(text)).toBe(text);
   });
@@ -107,7 +111,7 @@ describe("a text by the rule", () => {
 
   it("meets a home at the disk's top, and a program's option like its project's name never", () => {
     const root = respelling({ ...NONE, home: "/root" });
-    expect(root("/root/a.ts, src/root/a.ts and --root -root")).toBe("~/a.ts, src/root/a.ts and --root -root");
+    expect(root("/root/a.ts, src/root/a.ts, a/root/a.ts and --root -root +/root")).toBe("~/a.ts, src/root/a.ts, a/root/a.ts and --root -root +~");
   });
 
   it("meets each folder as given and with every link resolved", () => {
@@ -123,6 +127,9 @@ describe("a text by the rule", () => {
     const as = twice("in /w/a, /h (/w/x)/b/c");
     expect(as).toBe("in ./a, /h (./x)/b/c");
     expect(twice(as)).toBe(as);
+    // The path from the top begins with a folder that reads as a side's letter, and one stands after such a letter.
+    const sides = respelling({ ...NONE, worktree: "/w/t", home: "/h/b" });
+    for (const [text, is] of [["/w/t/a/h/b/c", "./a/h/b/c"], ["a/w/t/h/b/c", "a/./h/b/c"]] as const) expect([sides(text), sides(is)]).toEqual([is, is]);
   });
 
   it("walks a text the same few times, however many paths of it close up one into the next", () => {
