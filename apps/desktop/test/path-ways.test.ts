@@ -202,7 +202,7 @@ it("a start sees what was changed while two before it read", async () => {
 it.each<[string, string, (on: Scene, folders: string) => Promise<unknown>]>([
   ["at the first start", "", async () => undefined],
   ["at a later one, put over a folder of the Mac's own disk", "/one/deep", (on, folders) => READS["waited for"](on, folders)],
-  ["at a later one, whose folders it held before", "/one/deep", async (on, folders) => {
+  ["at a later one, whose folders it held before", "/one/deep/.git", async (on, folders) => {
     for (const at of ["", "/one", "/one/deep", "/two", "/three"]) says(`${on.bin}${at}`, { dev: 99n });
     disk.kinds.set(on.bin, -1);
     await READS["waited for"](on, folders);
