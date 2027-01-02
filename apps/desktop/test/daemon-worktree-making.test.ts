@@ -5,7 +5,7 @@
 // hook that does not end or that refuses; and a creation at the daemon's
 // close. What is taken back of each state git can leave is
 // `worktree-making.test.ts`'s. No case starts a pane or an agent.
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { DaemonOptions } from "../src/daemon/daemon";
@@ -97,7 +97,8 @@ describe("a restore whose worktree git did not finish making", () => {
     const restore = () => answerTo(c, { type: "restoreWorkItem", id: workItem.id, stamp, setupCommand: null });
     expect(await restore()).toMatchObject({ type: "error", message: notEnded("worktree add") });
     expect([linked(made.repo), existsSync(workItem.worktree), await ended()]).toEqual([[], false, 1]);
-    rmSync(join(made.repo, ".git", "hooks", "post-checkout"));
+    // The plan names the hook, so its file stays, and the hook no longer hangs.
+    standIn(join(made.repo, ".git", "hooks", "post-checkout"), ":");
     expect(await restore()).toMatchObject({ type: "done" });
     expect([linked(made.repo), git(workItem.worktree, "status", "--porcelain")]).toEqual([[workItem.worktree], "?? new.txt\n"]);
   });
