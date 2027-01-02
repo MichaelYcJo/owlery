@@ -74,9 +74,34 @@ export function seenAddress(address: string): string {
   return address.replace(new RegExp(`(?!\\r)${UNSEEN}`, "gu"), (character) => encodeURIComponent(character.replace(/\p{Cs}/u, "\uFFFD")));
 }
 
-/** Each run of characters of a text that `seenText` writes a sign for, by where it starts and ends, in their order, and each carriage return as a character of its run. */
-export function unseenRuns(text: string): { from: number; to: number }[] {
-  return [...text.matchAll(SHOWN)].flatMap((found) => (found[2] === undefined ? [] : [{ from: found.index, to: found.index + found[2].length }]));
+/** What goes on with the character before it, in a part of a text that `SHOWN` tells: an unseen character, a mark, and a skin tone. */
+const GOES_ON = new RegExp(`^(?:${UNSEEN}|\\p{M}|\\p{Emoji_Modifier})`, "u");
+const IS_UNSEEN = new RegExp(`^${UNSEEN}`, "u");
+
+/** Whether no part that `SHOWN` tells of the text goes over the place `at`, so the text before it and the text from it on are read apart as they are together. */
+function partsAt(text: string, at: number): boolean {
+  // A letter, a digit or a mark of ASCII starts a part at most, whatever stands before it.
+  if (/[ -~]/u.test(text.charAt(at))) return true;
+  // A place inside a pair of surrogates leaves half a character before it, which is unseen.
+  const before = text.codePointAt(at - 2) ?? 0;
+  return !IS_UNSEEN.test(at > 1 && before > 0xffff ? String.fromCodePoint(before) : text.charAt(at - 1)) && !GOES_ON.test(text.slice(at, at + 2));
+}
+
+/**
+ * Each run of characters of a text that `seenText` writes a sign for and that
+ * the part from `from` to `to` holds or touches, whole, by where it starts
+ * and ends in the text, in their order, and each carriage return as a
+ * character of its run. What stands far from the part is not read.
+ */
+export function unseenRuns(text: string, from = 0, to = text.length): { from: number; to: number }[] {
+  // Each end goes out to a place that parts the text, in steps that double, so a long run is met in few.
+  // The start goes out from the character before it, since a run can end there.
+  let [start, end] = [Math.max(from - 1, 0), to];
+  for (let step = 1; start > 0 && !partsAt(text, start); step *= 2) start = Math.max(start - step, 0);
+  for (let step = 1; end < text.length && !partsAt(text, end); step *= 2) end = Math.min(end + step, text.length);
+  return [...text.slice(start, end).matchAll(SHOWN)]
+    .flatMap((found) => (found[2] === undefined ? [] : [{ from: start + found.index, to: start + found.index + found[2].length }]))
+    .filter((run) => run.from <= to && run.to >= from);
 }
 
 /** A text cut inside a line, without what the cut left at its end that reads otherwise than it did whole: a sign whose rest fell past the cut, which would name another character, and unseen characters, as the joiner of an emoji whose next pictograph fell past it. */

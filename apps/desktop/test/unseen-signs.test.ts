@@ -204,7 +204,7 @@ describe("the signs in the place of what a person cannot see, in the built app",
     await app.until(`document.querySelector("${CONTENT} .cm-line")?.textContent === ${JSON.stringify(NAMED[PLAIN])}`, "the other file drawn");
   });
 
-  it("draws the signs of a line the editor draws in parts (S34)", async () => {
+  it("draws the signs of a line the editor draws in parts, and reads the parts it draws alone (S34)", async () => {
     await app.click("#place-tabs .tab.files .label");
     await app.click(row(LONG));
     await app.until(`document.querySelector("#files .file-head .path")?.textContent === "${LONG}" && document.querySelector("${CONTENT} .cm-line")?.textContent.startsWith("a\u200Bb")`, "the long line drawn");
@@ -212,12 +212,16 @@ describe("the signs in the place of what a person cannot see, in the built app",
     expect(await signs(CONTENT)).toEqual(["⟨U+200B⟩", "⟨U+200B⟩"]);
     // With the caret one character before the line's end and its start on the screen, the editor draws two parts of the line, and each sign still stands once.
     await app.evaluate(`document.querySelector("${CONTENT}").focus()`);
+    await app.evaluate(`(() => { window.readOfText = []; window.matchAllOfText = String.prototype.matchAll; String.prototype.matchAll = function (pattern) { window.readOfText.push(this.length); return window.matchAllOfText.call(this, pattern); }; })()`);
     await app.key(CONTENT, END);
     await app.until(`document.querySelector("#files .file-text .cm-scroller").scrollLeft > 0 && !document.querySelector("${CONTENT} .unseen")`, "the line's end on the screen");
     await app.key(CONTENT, KEYS.ArrowLeft);
     // The editor scrolls to the caret in its own time after the key, so the start is brought back until it is drawn.
     await app.until(`(document.querySelector("#files .file-text .cm-scroller").scrollLeft = 0, document.querySelector("${CONTENT} .unseen"))`, "the signs at the line's start drawn again");
     expect(await signs(CONTENT)).toEqual(["⟨U+200B⟩", "⟨U+200B⟩"]);
+    const read = await app.evaluate<number[]>(`(() => { String.prototype.matchAll = window.matchAllOfText; return window.readOfText; })()`);
+    expect(read.length).toBeGreaterThan(0);
+    expect(Math.max(...read)).toBeLessThan(LONG_LINE.length / 4);
   });
 
   it("draws the signs in a file being edited, whose caret passes a run as one character and whose keys delete a run whole, and saves what was typed and nothing else, with the byte order mark it drew no sign for (S34, S37)", async () => {

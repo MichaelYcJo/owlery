@@ -10,9 +10,8 @@
 // The sign's element is a block inside the line, whose text the page orders
 // by itself. So a character of the run that turns the order of a text turns
 // nothing outside the element, and the line reads in the order it runs.
-import { cursorCharLeft, cursorCharRight, deleteCharBackward, deleteCharForward, selectCharLeft, selectCharRight, standardKeymap } from "@codemirror/commands";
-import { RangeSetBuilder } from "@codemirror/state";
-import { type Command, Decoration, type DecorationSet, EditorView, type KeyBinding, ViewPlugin, WidgetType } from "@codemirror/view";
+import { type EditorState, RangeSetBuilder } from "@codemirror/state";
+import { type Command, Decoration, type DecorationSet, Direction, EditorView, keymap, ViewPlugin, WidgetType } from "@codemirror/view";
 import { signOf, unseenRuns } from "../shared/unseen-text";
 
 /** The class of a sign's element, and of the part of it that holds the run. */
@@ -68,27 +67,42 @@ class SignWidget extends WidgetType {
   }
 }
 
-/** The signs of the lines the drawing has on the screen, each in the place of its run. A carriage return that ends a line is the line's end and has none. */
-function signsDrawn(view: EditorView): DecorationSet {
+/** The signs of what the drawing has on the screen, each in the place of its run, and whether the caret parts one. A carriage return that ends a line is the line's end and has none. Of a long line the part drawn is read alone. */
+function signsDrawn(view: EditorView): { signs: DecorationSet; parted: boolean } {
+  const { doc, selection } = view.state;
+  const caret = selection.main.head;
   const signs = new RangeSetBuilder<Decoration>();
-  // A line with a long text can hold more than one of the ranges, and is read once, whole.
-  let read = 0;
+  const put = (from: number, to: number): void => signs.add(from, to, Decoration.replace({ widget: new SignWidget(view.state.sliceDoc(from, to)) }));
+  let parted = false;
+  // A run that two drawn parts of a line touch is met twice, and stands once.
+  let last = -1;
   for (const { from, to } of view.visibleRanges) {
-    for (let number = Math.max(view.state.doc.lineAt(from).number, read + 1); number <= view.state.doc.lineAt(to).number; number += 1) {
-      const line = view.state.doc.line(number);
-      for (const run of unseenRuns(line.text.replace(/\r$/u, ""))) signs.add(line.from + run.from, line.from + run.to, Decoration.replace({ widget: new SignWidget(line.text.slice(run.from, run.to)) }));
-      read = number;
+    for (let at = from; at <= to; ) {
+      const line = doc.lineAt(at);
+      const text = line.text.endsWith("\r") ? line.text.slice(0, -1) : line.text;
+      for (const run of unseenRuns(text, at - line.from, Math.min(to - line.from, text.length))) {
+        const [start, end] = [line.from + run.from, line.from + run.to];
+        if (start < last) continue;
+        last = end;
+        // Two runs that a deletion brought together stay two signs while the caret stands between them, so what is typed or composed next goes in at the caret.
+        if (start < caret && caret < end) {
+          parted = true;
+          put(start, caret);
+          put(caret, end);
+        } else put(start, end);
+      }
+      at = line.to + 1;
     }
   }
-  return signs.finish();
+  return { signs: signs.finish(), parted };
 }
 
 /** What draws the signs in a drawing of code, and has the editor take each run as one character. */
 export const unseenSigns = ViewPlugin.define(
   (view) => ({
-    signs: signsDrawn(view),
+    ...signsDrawn(view),
     update(update) {
-      if (update.docChanged || update.viewportChanged) this.signs = signsDrawn(update.view);
+      if (update.docChanged || update.viewportChanged || (update.selectionSet && this.parted)) Object.assign(this, signsDrawn(update.view));
     },
   }),
   {
@@ -97,28 +111,97 @@ export const unseenSigns = ViewPlugin.define(
   },
 );
 
-/** Whether a sign ends, or starts, where the caret stands. */
-function signAtCaret(view: EditorView, side: "ends" | "starts"): boolean {
-  const { head } = view.state.selection.main;
-  let stands = false;
-  view.plugin(unseenSigns)?.signs.between(head, head, (from, to) => {
-    stands ||= (side === "ends" ? to : from) === head;
-  });
-  return stands;
+/** The runs that a span of the text holds or touches, by where they stand in the document. */
+function runsAt(state: EditorState, from: number, to: number): { from: number; to: number }[] {
+  const runs: { from: number; to: number }[] = [];
+  for (let at = from; at <= to; ) {
+    const line = state.doc.lineAt(at);
+    for (const run of unseenRuns(line.text, at - line.from, Math.min(to, line.to) - line.from)) runs.push({ from: line.from + run.from, to: line.from + run.to });
+    at = line.to + 1;
+  }
+  return runs;
 }
 
-/** Where each command of the editor that goes one character takes a key: a move where a sign stands on either side of the caret, since the text beside it can run either way, and a deletion where the sign stands on the side it deletes. */
-const ONE_CHARACTER = new Map<Command | undefined, (view: EditorView) => boolean>([
-  ...[cursorCharLeft, cursorCharRight, selectCharLeft, selectCharRight].map((move) => [move, (view: EditorView) => signAtCaret(view, "ends") || signAtCaret(view, "starts")] as const),
-  [deleteCharBackward, (view) => signAtCaret(view, "ends")],
-  [deleteCharForward, (view) => signAtCaret(view, "starts")],
-]);
+/** The far side of the sign that stands next to `at` on the side a step goes to, or null where none does. */
+function pastSign(state: EditorState, at: number, forward: boolean): number | null {
+  const run = runsAt(state, at, at).find(({ from, to }) => (forward ? from <= at && at < to : from < at && at <= to));
+  return run === undefined ? null : forward ? run.to : run.from;
+}
 
-/** The command where it goes one character and `ONE_CHARACTER` has it take the key, which otherwise goes on to the page. */
-const atSign = (command: Command | undefined): Command | undefined => {
-  const takes = ONE_CHARACTER.get(command);
-  return command === undefined || takes === undefined ? undefined : (view) => takes(view) && command(view);
+/** Where a deletion from the caret ends that holds or touches a sign, or null where it meets none and is the page's. A character or a word at a sign is the sign, whole and alone, as it is at any other sign of code: what the page and the editor take for one character goes over a joiner or a variation selector with the letter beside it. */
+function deletedTo(state: EditorState, unit: string, forward: boolean): number | null {
+  const at = state.selection.main.head;
+  const line = state.doc.lineAt(at);
+  const edge = forward ? line.to : line.from;
+  const past = pastSign(state, at, forward);
+  if (past !== null && !unit.endsWith("Line")) return past;
+  // At a line's end each deletion takes the line break there.
+  const end = at !== edge ? (unit.endsWith("Line") ? edge : at) : Math.min(Math.max(at + (forward ? 1 : -1), 0), state.doc.length);
+  return end !== at && runsAt(state, Math.min(at, end), Math.max(at, end)).length > 0 ? end : null;
+}
+
+/** What the page's event types into the text, or null where it types nothing. */
+function typedBy(event: InputEvent, state: EditorState): string | null {
+  if (event.inputType === "insertText") return event.data;
+  return event.inputType === "insertParagraph" || event.inputType === "insertLineBreak" ? state.lineBreak : null;
+}
+
+/**
+ * The edits that meet a sign, which are the editor's and not the page's: the
+ * page cannot delete past some signs, takes a letter with others, and after
+ * it replaced a selection its caret can stand past the sign that follows. The
+ * page names each edit by what it does (`inputType`) before it makes it,
+ * whichever key or menu asked for it, so one place decides them all. An edit
+ * that meets no sign stays the page's.
+ */
+const edits = EditorView.domEventHandlers({
+  beforeinput(event, view) {
+    const { state } = view;
+    const { main } = state.selection;
+    if (event.isComposing || state.readOnly) return false;
+    const typed = typedBy(event, state);
+    const [, unit = null, way] = /^delete(Content|Word|SoftLine|HardLine)(Backward|Forward)$/u.exec(event.inputType) ?? [];
+    if (!main.empty) {
+      if ((typed === null && unit === null) || runsAt(state, main.from, main.to).length === 0) return false;
+      view.dispatch(state.replaceSelection(typed ?? ""), { userEvent: typed === null ? "delete.selection" : "input.type", scrollIntoView: true });
+      return true;
+    }
+    const forward = way === "Forward";
+    const end = unit === null ? null : deletedTo(state, unit, forward);
+    if (end === null) return false;
+    view.dispatch({ changes: { from: Math.min(main.head, end), to: Math.max(main.head, end) }, userEvent: forward ? "delete.forward" : "delete.backward", scrollIntoView: true });
+    return true;
+  },
+  // A composition replaces the selection too, and its events cannot be refused, so the selection goes before it starts.
+  compositionstart(_event, view) {
+    const { main } = view.state.selection;
+    if (!view.state.readOnly && !main.empty && runsAt(view.state, main.from, main.to).length > 0) view.dispatch(view.state.replaceSelection(""), { userEvent: "delete.selection" });
+    return false;
+  },
+});
+
+/** A step of the caret, or with `extend` of the selection's end, over the sign that stands next to it on the side the step goes to, whole and alone as `deletedTo` has it. Any other step is the page's. */
+const steps = (left: boolean, extend: boolean): Command => (view) => {
+  const { main } = view.state.selection;
+  if (!extend && !main.empty) return false;
+  // The side in the text, which is the other one in a part that runs from right to left.
+  const ahead = view.moveByChar(main, (view.textDirectionAt(main.head) === Direction.LTR) !== left).head > main.head;
+  const past = pastSign(view.state, main.head, ahead);
+  if (past === null) return false;
+  view.dispatch({ selection: { anchor: extend ? main.anchor : past, head: past }, userEvent: "select", scrollIntoView: true });
+  return true;
 };
 
-/** The keys that go one character at a sign in a drawing that takes typing, as the editor does them. The page's own caret stops on each side of a sign in the same place of the text, so it does not get past one. */
-export const keysAtSigns: KeyBinding[] = standardKeymap.filter(({ run }) => ONE_CHARACTER.has(run)).map(({ key, mac, run, shift }) => ({ key, mac, run: atSign(run), shift: atSign(shift) }));
+/** The keys that move the caret over a character or a word, to the left and to the right. */
+const STEP_KEYS = [
+  { left: true, keys: ["ArrowLeft", "Alt-ArrowLeft", "Ctrl-b", "Ctrl-Alt-b"] },
+  { left: false, keys: ["ArrowRight", "Alt-ArrowRight", "Ctrl-f", "Ctrl-Alt-f"] },
+];
+
+/**
+ * What a person's edits and steps do at a sign in a drawing that takes
+ * typing. The page's own caret stops on each side of a sign in the same place
+ * of the text, so it does not get past one, and it says nothing before it
+ * moves, so the steps are taken by their keys.
+ */
+export const editsAtSigns = [edits, keymap.of(STEP_KEYS.flatMap(({ left, keys }) => keys.map((key) => ({ key, run: steps(left, false), shift: steps(left, true) }))))];

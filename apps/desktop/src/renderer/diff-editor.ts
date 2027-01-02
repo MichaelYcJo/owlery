@@ -28,7 +28,7 @@ import { type ChangeDesc, Compartment, EditorState, type Range, RangeSetBuilder,
 import { Decoration, type DecorationSet, EditorView, gutter, GutterMarker, keymap, lineNumbers, runScopeHandlers, WidgetType } from "@codemirror/view";
 import type { DiffHunk } from "../shared/protocol-diff";
 import { keyboardKeeper, type KeyboardKeeper, type Owed, type Spot, stillOwed } from "./drawn-keyboard";
-import { keysAtSigns, unseenSigns } from "./unseen-signs";
+import { editsAtSigns, unseenSigns } from "./unseen-signs";
 import type { MarkedLines } from "./view/diff";
 import { fileTextOf, fileTextParts } from "./view/file-edit";
 import { type DiffRow, foundRow, nearestRow } from "./view/found-row";
@@ -508,8 +508,8 @@ export interface EditableDrawing extends TextDrawing {
  * break, and gives the file's whole text back with the file's own line break
  * on each line. It undoes and redoes, and gives ⌘S to `edit.saveKey`;
  * every other key is the page's own, as in a field, so Tab leaves it, but for
- * one that goes one character at a sign of what a person cannot see
- * (./unseen-signs, `keysAtSigns`). Let go
+ * an edit and a move of the caret that meet a sign of what a person cannot see
+ * (./unseen-signs, `editsAtSigns`). Let go
  * (`destroy`), it keeps its text and its history, and draws them again where
  * `drawAgain` puts it. Where `startedFrom` is false, `text` is no text the
  * edit started from, as a kept edit's whose file changed on disk is not, so
@@ -552,7 +552,8 @@ export function drawEditable(parent: HTMLElement, text: string, marked: { first:
         markedLine,
         unseenSigns,
         history(),
-        keymap.of([{ key: "Mod-s", preventDefault: true, run: () => (edit.saveKey(), true) }, ...historyKeymap, ...keysAtSigns]),
+        keymap.of([{ key: "Mod-s", preventDefault: true, run: () => (edit.saveKey(), true) }, ...historyKeymap]),
+        editsAtSigns,
         EditorView.updateListener.of((update) => {
           if (update.docChanged) edit.changed();
         }),

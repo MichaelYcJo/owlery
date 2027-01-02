@@ -1,0 +1,181 @@
+// layer: app
+// What a person's keys do at the sign of what nobody sees in a file being
+// edited in the built app (`src/renderer/unseen-signs.ts`, `editsAtSigns`,
+// #2075). The run folder stores one work item, whose worktree holds one file
+// of a few lines with such characters, which git ignores, so a save of it
+// commits nothing. Each case edits lines of its own and reads the text the
+// editor then draws, which a save writes: a digit typed shows where the caret
+// stands, since the page's caret has one place on both sides of a sign. A key
+// whose work macOS gives to an application's text is sent with the command
+// macOS gives for it, which a press of the debugging port has to carry. Every
+// character a person could not see stands here as an escape. The login shell
+// is a stand-in that names no `claude`, so no shell of the person's and no
+// agent runs.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { atRestAfterFailure, BuiltApp, STOP_MS } from "./built-app";
+import { KEYS } from "./built-app-presses";
+import { commitAll } from "./chain-work-item";
+import { branchedWorktree, temporaryRepository, writeStore } from "./repositories";
+import { standIn } from "./stand-ins";
+
+/** `go` in the invisible tag characters. */
+const TAGS = "\u{E0067}\u{E006F}";
+const FILE = "signs.txt";
+const CONTENT = "#files .file-text .cm-content";
+
+/** The modifier keys as the debugging port numbers them. */
+const [OPTION, CONTROL, COMMAND, SHIFT] = [1, 2, 4, 8];
+/** A press of a key with what macOS has a text do at it, where that is more than the key itself. */
+interface Press {
+  key: string;
+  code: string;
+  windowsVirtualKeyCode: number;
+  modifiers?: number;
+  commands?: string[];
+  text?: string;
+}
+const LEFT: Press = { ...KEYS.ArrowLeft, commands: ["moveLeft"] };
+const RIGHT: Press = { ...KEYS.ArrowRight, commands: ["moveRight"] };
+const BACKSPACE: Press = { ...KEYS.Backspace, commands: ["deleteBackward"] };
+const DELETE: Press = { key: "Delete", code: "Delete", windowsVirtualKeyCode: 46, commands: ["deleteForward"] };
+const SELECT_RIGHT: Press = { ...RIGHT, modifiers: SHIFT, commands: ["moveRightAndModifySelection"] };
+const WORD_LEFT: Press = { ...LEFT, modifiers: OPTION, commands: ["moveWordLeft"] };
+const WORD_RIGHT: Press = { ...RIGHT, modifiers: OPTION, commands: ["moveWordRight"] };
+const SELECT_WORD_LEFT: Press = { ...LEFT, modifiers: OPTION | SHIFT, commands: ["moveWordLeftAndModifySelection"] };
+const WORD_BACKSPACE: Press = { ...BACKSPACE, modifiers: OPTION, commands: ["deleteWordBackward"] };
+const WORD_DELETE: Press = { ...DELETE, modifiers: OPTION, commands: ["deleteWordForward"] };
+const LINE_START: Press = { ...LEFT, modifiers: COMMAND, commands: ["moveToLeftEndOfLine"] };
+const LINE_END: Press = { ...RIGHT, modifiers: COMMAND, commands: ["moveToRightEndOfLine"] };
+const LINE_BACKSPACE: Press = { ...BACKSPACE, modifiers: COMMAND, commands: ["deleteToBeginningOfLine"] };
+const KILL: Press = { key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: CONTROL, commands: ["deleteToEndOfParagraph"] };
+const ENTER: Press = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" };
+const UNDO: Press = { key: "z", code: "KeyZ", windowsVirtualKeyCode: 90, modifiers: COMMAND };
+const SAVE: Press = { key: "s", code: "KeyS", windowsVirtualKeyCode: 83, modifiers: COMMAND };
+const typed = (text: string): Press => ({ key: text, code: "", windowsVirtualKeyCode: text.toUpperCase().charCodeAt(0), text });
+
+describe("the keys at the sign of what a person cannot see in a file being edited, in the built app", () => {
+  let app: BuiltApp;
+  let made: ReturnType<typeof temporaryRepository>;
+  let worktree = "";
+
+  /** Waits until the editor draws the lines given and no other. */
+  const holds = (lines: string[], what: string): Promise<void> => app.until(`JSON.stringify([...document.querySelectorAll("${CONTENT} > .cm-line")].map((line) => line.textContent)) === ${JSON.stringify(JSON.stringify(lines))}`, what);
+  /** Presses each key given, one after another, each at once after the one before it, as a person types. */
+  const press = async (...presses: Press[]): Promise<void> => {
+    for (const { text, ...key } of presses) {
+      await app.rawInput("Input.dispatchKeyEvent", { type: text === undefined ? "rawKeyDown" : "keyDown", ...key, ...(text === undefined ? {} : { text }) });
+      await app.rawInput("Input.dispatchKeyEvent", { type: "keyUp", key: key.key, code: key.code, windowsVirtualKeyCode: key.windowsVirtualKeyCode, modifiers: key.modifiers ?? 0 });
+    }
+  };
+  /** Opens the file as the disk holds it, writes `lines` in it first, and puts the caret at the start of its line `at`, counted from one. */
+  const edits = async (lines: string[], at: number): Promise<void> => {
+    writeFileSync(join(worktree, FILE), `${lines.join("\n")}\n`);
+    await app.click("#place-tabs .tab.files .label");
+    await app.click(`#files .tree-row[data-path="${FILE}"]`);
+    await holds(lines, "the file's lines drawn as the disk holds them");
+    await app.until(`document.querySelector("${CONTENT}").getAttribute("contenteditable") === "true"`, "the file taking typing");
+    await app.click(`${CONTENT} > .cm-line:nth-child(${String(at)})`);
+    await press(LINE_START);
+  };
+  /** Saves the file and gives what the disk then holds. */
+  const saved = async (): Promise<string> => {
+    await press(SAVE);
+    await app.until(`document.querySelector("#files .file-said")?.textContent.startsWith("Saved.") && !document.querySelector("#place-tabs .tab.files .unsaved-mark")`, "the save said");
+    return readFileSync(join(worktree, FILE), "utf8");
+  };
+
+  beforeAll(async () => {
+    made = temporaryRepository();
+    writeFileSync(join(made.repo, ".gitignore"), `${FILE}\n`);
+    commitAll(made.repo, "chore: name the file git ignores");
+    const place = await branchedWorktree({ folder: made.repo, root: made.root, title: "Edit at a sign" });
+    worktree = place.worktree;
+    writeFileSync(join(worktree, FILE), "one\n");
+    const shell = standIn(join(made.base, "shell"), `printf '\\n__owlery_path=%s\\n' '/usr/bin:/bin'`);
+    app = await BuiltApp.start({ SHELL: shell, OWLERY_WORKTREES: made.root }, { writeRun: (runDir) => writeStore(runDir, made.repo, [{ id: 1, title: "Edit at a sign", createdAt: 1, worktree, baseCommit: place.baseCommit, baseBranch: place.baseBranch, branch: place.branch, ownsBranch: true }]) });
+    await app.click('#repositories button[data-work-item="1"]');
+    await app.until(`document.querySelector("#place-tabs .tab.files")`, "the work item's view with its Files tab");
+  }, 180_000);
+  afterAll(async () => {
+    await app?.stop();
+    made?.remove();
+  }, STOP_MS);
+  afterEach(...atRestAfterFailure(() => app));
+
+  it("passes and deletes the sign alone where its character is one with the letter beside it, as a joiner and a variation selector are (S37)", async () => {
+    for (const sign of ["\u200D", "\uFE0F"]) {
+      await edits([`xa${sign}bc`], 1);
+      await press(RIGHT, RIGHT, typed("1"), RIGHT, typed("2"));
+      await holds([`xa1${sign}2bc`], "a digit on each side of the sign, one press of the right arrow apart");
+      await press(BACKSPACE, LEFT, BACKSPACE);
+      await holds([`xa${sign}bc`], "the two digits deleted");
+      await press(RIGHT, BACKSPACE);
+      await holds(["xabc"], "the sign alone deleted by Backspace after it");
+      await press(UNDO, LEFT, DELETE);
+      await holds(["xabc"], "the sign alone deleted by Delete before it");
+      await press(UNDO);
+      await holds([`xa${sign}bc`], "the sign back");
+      await press(LINE_START, RIGHT, RIGHT, SELECT_RIGHT, typed("3"));
+      await holds(["xa3bc"], "the sign alone selected and typed over");
+      await saved();
+    }
+  });
+
+  it("passes a sign between letters that run from right to left by one press of the arrow that goes on through them", async () => {
+    await edits(["\u05E9\u05DC\u05D5\u05DD\u200F\u05D0\u05D1 x"], 1);
+    await press(RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, typed("1"));
+    await holds(["\u05E9\u05DC\u05D5\u05DD\u200F1\u05D0\u05D1 x"], "a digit after the sign");
+    await press(BACKSPACE, LEFT, typed("2"));
+    await holds(["\u05E9\u05DC\u05D5\u05DD2\u200F\u05D0\u05D1 x"], "a digit before the sign");
+    await saved();
+  });
+
+  it("goes on past a sign by the keys that take a word or the rest of a line, and deletes the whole sign by them (S37)", async () => {
+    const line = "const name\u200B = 1;";
+    await edits([line], 1);
+    await press(WORD_RIGHT, WORD_RIGHT, WORD_RIGHT, typed("1"));
+    await holds(["const name\u200B1 = 1;"], "a digit after the sign, which Option and the right arrow passed");
+    await press(BACKSPACE, WORD_LEFT, WORD_LEFT, typed("2"));
+    await holds(["const 2name\u200B = 1;"], "a digit before the word, where Option and the left arrow came past the sign");
+    await press(BACKSPACE, WORD_RIGHT, RIGHT, SELECT_WORD_LEFT, typed("3"));
+    await holds(["const name3 = 1;"], "the sign selected by Option, Shift and the left arrow, and typed over");
+    await press(UNDO);
+    await holds([line], "the sign back");
+    await press(LINE_START, WORD_RIGHT, WORD_RIGHT, RIGHT, WORD_BACKSPACE);
+    await holds(["const name = 1;"], "the sign deleted by Option and Backspace");
+    await press(UNDO, LINE_START, WORD_RIGHT, WORD_RIGHT, WORD_DELETE);
+    await holds(["const name = 1;"], "the sign deleted by Option and Delete");
+    await press(UNDO, LINE_START, RIGHT, KILL);
+    await holds(["c"], "the rest of the line deleted by Control and K");
+    await press(UNDO, LINE_END, LEFT, LINE_BACKSPACE);
+    await holds([";"], "the line before the caret deleted by Command and Backspace");
+    await saved();
+  });
+
+  it("puts what is typed, composed or broken over a selection in its place, with a sign on either side of it, and saves it so (S37)", async () => {
+    const lines = ["ab", `${TAGS}cd`, "ef\u200B", `${TAGS}gh`, `i\u200Bj`, "kl", `${TAGS}mn`];
+    await edits(lines, 1);
+    await press(LINE_END, SELECT_RIGHT, typed("q"), typed("r"));
+    await holds([`abqr${TAGS}cd`, ...lines.slice(2)], "two letters typed over the line break before a sign");
+    await app.click(`${CONTENT} > .cm-line:nth-child(2)`);
+    // The editor reads the page's selection when the page says that it changed, and this listener hears that after the editor's does. The port's composition comes at once after the key, as no person's does.
+    await app.evaluate(`document.addEventListener("selectionchange", () => { window.selectedOfText = getSelection().toString(); })`);
+    await press(LINE_END, SELECT_RIGHT);
+    await app.until(`window.selectedOfText === "\\n"`, "the line break between two signs selected");
+    for (const text of ["\u3147", "\uD55C"]) await app.rawInput("Input.imeSetComposition", { text, selectionStart: 1, selectionEnd: 1 });
+    await app.rawInput("Input.insertText", { text: "\uD55C" });
+    await app.rawInput("Input.imeSetComposition", { text: "\uAE00", selectionStart: 1, selectionEnd: 1 });
+    await app.rawInput("Input.insertText", { text: "\uAE00" });
+    await holds([`abqr${TAGS}cd`, `ef\u200B\uD55C\uAE00${TAGS}gh`, ...lines.slice(4)], "two syllables composed over the line break between two signs");
+    await app.click(`${CONTENT} > .cm-line:nth-child(3)`);
+    await press(LINE_START, RIGHT, SELECT_RIGHT, ENTER, typed("s"));
+    await holds([`abqr${TAGS}cd`, `ef\u200B\uD55C\uAE00${TAGS}gh`, "i", "sj", ...lines.slice(5)], "a sign broken into two lines by Enter over it");
+    await app.click(`${CONTENT} > .cm-line:nth-child(5)`);
+    await press(LINE_END, DELETE, typed("t"));
+    const edited = [`abqr${TAGS}cd`, `ef\u200B\uD55C\uAE00${TAGS}gh`, "i", "sj", `klt${TAGS}mn`];
+    await holds(edited, "two lines joined by Delete before a sign, and a letter typed there");
+    expect(await saved()).toBe(`${edited.join("\n")}\n`);
+  });
+});
