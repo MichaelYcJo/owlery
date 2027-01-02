@@ -46,3 +46,11 @@ The run at 9ae48b2b9dfc skipped 19 test files whole, so what each reaches stays 
 
 The gate at 9ae48b2b9dfc ran 4 test files again, since the run before failed: failed in `apps/desktop/test/daemon-creation-panes.test.ts`, `apps/desktop/test/daemon-inbox.test.ts`, `apps/desktop/test/daemon-repositories.test.ts`. The 1-minute load was 15.16 when the run started and 10.57 when it ended, on 10 cores.
 The run at 9ae48b2b9dfc skipped no test file whole.
+
+The gate at 73bbf7863f13 ran the typecheck and 172 test files for the change since its last run at 9ae48b2b9dfc: passed. The 1-minute load was 7.32 when the run started and 18.39 when it ended, on 10 cores.
+The run at 73bbf7863f13 skipped 3 test files whole, so what each reaches stays unrun by this run: `apps/desktop/test/role-session-git.test.ts`, run by `role:git` with `OWLERY_ROLE_REFUSAL=git`; `apps/desktop/test/role-session-settle.test.ts`, run by `role:run:settle` with `OWLERY_ROLE_RUN=settle`; `apps/desktop/test/role-session-stopped.test.ts`, run by `role:stopped` with `OWLERY_ROLE_REFUSAL=stopped`.
+
+```aicd
+run: 73bbf7863 against 23cbe4525
+plugin: 0.69.9
+```
