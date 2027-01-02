@@ -5,7 +5,7 @@
 // functions with values and reads the lines they give; none starts a daemon.
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
-import { endedLine, recordErrors, stoppedSince, stopLine, stopRecord } from "../src/daemon/stop-record";
+import { cutUnread, endedLine, heldStopLine, recordErrors, stoppedSince, stopLine, stopRecord } from "../src/daemon/stop-record";
 
 describe("the daemon's log of how a daemon ended", () => {
   const AT = new Date(Date.UTC(2026, 10, 26, 9, 30));
@@ -21,6 +21,12 @@ describe("the daemon's log of how a daemon ended", () => {
     const at = AT.getTime();
     expect([stoppedSince(log, 4242, at), stoppedSince(log, 4242, at - 0.5), stoppedSince(log, 4242, at + 0.5)]).toEqual([true, true, true]);
     expect([stoppedSince(log, 4242, at + 1), stoppedSince(log, 424, at), stoppedSince(log, 4100, at), stoppedSince("", 4242, at)]).toEqual([false, false, false, false]);
+  });
+
+  it("finds that a process was ended without what it had started in the last stop of its id alone", () => {
+    const stop = (pid: number, ended: string[] | null): string => `${stopLine(pid, AT, "signal SIGTERM", { panesAlive: 0, agentsWorking: 0 })}\n${heldStopLine(pid, AT, { afterMs: 630_000, held: true, ended })}\n`;
+    expect([cutUnread(stop(4242, null), 4242), cutUnread(stop(4242, null) + stop(4100, ["git"]), 4242)]).toEqual([true, true]);
+    expect([cutUnread(stop(4242, ["claude"]) + stop(4100, null), 4242), cutUnread(stop(4242, null) + stop(4242, []), 4242), cutUnread("", 4242)]).toEqual([false, false, false]);
   });
 
   it("gives the line of a start on the daemon.json of a daemon that ended without stopping, with both process ids and the time", () => {

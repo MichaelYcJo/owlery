@@ -12,32 +12,38 @@
 // is cut in the call after the ones that ended, whose answer the stand-in
 // opens and never ends. It shows what no fake shows: that the CLI writes its
 // own total to its log as the daemon's stop ends it, and that the ledger's
-// entry holds that total's cost. `OWLERY_ROLE_CLI` names another binary, as in
-// `role-session.test.ts`.
-import { type ChildProcess, spawn } from "node:child_process";
+// entry holds that total's cost.
+//
+// One more run shows what the session does by itself once its daemon's process
+// alone was killed, with no other daemon after it (S11 of #2227).
+// `pnpm run role:run:left` sets `OWLERY_ROLE_RUN` to `left` and takes it, and
+// it prints what it saw (`role-session-left.ts`). It passes whatever the
+// session did, and fails where the run did not come to the kill, or left a
+// process or a folder behind.
+//
+// `OWLERY_ROLE_CLI` names another binary, as in `role-session.test.ts`.
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
-import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 import { claudeAdapter } from "../src/daemon/adapters/claude";
 import type { DaemonOptions } from "../src/daemon/daemon";
-import type { ChainStage } from "../src/shared/protocol-chain";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
-import { PROOFER, TOKEN, cleanups, client, daemon } from "./daemon-run";
+import { PROOFER, cleanups, client, daemon } from "./daemon-run";
 import { withWorkItem } from "./daemon-role-sessions-cases";
 import { startModelStandIn, toolResults } from "./model-stand-in";
 import { ownPath } from "./own-repository";
 import { removeFolder } from "./remove-folder";
-import { BUILT_BRANCH, buildRunRepository, chainIn, foundCli, groupOf, ledgerIn, recordBuildRun, runs } from "./role-session-cases";
-import { standIn } from "./stand-ins";
+import { git } from "./repositories";
+import { foundCli, groupOf, ledgerIn, runs, versionOf } from "./role-session-cases";
+import { buildApart, leftAfterKill, pointedShell } from "./role-session-left";
 import { until } from "./waits";
 
 /** The role bundle as the tree holds it, which the sessions are launched with. */
 const bundleDir = ownPath("apps/desktop/role-bundle", __filename);
 
 const STOPPED = process.env.OWLERY_ROLE_REFUSAL === "stopped";
+const LEFT = process.env.OWLERY_ROLE_RUN === "left";
 
 /** The longest a case waits for its session to reach the call it is cut in, and for its entry. */
 const REACH_MS = 60_000;
@@ -58,14 +64,6 @@ function totalIn(config: string, conversation: string): { totalCostUSD: number; 
 /** What a call of the stand-in model used, by how many tool results its request holds. */
 const called = (results: number): Record<string, unknown> => ({ input_tokens: 10, output_tokens: 1, cache_read_input_tokens: 1000 * results, cache_creation_input_tokens: 2000, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 2000 } });
 
-/** The login shell that finds the installed CLI pointed at the stand-in model `url`, with a home and a config folder of the case's own. */
-async function shellFor(kept: string, url: string, { config, home }: { config: string; home: string }): Promise<string> {
-  const found = await foundCli();
-  // The CLI takes the script's place, so the daemon's signal and its wait are the CLI's own.
-  const cli = standIn(join(kept, "claude"), `export ANTHROPIC_BASE_URL='${url}'\nexport ANTHROPIC_API_KEY='stand-in-key-not-a-secret'\nexport HOME='${home}'\nexport CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1\nexec '${found.cli}' "$@"`);
-  return standIn(join(kept, "shell"), `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '${cli}' '${found.path}' '${config}'`);
-}
-
 /** A daemon whose one work item's proofer has made one call and waits in its second, on the installed CLI pointed at a stand-in model. `entry` waits for the one entry of the run folder's ledger and holds its cost against the log's. */
 async function cutInItsSecondCall(options: Partial<DaemonOptions> = {}) {
   const kept = realpathSync(mkdtempSync(join(tmpdir(), "owlery-role-stopped-")));
@@ -85,7 +83,7 @@ async function cutInItsSecondCall(options: Partial<DaemonOptions> = {}) {
     },
   );
   cleanups.push(() => model.close());
-  const shell = await shellFor(kept, model.url, { config, home });
+  const shell = pointedShell(kept, await foundCli(), model.url, { config, home });
   const { daemon: d, c, workItem } = await withWorkItem({ now: Date.now, runDir, bundleDir, roleAdapter: claudeAdapter({ ...process.env, SHELL: shell }, { bundleDir, rulesDir: join(kept, "roles"), version: "0.18.0" }), ...options });
   const { id } = await d.startRoleSession(workItem.id, "Answer.", PROOFER);
   await c.until(() => (reached ? true : undefined), REACH_MS);
@@ -120,11 +118,6 @@ async function cutInItsSecondCall(options: Partial<DaemonOptions> = {}) {
  * session's group, whether the group still ran.
  */
 async function crashed(how: "alone" | "both" | "closing") {
-  const repository = buildRunRepository();
-  cleanups.push(() => repository.remove());
-  const kept = repository.base;
-  const [config, home, runDir] = ["config", "home", "run"].map((name) => join(kept, name)) as [string, string, string];
-  for (const folder of [config, home, runDir]) mkdirSync(folder, { mode: 0o700 });
   let reached = false;
   const model = await startModelStandIn(
     () => "echo one",
@@ -138,12 +131,7 @@ async function crashed(how: "alone" | "both" | "closing") {
     },
   );
   cleanups.push(() => model.close());
-  const env = { ...process.env, SHELL: await shellFor(kept, model.url, { config, home }) };
-  const script = join(kept, "cut-daemon.js");
-  await build({ entryPoints: [join(__dirname, "cut-daemon.ts")], outfile: script, bundle: true, platform: "node", format: "cjs", logLevel: "warning", external: ["node-pty", "ws", "bufferutil", "utf-8-validate"] });
-  // A process group of its own, as the app starts its daemon detached, so the signal below reaches the daemon's process alone.
-  const first: ChildProcess = spawn(process.execPath, [script], { env: { ...env, NODE_PATH: join(__dirname, "..", "node_modules"), OWLERY_CUT_RUN: runDir, OWLERY_CUT_WORKTREES: repository.root, OWLERY_CUT_BUNDLE: bundleDir, OWLERY_CUT_TOKEN: TOKEN }, stdio: ["pipe", "pipe", "inherit"], detached: true });
-  let pid = 0;
+  const { first, said, stage, pid, env, config, runDir, repository, workItem } = await buildApart({ found: await foundCli(), url: model.url, script: "role:stopped", reached: ({ session }) => reached && session !== undefined });
   const kill = (target: number): void => {
     try {
       process.kill(target, "SIGKILL");
@@ -151,32 +139,6 @@ async function crashed(how: "alone" | "both" | "closing") {
       // It ended.
     }
   };
-  // What a case that failed on its way left running: the daemon's process and the session's group.
-  let entered = false;
-  cleanups.push(() => {
-    if (first.pid !== undefined && first.exitCode === null && first.signalCode === null) kill(first.pid);
-    if (pid !== 0 && !entered) kill(-pid);
-  });
-  const said: Record<string, unknown>[] = [];
-  createInterface({ input: first.stdout! }).on("line", (line) => said.push(JSON.parse(line) as Record<string, unknown>));
-  const port = await until(() => said.find((line) => typeof line.port === "number")?.port as number | undefined, "the port of the daemon's process", { ms: REACH_MS, poll: 100 });
-  const c = await client(`ws://127.0.0.1:${String(port)}`);
-  c.send({ type: "createWorkItem", requestId: 1, repo: repository.repo, title: "Build a farewell and a greeting of many names", kind: "shell", cols: 80, rows: 24, base: "main", branch: BUILT_BRANCH });
-  const { workItem } = await c.message("workItemCreated");
-  recordBuildRun(workItem.worktree, "role:stopped");
-  first.stdin?.write(`${String(workItem.id)}\n`);
-  const stage = await until(
-    (): ChainStage | undefined => {
-      const refused = said.find((line) => typeof line.refused === "string");
-      if (refused) throw new Error(`the daemon refused the start: ${String(refused.refused)}`);
-      const last = chainIn(c.messages, workItem.id)?.stages.at(-1);
-      return reached && last?.kind === "build" && last.pid !== undefined && last.session !== undefined ? last : undefined;
-    },
-    "the build stage in its third call, which holds its process's id and its session",
-    { ms: REACH_MS, poll: 100 },
-  );
-  pid = stage.pid ?? 0;
-  expect(runs(pid)).toBe(true);
   const over = new Promise((resolve) => first.once("exit", resolve));
   const signals: boolean[] = [];
   const signal = process.kill.bind(process);
@@ -195,7 +157,6 @@ async function crashed(how: "alone" | "both" | "closing") {
   const { url: next } = await daemon({ runDir, bundleDir, worktreesRoot: repository.root, now: Date.now, roleAdapter: { ...real, start: () => Promise.reject(new Error("the case starts no session after the crash")) } });
   const after = await client(next);
   const entry = await until(() => ledgerIn(runDir).find(({ startedAt }) => startedAt === stage.startedAt), "the entry of the cut stage", { ms: REACH_MS, poll: 100 });
-  entered = true;
   await over;
   // The start the case refuses comes after the next daemon wrote the stage's entry or left it to the first one's, so no daemon writes another.
   await until(() => {
@@ -252,4 +213,21 @@ describe.skipIf(!STOPPED)("what a stopped session cost, on the person's own clau
     expect(total).toBeUndefined();
     expect(entry.usage?.costUsd).toBeNull();
   }, CASE_MS);
+});
+
+/** How long after the kill the command goes on that the session is cut in, and how long each later one takes that is no single word, in seconds. */
+const COMMAND_S = 30;
+const LATER_S = 5;
+/** How many more commands the stand-in model asks for after that one, and how long the run looks on after the kill. */
+const LATER_CALLS = 12;
+const LOOK_MS = 180_000;
+
+describe.skipIf(!LEFT)("what the person's own claude does once the process of its daemon alone was killed, against a stand-in model that costs nothing", () => {
+  it("is printed: how long the session stood, whether its command ran to its end, and whether it started another (S11 of #2227)", async () => {
+    const commit = git(join(__dirname, "..", "..", ".."), "rev-parse", "HEAD").trim();
+    const found = await foundCli();
+    const began = new Date().toISOString();
+    const { lines } = await leftAfterKill({ found, commandSeconds: COMMAND_S, laterSeconds: LATER_S, laterCalls: LATER_CALLS, lookMs: LOOK_MS });
+    console.log([`Claude Code ${versionOf(found.cli)}, ${began}, at the commit ${commit.slice(0, 9)}.`, ...lines].join("\n"));
+  }, LOOK_MS + 2 * CASE_MS);
 });

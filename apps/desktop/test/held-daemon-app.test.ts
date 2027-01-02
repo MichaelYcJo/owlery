@@ -3,10 +3,11 @@
 // while the daemon does not answer (`src/main/held-daemon.ts`, and the dialog
 // of `src/renderer/removal.ts`), in the built app, started in the background:
 // the dialog that names the process and offers its end, Cancel, which ends
-// nothing, and the end with the pane's process, after a restart and before a
-// quit; what an app says that finds a daemon held at its start; and where the
-// answer to a press stands once its dialog was closed, with the main process's
-// answer stood in for. The held daemon is the app's own, held by a named pipe:
+// nothing, a press that ends nothing since the Mac lists no programs, and the
+// end with the pane's process, after a restart and before a quit; what an app
+// says that finds a daemon held at its start; and where the answer to a press
+// stands once its dialog was closed, with the main process's answer stood in
+// for. The held daemon is the app's own, held by a named pipe:
 // `fixtures/held-at-pipe.cjs` opens one on its thread once its window stands,
 // and at a start its own read of an archive's `manifest.json` does. Each
 // pane's process is the receiver of ./fixtures, so no shell of the person's
@@ -51,6 +52,17 @@ const offered = (pid: number, button: string) => ({
   keyboard: "daemon-cancel",
 });
 
+/** Has each list of every process that the main process asks of `/bin/ps` come empty from now on, and gives what ends that. The reading of one process alone is left as it is. */
+async function listsNothing(app: BuiltApp): Promise<() => Promise<unknown>> {
+  await app.evaluateMain(`(() => {
+    const programs = (typeof require === "function" ? require : process.mainModule.require)("node:child_process");
+    const run = (globalThis.runsPrograms = programs.execFile);
+    programs.execFile = (file, args, ...rest) => (file === "/bin/ps" && !args.includes("-p") ? run("/usr/bin/true", [], ...rest) : run(file, args, ...rest));
+    return true;
+  })()`);
+  return () => app.evaluateMain(`((typeof require === "function" ? require : process.mainModule.require)("node:child_process").execFile = globalThis.runsPrograms, true)`);
+}
+
 /** Holds the thread of the daemon that runs on the folder, and gives its process id and what takes the pipe away again, for the daemon after it. */
 async function hold(runDir: string): Promise<{ pid: number; over: () => void }> {
   const [pipe, holding] = [join(runDir, "hold-here"), join(runDir, "holding")];
@@ -91,7 +103,7 @@ async function asked(app: BuiltApp, entry: string): Promise<void> {
 }
 
 describe("a daemon of the built app that does not answer", () => {
-  it('is named at "Restart Daemon…" and at "Quit Owlery Completely…" with the end the person can choose, which ends it with its pane; Cancel ends nothing, and while the app waits it has the status line name the process, and the next press gets the same offer; and the window attaches to the next daemon, or the app quits (S26, S27, S28)', async () => {
+  it('is named at "Restart Daemon…" and at "Quit Owlery Completely…" with the end the person can choose, which ends it with its pane; Cancel ends nothing, and neither does a press while the Mac lists no programs, which the dialog says above its buttons; while the app waits it has the status line name the process, and the next press gets the same offer; and the window attaches to the next daemon, or the app quits (S26, S27, S28, S8 of #2227)', async () => {
     const repository = temporaryRepository();
     cleanups.push(() => repository.remove());
     const received = join(repository.base, "received");
@@ -115,6 +127,15 @@ describe("a daemon of the built app that does not answer", () => {
     expect([first.pid, pane].map(alive)).toEqual([true, true]);
 
     await asked(app, "restart-daemon");
+    const listsAgain = await listsNothing(app);
+    await app.click("#daemon-submit");
+    // The daemon ends at the press where nothing holds its end back, so the case waits for the answer and not for a time.
+    await app.until(`document.getElementById("daemon-error").textContent !== ""`, "why the press ended nothing");
+    const { error, off, head, button } = await app.evaluate<{ error: string; off: boolean; head: string; button: string }>(DIALOG);
+    expect({ error, off, head, button }).toEqual({ error: expect.stringMatching(new RegExp(`^Owlery ended nothing\\. The Mac gave it no list of the programs its background process, process ${String(first.pid)}, had started, `, "u")) as string, off: false, head: SILENT, button: "End It and Restart" });
+    expect([await app.evaluate(OPEN), ...[first.pid, pane].map(alive)]).toEqual([true, true, true]);
+    await listsAgain();
+
     first.over();
     await app.click("#daemon-submit");
     expect(await untilGone([first.pid], STATE_MS), "the held daemon, still there").toEqual([]);
