@@ -164,6 +164,41 @@ it.each(UNTOLD.flatMap(([title, ...of]) => WAYS.map(([first, then]) => [title, f
   expect(await READS[then](on, on.bin)).toBe("/usr/bin");
 });
 
+it.each(WAYS)("a start sees a link put in the place of another within one time of a disk that writes times far apart, %s and then %s", async (first, then) => {
+  const on = scene();
+  const place = join(on.bin, "git");
+  symlinkSync("/usr/bin/git", place);
+  disk.kinds.set(on.bin, -1);
+  // The folder and each link carry one time, which stands long before the first start by this Mac's clock, as by the clock of another machine.
+  for (const path of [on.bin, place]) says(path, { dev: 99n, ctimeNs: 1n });
+  expect((await settled(on, on.bin, first))[0]).toBe(given(on.bin));
+  rmSync(place);
+  symlinkSync(on.leads, place);
+  expect(await READS[then](on, on.bin)).toBe("/usr/bin");
+});
+
+it.each(Object.keys(READS) as (keyof typeof READS)[])("a start walks a folder of `PATH` it cannot tell of alone, and keeps one that was young once it is not, %s", async (how) => {
+  const on = scene();
+  const shut = join(on.base, "shut");
+  const young = join(on.base, "young");
+  for (const folder of [shut, young]) mkdirSync(folder);
+  disk.looks.set(join(shut, ".git"), () => {
+    throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+  });
+  says(young, { ctimeNs: BigInt(Date.now()) * 1_000_000n });
+  const folders = [on.bin, shut, young].join(":");
+  const walked = (): string[] => [shut, young, on.bin].filter((folder) => asks.includes(join(folder, "git")));
+  let [path, asks] = await settled(on, folders, how);
+  expect([path, walked()]).toEqual([given(folders), [shut, young]]);
+  disk.looks.delete(young);
+  await READS[how](on, folders);
+  [path, asks] = await settled(on, folders, how);
+  expect([path, walked()]).toEqual([given(folders), [shut]]);
+  // The one kept since still answers for what is changed in it.
+  symlinkSync(on.leads, join(young, "git"));
+  expect(await READS[how](on, folders)).toBe(given([on.bin, shut].join(":")));
+});
+
 it.each(WAYS)("a start sees what comes into `/`, whose time says nothing of it, and what a folder did not say, %s and then %s", async (first, then) => {
   const on = scene();
   const folder = "/owlery-stands-nowhere";
@@ -202,7 +237,7 @@ it("a start sees what was changed while two before it read", async () => {
 it.each<[string, string, (on: Scene, folders: string) => Promise<unknown>]>([
   ["at the first start", "", async () => undefined],
   ["at a later one, put over a folder of the Mac's own disk", "/one/deep", (on, folders) => READS["waited for"](on, folders)],
-  ["at a later one, whose folders it held before", "/one/deep/.git", async (on, folders) => {
+  ["at a later one, whose folders it held before", "", async (on, folders) => {
     for (const at of ["", "/one", "/one/deep", "/two", "/three"]) says(`${on.bin}${at}`, { dev: 99n });
     disk.kinds.set(on.bin, -1);
     await READS["waited for"](on, folders);
@@ -222,7 +257,7 @@ it.each<[string, string, (on: Scene, folders: string) => Promise<unknown>]>([
   const held = disk.asked.filter((asked) => `${asked}/`.startsWith(`${on.bin}/`));
   ends.abort();
   await start;
-  // A later start asks the deepest first, whose answer speaks for each folder above it, so it takes few turns.
+  // A kept way is asked at its deepest first, whose answer speaks for each folder above it, so it takes few turns.
   expect(held).toEqual([`${on.bin}${at}`]);
 });
 

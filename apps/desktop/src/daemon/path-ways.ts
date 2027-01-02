@@ -38,66 +38,68 @@ const onKindOfRoot = (path: string): Step<boolean> => ({
 /** What stands at a path: nothing, a folder, the text of a link, or something else. */
 type Entry = "nothing" | "folder" | "other" | { link: string };
 
-/** A folder a way comes to: what stands in it by the name `.git`, and whether what it is says what it holds (`Kept`). */
-interface Folder {
-  mark: Entry;
-  tells: boolean;
-}
-
-/** What stands at a path of a way, and the folder where one does. */
+/** What stands at a path of a way; what stands in it by the name `.git`; and whether a later reading can tell that both are still so (`Kept`). */
 interface There {
   is: Entry;
-  folder: Folder | null;
+  mark: Entry;
+  sure: boolean;
 }
 
 /** What was looked at once: null where nothing stood, and otherwise the disk it stood on and its time there. Another thing in its place has one or the other of its own, or the folder that holds it a new time. */
 type Stood = Pick<BigIntStats, "dev" | "ctimeNs"> | null;
 
-/** One reading of some ways: what it looked at that the ways stand on, whether the system said of everything what stands there, and each path and each disk it asked for, which it asks once. */
+const stoodAs = (look: BigIntStats | null): Stood => look && { dev: look.dev, ctimeNs: look.ctimeNs };
+
+/** One reading of some ways: what it looked at that the sure ones stand on, and each path and each disk it asked for, which it asks once. */
 interface Reading {
   stood: Map<string, Stood>;
-  whole: boolean;
   asked: Map<string, Step<There>>;
   disks: Map<bigint, Step<boolean>>;
 }
 
-/** What stands at the path. It is noted for the reading where the folder that holds it does not tell it. */
-function* entryAt(path: string, tells: boolean, reading: Reading): Steps<{ is: Entry; look: Look }> {
+/** What stands at the path, with what the system says of it: undefined where it does not say all of it. */
+function* entryAt(path: string): Steps<{ is: Entry; look: Look }> {
   const [look] = yield* take(looksAt([path]));
-  const link = look?.isSymbolicLink() === true ? yield* take(linkAt(path)) : null;
-  if (look === undefined || (look?.isSymbolicLink() === true && link === null)) {
-    reading.whole = false;
-    return { is: "nothing", look };
-  }
-  if (!tells) reading.stood.set(path, look && { dev: look.dev, ctimeNs: look.ctimeNs });
-  return { is: look === null ? "nothing" : link !== null ? { link } : look.isDirectory() ? "folder" : "other", look };
+  if (!look) return { is: "nothing", look };
+  if (!look.isSymbolicLink()) return { is: look.isDirectory() ? "folder" : "other", look };
+  const link = yield* take(linkAt(path));
+  return link === null ? { is: "nothing", look: undefined } : { is: { link }, look };
 }
 
 /** How long a folder has to have stood as it is before what it is says what it holds. */
 const SETTLED_MS = 2000;
 
-/** What stands at the path, which is `/` or stands in the folder `above`. */
-function* thereAt(path: string, above: Folder | null, reading: Reading): Steps<There> {
-  if (path === "/") return { is: "folder", folder: { tells: false, mark: (yield* entryAt("/.git", false, reading)).is } };
-  if (above === null) return { is: "nothing", folder: null };
+/** What stands at the path, which is `/` or stands in what `above` is. */
+function* thereAt(path: string, above: There | null, reading: Reading): Steps<There> {
+  if (path === "/") {
+    const { is, look } = yield* entryAt("/.git");
+    if (look !== undefined) reading.stood.set("/.git", stoodAs(look));
+    return { is: "folder", mark: is, sure: look !== undefined };
+  }
+  if (above?.is !== "folder") return { is: "nothing", mark: "nothing", sure: above?.sure ?? true };
   // The time is read before the look, so a look that is heard of late does not count as a later one.
   const now = Date.now();
-  const { is, look } = yield* entryAt(path, above.tells, reading);
-  if (is !== "folder" || !look) return { is, folder: null };
-  const { dev, ctimeNs } = look;
-  const kind = reading.disks.get(dev) ?? once(take(onKindOfRoot(path)));
-  reading.disks.set(dev, kind);
-  const tells = now - Number(ctimeNs / 1_000_000n) > SETTLED_MS && (yield* take(kind));
-  reading.stood.set(path, { dev, ctimeNs });
-  return { is, folder: { tells, mark: (yield* entryAt(join(path, ".git"), tells, reading)).is } };
+  const { is, look } = yield* entryAt(path);
+  const told = above.sure && look !== undefined;
+  if (is !== "folder" || !look) {
+    if (told && dirname(path) === "/") reading.stood.set(path, stoodAs(look));
+    return { is, mark: "nothing", sure: told };
+  }
+  const kind = reading.disks.get(look.dev) ?? once(take(onKindOfRoot(path)));
+  reading.disks.set(look.dev, kind);
+  const sure = told && now - Number(look.ctimeNs / 1_000_000n) > SETTLED_MS && (yield* take(kind));
+  if (sure) reading.stood.set(path, stoodAs(look));
+  const git = yield* entryAt(join(path, ".git"));
+  return { is, mark: git.is, sure: sure && git.look !== undefined };
 }
 
-/** The way the system takes along a full path: each folder it comes to that holds something by the name `.git`, `/` first, with what that is and the parts of the path still to go, those of each link followed so far among them; the place the way ends at; whether anything stands there; and the way to each link and each folder that stands there by one of the names asked for with the path. The part of a path that does not stand is taken as it is written. */
+/** The way the system takes along a full path: each folder it comes to that holds something by the name `.git`, `/` first, with what that is and the parts of the path still to go, those of each link followed so far among them; the place the way ends at; whether anything stands there; the way to each link and each folder that stands there by one of the names asked for with the path; and whether a later reading can tell that it is still so (`Kept`). The part of a path that does not stand is taken as it is written. */
 export interface Way {
   passed: readonly { at: string; mark: Entry; rest: readonly string[] }[];
   place: string;
   stands: boolean;
   below: readonly Way[];
+  sure: boolean;
 }
 
 /** How many links a way follows before its next one counts as nothing that stands. macOS follows 32. */
@@ -105,7 +107,7 @@ const LINKS = 32;
 
 /** Goes along a full path, and asks of each part what stands there. */
 function* along(path: string, names: readonly string[], reading: Reading): Steps<Way> {
-  const ask = (at: string, above: Folder | null): Step<There> => {
+  const ask = (at: string, above: There | null): Step<There> => {
     const there = reading.asked.get(at) ?? once(thereAt(at, above, reading));
     reading.asked.set(at, there);
     return there;
@@ -113,57 +115,67 @@ function* along(path: string, names: readonly string[], reading: Reading): Steps
   const passed: Way["passed"][number][] = [];
   const rest: string[] = [];
   const goes = (text: string): void => void rest.unshift(...text.split("/").filter((part) => part !== "" && part !== "."));
-  const comes = (at: string, folder: Folder | null): { at: string; folder: Folder | null } => {
-    if (folder !== null && folder.mark !== "nothing") passed.push({ at, mark: folder.mark, rest: [...rest] });
-    return { at, folder };
+  const comes = (at: string, there: There): { at: string; there: There } => {
+    if (there.mark !== "nothing") passed.push({ at, mark: there.mark, rest: [...rest] });
+    return { at, there };
   };
   goes(path);
-  let here = comes("/", (yield* take(ask("/", null))).folder);
-  let stands = true;
+  let here = comes("/", yield* take(ask("/", null)));
+  let [stands, sure] = [true, here.there.sure];
   for (let links = 0, part = rest.shift(); part !== undefined; part = rest.shift()) {
     const next = part === ".." ? dirname(here.at) : join(here.at, part);
-    const there: There = part === ".." || stands ? yield* take(ask(next, here.folder)) : { is: "nothing", folder: null };
+    const there: There = part === ".." || stands ? yield* take(ask(next, here.there)) : { is: "nothing", mark: "nothing", sure };
+    sure &&= there.sure;
     if (typeof there.is === "object" && links++ < LINKS) {
       goes(there.is.link);
-      if (isAbsolute(there.is.link)) here = comes("/", (yield* take(ask("/", null))).folder);
+      if (isAbsolute(there.is.link)) here = comes("/", yield* take(ask("/", null)));
       continue;
     }
     stands &&= there.is === "folder" || there.is === "other";
-    here = comes(next, there.folder);
+    here = comes(next, there);
   }
   const below: Way[] = [];
   const end = here;
-  if (end.folder !== null) {
-    for (const name of names) {
-      const { is } = yield* entryAt(join(end.at, name), end.folder.tells, reading);
-      if (is === "folder" || typeof is === "object") below.push(yield* along(`${path}/${name}`, [], reading));
-    }
+  for (const name of end.there.is === "folder" ? names : []) {
+    const { is, look } = yield* entryAt(join(end.at, name));
+    sure &&= look !== undefined;
+    if (is !== "folder" && typeof is !== "object") continue;
+    const way = yield* along(`${path}/${name}`, [], reading);
+    below.push(way);
+    sure &&= way.sure;
   }
-  return { passed, place: end.at, stands, below };
+  return { passed, place: end.at, stands, below, sure };
 }
 
 /**
- * The ways along some paths, with what they stood on. They are given again
- * where each of it is what it was, so a start asks the disk no more than that:
+ * The ways along some paths, with what they stood on, in the turns it is asked
+ * in (`turnsOf`). They are given again where each of it is what it was, so a
+ * start asks the disk no more than that:
  *
  * - each folder on a way. The system writes a folder's time anew when an entry
  *   of it is made, removed, renamed or put in another's place. So one that is
  *   what it was holds by each name what it held: no `.git`, a link of the same
  *   text, a program that is no link, or nothing;
- * - each thing asked for in a folder that does not say so much by what it is.
- *   That is `/`, which macOS puts folders in with no new time; a folder on a
- *   disk of another kind than that of `/`, such as one of a network or a FAT
- *   stick; and one that was written less than `SETTLED_MS` before it was read,
- *   since a second change can carry the same time.
+ * - each thing asked for in `/`, which macOS puts folders in with no new time.
  *
- * Where the system did not say what stands at a path, the ways are not kept.
- * What a file by the name `.git` holds is no part of them, and its reader asks
+ * A way that no such look can speak for is null here, and each start walks it:
+ *
+ * - one through a folder on a disk of another kind than that of `/`. Such a
+ *   disk can write its times seconds apart, as HFS+ and FAT do, or by the clock
+ *   of another machine, or not at all, so a second change can carry the time
+ *   of the first;
+ * - one through a folder written less than `SETTLED_MS` before it was read,
+ *   for the same reason. It is kept once it was read later;
+ * - one where the system did not say what stands at a path, as in a folder that
+ *   the daemon may not open.
+ *
+ * What a file by the name `.git` holds is no part of a way, and its reader asks
  * at each start. Each thing is asked after a start began, so a start sees what
  * was changed before it.
  */
 interface Kept {
   turns: readonly (readonly [string, Stood])[][];
-  ways: readonly Way[];
+  ways: readonly (Way | null)[];
 }
 
 /** The last ways, by their paths and names, for the life of the process. */
@@ -213,12 +225,19 @@ function* areStill(turns: Kept["turns"]): Steps<boolean> {
 export function* waysOf(paths: readonly string[], names: readonly string[] = []): Steps<readonly Way[]> {
   const key = JSON.stringify([paths, names]);
   const before = kept.get(key);
-  if (before !== undefined && (yield* areStill(before.turns))) return before.ways;
-  const reading: Reading = { stood: new Map(), whole: true, asked: new Map(), disks: new Map() };
-  const each = paths.map((path) => once(along(path, names, reading)));
+  const still = before !== undefined && (yield* areStill(before.turns)) ? before : null;
+  const held = (still?.ways ?? []).filter((way) => way !== null);
+  if (still !== null && held.length === paths.length) return held;
+  const reading: Reading = { stood: new Map(still?.turns.flat()), asked: new Map(), disks: new Map() };
+  const each = paths.map((path, at): Step<Way> => {
+    const way = still?.ways[at] ?? null;
+    return way === null ? once(along(path, names, reading)) : { wait: () => Promise.resolve(way), now: () => way };
+  });
   const ways = yield* take({ wait: (ended) => Promise.all(each.map((way) => way.wait(ended))), now: (limitMs) => each.map((way) => way.now(limitMs)) });
+  const sure = ways.map((way) => (way.sure ? way : null));
+  if (still !== null && sure.filter((way) => way !== null).length === held.length) return ways;
   kept.delete(key);
-  if (reading.whole) kept.set(key, { turns: turnsOf(reading.stood), ways });
+  kept.set(key, { turns: turnsOf(reading.stood), ways: sure });
   for (const oldest of kept.keys()) {
     if (kept.size <= KEPT_WAYS) break;
     kept.delete(oldest);

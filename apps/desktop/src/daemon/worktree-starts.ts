@@ -140,7 +140,7 @@ function firstOn({ passed }: Way, repositories: ReadonlyMap<string, { linked: bo
 export function* standsAt(folder: string): Steps<Stands> {
   const ways = yield* waysOf([resolve(folder)]);
   const repositories = yield* repositoriesOn(ways);
-  const [way = { passed: [], place: folder, stands: false, below: [] }] = ways;
+  const [way = { passed: [], place: folder, stands: false, below: [], sure: false }] = ways;
   const { place } = way;
   const met = firstOn(way, repositories);
   if (!way.stands && met === null) return { folder, worktree: null, shares: null, first: null, repository: null };
