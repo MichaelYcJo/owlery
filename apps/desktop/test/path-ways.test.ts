@@ -16,6 +16,7 @@ import { waysOf } from "../src/daemon/path-ways";
 import { atOnce } from "../src/daemon/read-steps";
 import { checkoutsFrom } from "../src/daemon/worktree-starts";
 import { git } from "./repositories";
+import { until } from "./waits";
 import { cleanups, repository } from "./worktrees-cases";
 
 /** What the disk was asked with `lstat`, and what it answers in a case in the place of its own answer, by the path: for a look, a link's text and the kind of a disk. */
@@ -198,7 +199,7 @@ it("a start sees what was changed while two before it read", async () => {
   expect(await READS["waited for"](on, on.bin)).toBe("/usr/bin");
 });
 
-it("a disk of another kind that does not answer is asked one thing at a start, which ends at its limit", async () => {
+it("a disk of another kind that does not answer is asked one thing at a start, which its caller can end", async () => {
   const on = scene();
   const folder = join(on.bin, "one/two");
   mkdirSync(folder, { recursive: true });
@@ -207,7 +208,11 @@ it("a disk of another kind that does not answer is asked one thing at a start, w
   await READS["waited for"](on, folder);
   disk.hung.push(on.bin);
   disk.asked.length = 0;
-  await expect(hookEnvironment(on.repo, { PATH: `${folder}:/usr/bin` }, { limitMs: 500 })).rejects.toMatchObject({ by: "limit" });
+  const ends = new AbortController();
+  const start = expect(hookEnvironment(on.repo, { PATH: `${folder}:/usr/bin` }, { ended: ends.signal })).rejects.toMatchObject({ by: "signal" });
+  await until(() => disk.asked.includes(on.bin) || undefined, "the look at the folder that does not answer");
+  ends.abort();
+  await start;
   expect(disk.asked.filter((asked) => `${asked}/`.startsWith(`${on.bin}/`))).toEqual([on.bin]);
 });
 
