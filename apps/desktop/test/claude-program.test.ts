@@ -6,9 +6,9 @@
 // manager's shim in the place of `claude`, which picks a program by a file of
 // the folder it starts in, and reads which one the session ran and how. The
 // names the session finds on its `PATH` are `session-path.test.ts`'s.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RoleAdapter, RoleEvent } from "../src/daemon/adapters/adapter";
 import { claudeAdapter, claudeArgs, INITIALIZE_LINE, opened } from "../src/daemon/adapters/claude";
@@ -16,7 +16,7 @@ import { claudeFile, isClaudeCode, type Look, lookedFrom, type Process, processO
 import { makeCommitRepository, removeCommitRepository } from "../src/daemon/commit-repository";
 import { namesIn } from "../src/daemon/session-path";
 import { cleanups, scratchBundle, script } from "./claude-adapter-cases";
-import { claudeProgram, startsIn } from "./claude-look-cases";
+import { claudeProgram, nodeFolder, nodeSignature, startsIn } from "./claude-look-cases";
 import { commitFile, git, runs, temporaryRepository } from "./repositories";
 import { standInAsStarted } from "./stand-ins";
 import { STATE_MS, until } from "./waits";
@@ -55,11 +55,9 @@ function picked() {
   return { ...made, worktree, log, versions };
 }
 
-/** The folder of a Node for a `PATH`: the one the package manager runs on, or the first of this run's `PATH` where no package manager started it. The cases themselves run on Electron's. */
-const NODE = dirname(process.env.npm_node_execpath ?? execFileSync("/usr/bin/which", ["node"], { encoding: "utf8" }).trim());
-
-/** What the program of a `claudeProgram` satisfies, in the place of Claude Code's own signature: it is that Node. */
-const signature = `identifier "${/^Identifier=(.+)$/mu.exec(spawnSync("/usr/bin/codesign", ["-dv", join(NODE, "node")], { encoding: "utf8" }).stderr)?.[1] ?? ""}"`;
+/** The folder of a Node for a `PATH`, and what the program of a `claudeProgram` satisfies, in the place of Claude Code's own signature: it is that Node. */
+const NODE = nodeFolder();
+const signature = nodeSignature(NODE);
 
 /** The arguments and the opening of a look at `main`, with an environment that finds Node. */
 const lookAt = (main: string, path = `${NODE}:/usr/bin:/bin`): Look => ({ args: claudeArgs(main, "refresh"), env: { HOME: main, PATH: path }, opens: INITIALIZE_LINE, answers: opened });

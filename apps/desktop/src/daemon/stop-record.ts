@@ -51,6 +51,9 @@ export function stopLimitLine(pid: number, at: Date, { stopped, cut }: { stopped
   return `the stop of owlery daemon ${String(pid)} ${[...ended, ...over].join(" and ")}, at ${at.toISOString()}`;
 }
 
+/** What the line of a stop says where the process was ended without what it had started. */
+const UNREAD = " with what it had started not read,";
+
 /**
  * The line of a stop whose process its second thread ended
  * (`held-stop.ts#endHeld`): how long after its beginning; whether a call
@@ -61,8 +64,14 @@ export function stopLimitLine(pid: number, at: Date, { stopped, cut }: { stopped
  * give what the process had started.
  */
 export function heldStopLine(pid: number, at: Date, { afterMs, held, ended }: { afterMs: number; held: boolean; ended: readonly string[] | null }): string {
-  const also = ended === null ? " with what it had started not read," : ended.length === 0 ? "" : ` and ended ${ended.join(", ")},`;
+  const also = ended === null ? UNREAD : ended.length === 0 ? "" : ` and ended ${ended.join(", ")},`;
   return `the stop of owlery daemon ${String(pid)} was cut ${(afterMs / 1000).toFixed(1)} s after it began, since ${held ? "a call held the daemon's thread" : "the removal or the making of a worktree was not over"},${also} at ${at.toISOString()}`;
+}
+
+/** Whether a log's text says that the last stop of the process `pid` ended it without what it had started (`heldStopLine`). The app reads it once the process has ended (src/main/daemon-look.ts). */
+export function cutUnread(log: string, pid: number): boolean {
+  const began = log.lastIndexOf(`owlery daemon ${String(pid)} stopped at `);
+  return began >= 0 && log.slice(began).split("\n").some((line) => line.startsWith(`the stop of owlery daemon ${String(pid)} was cut `) && line.includes(UNREAD));
 }
 
 /** The line of a stop whose second thread did not start, with the name of why. */

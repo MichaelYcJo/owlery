@@ -13,6 +13,7 @@ import { COMMIT_END_GRACE_MS, GIT_LIMIT_MS } from "../src/daemon/bounded-git";
 import { SNAPSHOT_END_GRACE_MS } from "../src/daemon/worktree-snapshot";
 import { heldStopLine, stopLimitLine } from "../src/daemon/stop-record";
 import { CHILDREN_GRACE_MS, type DaemonChild, LIST_LIMIT_MS } from "../src/daemon/daemon-children";
+import { PS_LIMIT_MS } from "../src/daemon/process-list";
 import { BEAT_MS, HELD_TIMES, type HeldUses, endHeld } from "../src/daemon/held-stop";
 import { STOP_WAIT_MS } from "../src/main/daemon-client";
 import type * as underWay from "../src/daemon/under-way";
@@ -192,8 +193,23 @@ describe("the second thread of a stop", () => {
     expect(await endOver([[READS]])).toEqual(["reads", "ends 3", "reads, taken", "since a call held the daemon's thread, and ended git, gh,", "kill"]);
   });
 
-  it("kills the process alone where the reading gives nothing, and says so", async () => {
-    expect(await endOver([null])).toEqual(["reads", "since a call held the daemon's thread, with what it had started not read,", "kill"]);
+  it("reads again where a reading gives nothing, until one gives a list, and ends what that one names with the process (S9)", async () => {
+    expect(await endOver([null, null, null, [READS]])).toEqual(["reads", "reads", "reads", "reads", "ends 3", "reads, taken", "since a call held the daemon's thread, and ended git, gh,", "kill"]);
+  });
+
+  it("gives each reading after one that gave nothing as long as the press of an end by force has, and the one after the end what is left of it", async () => {
+    const limits: number[] = [];
+    await endOver([], { uses: { children: async (limitMs) => (limits.push(limitMs), limits.length < 3 ? null : [READS]) } });
+    expect(limits.slice(0, 3)).toEqual([LIST_LIMIT_MS, PS_LIMIT_MS, PS_LIMIT_MS]);
+    expect(limits).toHaveLength(4);
+    expect([limits[3]! <= PS_LIMIT_MS, limits[3]! > LIST_LIMIT_MS]).toEqual([true, true]);
+  });
+
+  it("kills the process alone at its latest time where no reading gave anything, and says so", async () => {
+    const began = performance.now();
+    const did = await endOver([null], { latestMs: 200 });
+    expect(performance.now() - began).toBeGreaterThanOrEqual(199);
+    expect([new Set(did.slice(0, -2)), did.slice(-2)]).toEqual([new Set(["reads"]), ["since a call held the daemon's thread, with what it had started not read,", "kill"]]);
   });
 
   it("waits while a reading holds a git that deletes, takes one that gives nothing for no end of it, and ends the rest its time after the last that held it (S23)", async () => {

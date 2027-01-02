@@ -4,7 +4,8 @@
 // which asks it): a process the hold's file of an ended daemon names, one that
 // got an ended daemon's id, one of another user, one that is no daemon, the daemon of another run
 // folder, one that took the folder between the two looks or between the offer
-// and the press, and one that stops by itself. Every case here puts a list in
+// and the press, one that stops by itself, and one whose programs the Mac does
+// not list. Every case here puts a list in
 // the place of `process.kill`, so nothing the module sends reaches a process,
 // also where a break takes a guard out, and reads that list. The cases whose
 // signals are sent stand in `held-daemon.test.ts`.
@@ -14,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lookAtHold } from "../src/daemon/run-folder-hold";
 import { stopLine } from "../src/daemon/stop-record";
 import { stopDaemon } from "../src/main/daemon-client";
-import { couldHaveWritten, DaemonStands, endHeldDaemon, heldBy, KILLED_MS, runsDaemon } from "../src/main/held-daemon";
+import { couldHaveWritten, DaemonStands, endHeldDaemon, heldBy, KILLED_MS, outlived, runsDaemon } from "../src/main/held-daemon";
 import { endStarted, heldDaemon, runFolder, start } from "./held-daemon-process";
 import { REFUSED, psStandsIn } from "./ps-stand-in";
 import { leastSpan } from "./timer-bounds";
@@ -33,6 +34,8 @@ afterEach(async () => {
 
 /** A process the case started that is no daemon. */
 const bystander = () => start("/bin/sleep", ["120"]);
+/** The sentence of an end by force that found no list of what the process had started. */
+const unlisted = (pid: number) => new DaemonStands(`Owlery ended nothing. The Mac gave it no list of the programs its background process, process ${String(pid)}, had started, and an agent among them could have gone on working with no window that shows it. Try again once the Mac is less busy, or restart the Mac, which ends them all.`, pid);
 /** The sentence of a hold whose process cannot be told. */
 const UNKNOWN = "Owlery's background process does not answer, and Owlery cannot tell which process it is, so it ended nothing. A disk or a network folder that does not answer can hold it up. Eject or disconnect that one, and try again. If the process still does not answer, restart the Mac.";
 
@@ -147,7 +150,7 @@ describe("whom the end at a person's press signals", () => {
     expect(sent).toEqual([]);
   });
 
-  it("signals nobody where another daemon takes the folder while it lists what the first had started", async () => {
+  it.each([["a list", true], ["no list", false]])("signals nobody and is done where another daemon takes the folder while it lists what the first had started, and gets %s", async (_what, listed) => {
     const dir = runFolder();
     const first = await heldDaemon(dir);
     const child = { pid: bystander().pid, parent: first.pid, leads: false, name: "sleep", deletes: false };
@@ -155,9 +158,29 @@ describe("whom the end at a person's press signals", () => {
       await first.end();
       rmSync(join(dir, "held"));
       await heldDaemon(dir);
-      return [child];
+      return listed ? [child] : null;
     });
     expect(sent).toEqual([]);
+  });
+
+  it("signals nobody, and says that nothing was ended, of which process and why, where no list of what the process had started comes, for which it waits ten seconds, as for the process itself (S8)", async () => {
+    const dir = runFolder();
+    const { pid } = await heldDaemon(dir);
+    // The one reading of the process itself answers after longer than a stop waits for it.
+    const asked = psStandsIn([], () => `sleep 2.5; exec /bin/ps -ww -o uid=,lstart=,command= -p ${String(pid)}`);
+    const waits: [number, number][] = [];
+    await expect(endHeldDaemon(dir, pid, 100, async (of, limitMs) => (waits.push([of, limitMs]), null))).rejects.toMatchObject({ message: unlisted(pid).message, pid });
+    expect([asked(), waits, sent]).toEqual([1, [[pid, 10_000]], []]);
+  });
+
+  it("signals nobody, and says the same, where `/bin/ps` says nothing of the process the person read of, and still cannot tell another one that the file names by then (S8)", async () => {
+    const dir = runFolder();
+    const { pid } = await heldDaemon(dir);
+    // `afterEach` restores what stands in with the list of what was sent.
+    const asked = psStandsIn([], () => REFUSED);
+    await expect(endHeldDaemon(dir, pid, 100)).rejects.toMatchObject({ message: unlisted(pid).message, pid });
+    await expect(endHeldDaemon(dir, pid + 1, 100)).rejects.toThrow(new Error(UNKNOWN));
+    expect([asked(), sent]).toEqual([2, []]);
   });
 
   it("signals nobody, and says that it cannot tell the process, where the file gives no id by then", async () => {
@@ -168,14 +191,14 @@ describe("whom the end at a person's press signals", () => {
     expect(sent).toEqual([]);
   });
 
-  it("signals nobody where the daemon began its stop since the offer, also while it lists what the daemon had started, and gives it the time of a stop, so a git that deletes under it is not cut", async () => {
+  it.each([["a list", []], ["no list", null]])("signals nobody where the daemon began its stop since the offer, also while it lists what the daemon had started and gets %s, and gives it the time of a stop, so a git that deletes under it is not cut", async (_what, listed) => {
     const dir = runFolder();
     const { pid } = await heldDaemon(dir);
-    const begins = (): Promise<[]> => {
+    const begins = (): Promise<[] | null> => {
       appendFileSync(join(dir, "daemon.log"), `${stopLine(pid, new Date(), "signal SIGTERM", { panesAlive: 0, agentsWorking: 0 })}\n`);
-      return Promise.resolve([]);
+      return Promise.resolve(listed as [] | null);
     };
-    await expect(endHeldDaemon(dir, pid, 300, begins)).rejects.toThrow(new DaemonStands(`Owlery's background process did not stop. It is process ${String(pid)}.`, pid));
+    await expect(endHeldDaemon(dir, pid, 300, begins)).rejects.toThrow(outlived(pid));
     expect(sent).toEqual([]);
   });
 
