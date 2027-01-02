@@ -2,16 +2,17 @@
 // off, a `should` as `follow-up` and another as `defer`, as the orchestrator
 // says it in one word of `record-blocks.ts#COSTS`: the `costs:` line each
 // prompt that puts a finding off asks for, the word read out of an answer,
-// and the prompt that asks for the costs alone, where Owlery put the findings
-// off with nothing left to judge of them. The word sorts a `follow-up` into
-// its step, and `exposes` keeps the words on a finding of either value out of
-// a public text (`../withheld-findings.ts`). A `convenience` is kept in the work item's list, and each
-// other word files an issue, as for a finding met outside the work item
-// (`met-findings.ts`); so does a finding whose cost nobody said, since what
-// nobody weighed is not dropped (`settlement.ts#putOffSteps`). A cost Owlery
-// cannot read is one nobody said, so no answer fails a stage over the cost of
-// a finding Owlery put off. A weighing's block holds the word on the fix too,
-// so one the reader refuses fails its stage (`should-weighing.ts#weighingOf`).
+// and the prompt that asks for the costs alone, where Owlery put the
+// findings off with nothing left to judge of them. The word sorts a
+// `follow-up` into its step, and `exposes` keeps the words on a finding of
+// either value out of a public text (`../withheld-findings.ts`). A
+// `convenience` is kept in the work item's list, and each other word files
+// an issue, as for a finding met outside the work item (`met-findings.ts`);
+// so does a finding whose cost nobody said, since what nobody weighed is not
+// dropped (`settlement.ts#putOffSteps`). A cost Owlery cannot read is one
+// nobody said, so no answer fails a stage over the cost of a finding Owlery
+// put off. A weighing's block holds the word on the fix too, so one the
+// reader refuses fails its stage (`should-weighing.ts#weighingOf`).
 // This module starts no process and reads no file.
 import { RECORD_FILE } from "../decision-record";
 import { stripped } from "../markdown-walk";
@@ -69,9 +70,10 @@ export const PUT_OFF_SAYS = "Owlery leaves it to the person, sorted by what it c
  * reader refuses the block, but for a finding that any such block says
  * `exposes` of (`exposed`). A block that names another finding or another
  * value is passed over, so nothing of an answer is refused here. The
- * finding's own grounds stay as they were: a pull request's body holds them,
- * and why it costs what it does may tell of a hole nobody has mended, so the
- * steps alone hold that.
+ * finding's own grounds stay as they were: a pull request's body holds those of
+ * each finding it does not withhold (`../withheld-findings.ts`), and why it
+ * costs what it does may tell of a hole nobody has mended, so the steps alone
+ * hold that.
  */
 export function costed(answer: string, putOff: readonly Settled[]): Settled[] {
   const { blocks } = blocksRead(answer, SETTLEMENT_BLOCK, "its costs");

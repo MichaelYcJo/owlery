@@ -50,6 +50,8 @@ describe("which findings are withheld", () => {
     expect(names(marked, [finding(1, closed("fixed"))])).toEqual([]);
     expect(names(marked, [finding(1, deferred)], [reopens(closed("fixed"))])).toEqual([]);
     for (const close of [null, closed("deferred", "#12"), closed("rejected")]) expect(names(marked, [finding(1, deferred)], [reopens(close)]), JSON.stringify(close)).toEqual(["round-1#1", "round-2#1"]);
+    // Two findings reopen it, and one of them still stands.
+    expect(names(marked, [finding(1, deferred)], [reopens(closed("fixed")), finding(2, null, { reopens: at(1, 1) })])).toEqual(["round-1#1", "round-2#1", "round-2#2"]);
     // A fix that did not hold is no fix, and a rejected reopening undoes none.
     const again = (close: Read["close"]): Read => finding(1, close, { reopens: at(2, 1) });
     expect(names(marked, [finding(1, deferred)], [reopens(closed("fixed"))], [again(null)])).toEqual(["round-1#1", "round-2#1", "round-3#1"]);
@@ -93,11 +95,11 @@ describe("the grounds a public text gives", () => {
     expect(groundsTold(settled("round-1#1: One.; round-1#2: Two.; round-1#12: Three."), new Set(["round-1#1"]))).toBe(`round-1#1: ${TELL}; round-1#2: Two.; round-1#12: Three.`);
   });
 
-  it("give way whole where no part's end is certain: in a decision of another kind, where a part opens twice, and where one is missing", () => {
+  it("give way whole where no part's end is certain: in a decision of another kind, where a part opens twice, and where one is missing or out of its order", () => {
     const WHOLE = `${TELL.replace("these", "These")}.`;
     const convergence = { decided: "The review rounds are not converging after round 1.", grounds: "round-1#2 opens `/admin` for the third time." };
     expect(groundsTold(convergence, withheld)).toBe(WHOLE);
-    for (const grounds of ["round-1#1: One.; round-1#2: Two.; round-1#12: Three.; round-1#2: Open `/admin`.", "round-1#2: Two.; round-1#12: Three.", "First. round-1#1: One.; round-1#2: Two.; round-1#12: Three."]) expect(groundsTold(settled(grounds), withheld), grounds).toBe(WHOLE);
+    for (const grounds of ["round-1#1: One.; round-1#2: Two.; round-1#12: Three.; round-1#2: Open `/admin`.", "round-1#2: Two.; round-1#12: Three.", "round-1#1: One.; round-1#12: Three.; round-1#2: Two.", "First. round-1#1: One.; round-1#2: Two.; round-1#12: Three."]) expect(groundsTold(settled(grounds), withheld), grounds).toBe(WHOLE);
   });
 });
 

@@ -29,7 +29,7 @@ export interface LedgerSection {
   entries: LedgerEntry[];
 }
 
-/** What was read of a section's records: the work item's directory from the repository's top with the commit they were read at and what they say, or the sentence that says why they were not read. */
+/** What was read of a section's records: the work item's directory from the repository's top with the commit they were read at and what they say, as a public text gives it (`withheld-findings.ts#backTold`), or the sentence that says why they were not read. */
 export type SectionRecords = { read: true; directory: string; commit: string; records: BackRecords } | { read: false; why: string };
 
 /** Why a section's records were not read, one sentence for each cause the daemon tells apart. */
