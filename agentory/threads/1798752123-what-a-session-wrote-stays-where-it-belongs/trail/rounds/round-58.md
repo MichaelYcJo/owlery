@@ -76,6 +76,12 @@ The fix below was tried in a clone: case A then prints neither text, and `withhe
 +
 ```
 
+```aicd
+verdict: fixed 2abc4b0b6
+answer: A decision in a role's words gives way whole where its `decided:`, its `heavy:` or its `grounds:` names a withheld finding, in either case of the name's first letter (`withheld-findings.ts#decisionTold`). The round's snippet was not taken as it stands, for three reasons. It kept the `decided:` line where the grounds alone name the finding, and that line says what was decided of the same thing, so all three lines go together. It put its sentences in the place of the words before `clearedBody` asks whether the person read the decision, which is asked by those words, so a decision the person had read would have stood as unread; `bodyRecords` now asks with the record's own words. And it left a step that holds no finding, whose three lines stand in the body too and now give way the same way (`#stepTold`). The sentences Owlery writes of a settlement, a weighing and the rounds' convergence stay, and cases hold their shapes against the functions that write them. What names the finding nowhere still stands, as `gaps.md` says. Each new branch was broken in a mutation run, 21 in `withheld-findings.ts`, 6 in `github.ts` and 1 in `settle.ts`, and every one was red. Cases that drive another program: `apps/desktop/test/pull-request.test.ts`: the new reads stand on git having ended, shown reached by the awaited `bodyRecords` and `clearedBody`; `apps/desktop/test/settle.test.ts`: the new read stands on the command having ended, shown reached by the awaited `run`; none in `apps/desktop/test/withheld-findings.test.ts`, `apps/desktop/test/pull-request-sections.test.ts`, `apps/desktop/test/role-bundle-findings.test.ts`: functions over texts; `apps/desktop/test/put-off-findings.ts`: the word `export` left one function
+location: `apps/desktop/src/daemon/pull-request-send.ts`, `apps/desktop/test/pull-request.test.ts`, `apps/desktop/test/settle.test.ts`, `apps/desktop/role-bundle/agents/orchestrator.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/gaps.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/changelog.md`
+```
+
 ### 2. The step for a finding that `exposes` something has the person publish it as an issue, and no word warns them
 
 ```aicd
@@ -105,6 +111,12 @@ The step for a finding met outside the work item (`apps/desktop/src/daemon/chain
 +            how: `${warns}For ${each(filed)}, file an issue in the repository from its section of \`${record}\` on the branch \`${branch}\`, which the issue names, and which stands on the base once the pull request merged, with the finding's heading as its title: ${headings(filed)}. Then mark this step taken.`,
 ```
 
+```aicd
+verdict: fixed 2abc4b0b6
+answer: One function makes one sentence for both steps that file an issue, `exposes-cost.ts#publicWarning`: where the repository is public, file no issue for the finding while nobody has fixed what it exposes, and report it where only the people who fix it can read the report. It opens the `how:` line of the step for findings a round put off, which then goes on "Otherwise, for each finding, file an issue", and that of the step for a finding met outside the work item, also where that block does not read and its cost says `exposes`. Without that cost both steps are as they were. A step an earlier build left carries no warning, which the changelog says. Five breaks over `exposes-cost.ts` and `settlement.ts` and two over `met-findings.ts` were each red. Cases that drive another program: none in `apps/desktop/test/chain-settlement.test.ts`, `apps/desktop/test/met-findings.test.ts`: functions over texts
+location: `apps/desktop/src/daemon/chain/exposes-cost.ts`, `apps/desktop/src/daemon/chain/met-findings.ts`, `apps/desktop/test/met-findings.test.ts`, `docs/architecture.md`, `docs/architecture.ko.md`
+```
+
 ### 3. A cost of another word reads as `exposes` where the grounds stand below it and hold the word
 
 ```aicd
@@ -123,6 +135,12 @@ Why it matters: `exposed` searches every line of the block from the `costs:` lin
 -    return from !== -1 && under.slice(from).some((line) => EXPOSES.test(line)) ? [stripped(opens)] : [];
 +    const next = under.findIndex((line, at) => at > from && /^\s*(?:settles|grounds):/u.test(line));
 +    return from !== -1 && under.slice(from, next === -1 ? undefined : next).some((line) => EXPOSES.test(line)) ? [stripped(opens)] : [];
+```
+
+```aicd
+verdict: fixed 2abc4b0b6
+answer: A cost runs from its `costs:` line to the next line that opens with a key of the block (`exposes-cost.ts#costSaysExposes`), so the word in grounds below a cost of another word marks nothing. The round's snippet ended the search at the first key for good, and so would have missed a second `costs:` line below the grounds, which the code before it read; the fix reads each `costs:` line of the block. Three breaks were each red. Cases that drive another program: none in `apps/desktop/test/put-off-costs.test.ts`: functions over texts
+location: `apps/desktop/src/daemon/chain/exposes-cost.ts`
 ```
 
 ### 4. Four texts say that a finding's words come back once a later round finds it fixed, and no round of the chain does that
@@ -155,6 +173,12 @@ frame/design.md:85, the *Given* of S33:
 Given a finding once put off as `exposes` that a later finding reopened, closed `fixed`
 ```
 
+```aicd
+verdict: fixed cd67c179c
+answer: The texts are corrected, and the behaviour is changed as far as the record carries it, in `2abc4b0b6` and `cd67c179c`. Where the decision a finding is closed to stands `applied`, the body, the list and the ledger say "The person reversed the decision that put this finding off, and a fix pass carried the reversal out. The person reads the finding in Owlery.", and no longer that it is put off. Its words stay out: `applied` says that the tree holds what the person asked for, which can be something other than a fix or a fix of one finding of several, so giving them back could post an open hole. A case holds each state of a decision, and the breaks of it were red. What giving the words back would take stands in `gaps.md`. The command of the `evidence:` line prints no place now but this round's own record, where the finding quotes the texts. `trail/phases/phase-10.md` quotes the sentence for a finding joined to a withheld one as it was at its commit; it now reads "This finding tells of one that the person reads in Owlery.", since the first can be one that is put off no longer. Cases that drive another program: as under finding 1
+location: `docs/architecture.md`, `docs/architecture.ko.md`, `apps/desktop/src/daemon/withheld-findings.ts`, `apps/desktop/role-bundle/agents/orchestrator.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/changelog.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/frame/design.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/gaps.md`
+```
+
 ### 5. The release note sends the person to one of the two lists an open pull request keeps, and says that every misspelling of `exposes` counts
 
 ```aicd
@@ -175,6 +199,11 @@ Edit both yourself
 
 changelog.md:71, for "also where the orchestrator misspells it or a later decision says another word":
 also in another form, such as `Exposed`, and where a later decision says another word. A misspelling that breaks the word's root, `expos`, does not count
+```
+
+```aicd
+verdict: fixed 2abc4b0b6
+answer: The note names both lists an open pull request keeps, "Read before merging" and "Decided without asking", and says that the person edits both. It says that another form of `exposes` counts, such as `Exposed`, and that a misspelling that breaks the root `expos` does not.
 ```
 
 ## Confirmations
