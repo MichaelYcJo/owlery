@@ -22,7 +22,8 @@ closure: ran `agentic gate` at `a4867022d4d9266035ccdf3793edd56d17c91d09`: exit 
 unverified: 3
 item: The whole suite over phase 1, the layer app and the test files among it that tests-reading.mjs prints for the phase's paths and the phase did not run, and the repository-wide lint; trail/phases/phase-1.md names the files it ran
 answerer: the broad run: the broad gate
-state: open
+state: closed
+closure: ran `agentic gate` at `5e07fba55cfcc78f335682b2273a1bbc21c6e0a6`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
@@ -37,7 +38,8 @@ closure: ran `pnpm run screenshots` at `96dafe34f15e1d980a846fec6f5a8d6ad6d21d85
 unverified: 5
 item: The whole suite over phase 8, the layer app and the test files among it that tests-reading.mjs prints for the phase's paths and the phase did not run, and the repository-wide lint; trail/phases/phase-8.md names the files it ran
 answerer: the broad run: the broad gate
-state: open
+state: closed
+closure: ran `agentic gate` at `5e07fba55cfcc78f335682b2273a1bbc21c6e0a6`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
