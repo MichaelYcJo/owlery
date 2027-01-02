@@ -104,7 +104,7 @@ describe("a hold of the person's on marks that could not be sent, at a read whos
     };
     const follow = new PullRequestFollow({
       options: {},
-      store: { workItems: () => [] },
+      store: { workItems: () => [], hookRan: never },
       ledger: { readSettled: never },
       branches: new Map(),
       inspectionOf: never,

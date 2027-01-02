@@ -1,8 +1,10 @@
-# Changelog: a file an agent wrote no longer chooses the `git`, the `gh` or the `claude` that Owlery runs
+# Changelog: what a session wrote stays where it belongs
+
+## A file an agent wrote no longer chooses the `git`, the `gh` or the `claude` that Owlery runs
 
 Issue #2201. Version managers such as asdf and mise let a file of a folder say which version of a program runs there. Agents write the files of a work item's worktree. So where such a tool picks your `git`, your `gh` or your `claude`, a file an agent wrote could choose the program Owlery runs there, outside the agent's sandbox and before any review read the file. Owlery now takes each of them from your own checkout.
 
-## What is different
+### What is different
 
 - **Owlery starts `git` and `gh` in your main checkout, and not in the work item's worktree.** `git` is told which worktree to work in, and does there what it did before. `gh` takes the repository from your checkout. The version your checkout gives counts.
 - **An agent's session runs the `claude` that your main checkout picks.** Where your `claude` is Claude Code's own program, nothing changes. Where it is anything else, such as a version manager's stand-in, Owlery first starts it once in your main checkout, sees which program it becomes, and runs that one in the worktree if macOS confirms that it is Claude Code. This asks no model anything and costs nothing.
@@ -11,7 +13,7 @@ Issue #2201. Version managers such as asdf and mise let a file of a folder say w
 - **Owlery asks your login shell, reads the version of `claude` and signs accounts in from your home folder.** The folder you started the app in no longer plays a part.
 - **The sizes in the archive dialog come from the system's `du`.** One that stands earlier on your `PATH` is not used.
 
-## What to know
+### What to know
 
 - If you pick a `git`, a `gh` or a `claude` for one branch, by a file of that branch, Owlery runs the one your main checkout picks. In your terminal and in a Claude Code pane nothing changes, and an agent's commands still find the branch's pick of every other program, such as `node`, unless your `PATH` itself names a folder inside the worktree.
 - If your `claude` is a version manager's stand-in, each session of an agent starts a little later, since Owlery looks first. It waits up to 30 seconds. If it finds no Claude Code there, the session does not start and says why. To skip the look, put Claude Code's own program, or a link to it, into a folder that your login shell's `PATH` names first. After a refusal the next session takes that one. Where Owlery had already found a working `claude`, it takes the new one once its background process has started again.
@@ -20,3 +22,39 @@ Issue #2201. Version managers such as asdf and mise let a file of a folder say w
 - If your `claude` stands in a worktree, or a link leads from it into one, Owlery starts the one at the same place in your main checkout. If there is none, as where you keep your settings in a repository without a main checkout, no session starts, and Owlery names the file and says why.
 - If you made the repository with its git folder somewhere else (`git init --separate-git-dir`), Owlery finds your checkout by the folder you added to it. If that folder is gone, no `gh` starts for a worktree, and `claude` is looked at in your home folder.
 - If a folder on your `PATH` holds a `git` or a `gh` that is a link into a worktree, Owlery leaves the whole folder out. A program beside it there is then not found, by `git` or in an agent's session. Where your only `gh` stands in such a folder, Owlery names it and says why it does not start it.
+
+## A release is proposed where no ignored file of your repository stands
+
+Issue #2107. When you ask Owlery to propose a release, and when a release it closes takes its number, an agent reads your repository to decide. It read it in your own checkout, where files that git ignores stand too, such as a `.env`. A command that Claude Code runs without asking could print such a file, and what the agent writes as its reason can reach GitHub, in a milestone or a pull request. The agent now works in a copy that holds none of those files.
+
+### What is different
+
+- **The agent works in a worktree of its own.** Owlery makes it from the commit your checkout stands at, in its folder of worktrees, and your checkout stays as it is. No file git ignores stands in it, and none you have not added to git.
+- **The agent cannot read those files in your checkout either.** Claude Code asks before it reads a file outside the folder the agent works in, and Owlery refuses.
+- **The worktree goes when the agent is done.** Owlery removes it once the agent ended, however it ended, and when Owlery's background process closes. Where that process is killed, the next start of Owlery removes what it left.
+
+### What to know
+
+- The agent reads your repository's `CLAUDE.md` and its documents as they were last committed. A rule about your release numbers that you changed and did not commit is not read, so commit it before you ask.
+- The agent can still read what git keeps of your repository: its history, its other branches and your stashes. A file git ignores is in none of them unless you once committed it, or stashed it with the ignored files.
+- If a git filter of yours fills a committed file from an ignored one, as some people do with a password, the agent's worktree holds the filled file, and the agent can read it.
+- Where git cannot make the worktree, as in a repository with no commit or on a full disk, no agent starts. The dialog "Open a release" then shows the reason, and a release that is closing keeps the number you planned, with the reason beside it.
+- While the agent works, your repository has one more worktree, which `git worktree list` shows. Its folder's name starts with `.owlery-judgment-`. In a large repository it takes the time and the disk space of one more checkout.
+
+## Owlery pushes for a pull request from your main checkout
+
+Issue #2086, first part. A repository can have git run a program at each push, its push hook. Owlery kept that hook when it pushed a work item's branch for a pull request, and git ran it in the work item's worktree. So the hook could run a file an agent had changed after the last review. Owlery now starts that push in your main checkout, where the hook of that checkout runs.
+
+### What is different
+
+- **When Owlery pushes a branch for a pull request, the push hook of your main checkout runs there, and not the worktree's.** It runs once, and still uploads what it uploads, such as large files. The files it finds are those of your main checkout and not the branch's. Before it pushes, Owlery asks the remote from your main checkout too. The same holds when Owlery pushes the steps and decisions you marked.
+- **The work item says that the hook did not check its branch's files.** The view's pull request section says that the hook ran in your main checkout, or that none ran because your main checkout lacks the hook or a file that its command in git's configuration names. It says nothing where you have no push hook, and once you pushed that commit from the Changes tab.
+- **If the hook refuses the push, Owlery says which folder it ran in and what it printed.** Push the branch yourself from the Changes tab, where the hook runs in the worktree, and then have Owlery go on. It sees that the branch is there, pushes nothing and runs no hook again. Where the push was of steps and decisions you marked, Owlery goes on by itself.
+
+### What to know
+
+- To have your push hook check a branch's files before the pull request opens, push from the Changes tab first. The hook then runs in the worktree, and Owlery sees that the branch is there and runs no hook again.
+- Your push hook can refuse Owlery's push from the main checkout where it would pass in the worktree: because it needs something that only the worktree has, because it tests work of yours that stands unfinished in the main checkout, or because it reads which branch is checked out, as a hook does that lets nobody push from `main`. Owlery then opens no pull request until you push from the Changes tab.
+- If git's configuration names a hook or a program by a path into a worktree of the repository, Owlery's push uses the main checkout's file at that place. If the configuration takes settings from a file of a worktree, Owlery opens no pull request there and names the file. Your own push does not change that. Owlery can go on once the configuration takes no settings from that file.
+- If you have git check or push submodules at a push (`push.recurseSubmodules`), it does neither for a commit an agent made in a submodule of the worktree when Owlery pushes, and Owlery does not say so. The remote can then hold a branch whose submodule names a commit no remote has. At a push from the Changes tab git does as you set it, so push there before the pull request opens.
+- If a worktree has git settings of its own, by `git config --worktree` or by an `includeIf` for its branch, Owlery's push for a pull request does not read them. It goes to the address your main checkout has for the remote, and not to one you set for the worktree alone. A push from the Changes tab reads them.

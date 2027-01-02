@@ -37,6 +37,7 @@ import { git, temporaryRepository, traced } from "./repositories";
 import { standIn } from "./stand-ins";
 import { adds, commits, initializes, library, put, SUB } from "./submodule-worktrees";
 import { until } from "./waits";
+import { givesSetting, ownEnvironment } from "./with-environment";
 import { world } from "./worlds";
 
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -595,8 +596,8 @@ describe("a program outside the tree", () => {
   it("changes nothing where the configuration names none: a git in a worktree gets the hooks' settings alone, and one that keeps the hooks, or that makes a worktree, its own environment", async () => {
     const on = await item({ "filter.f.clean": "", "filter.f.smudge": "", "filter.off.process": "", "filter.off.clean": "sh scripts/clean", "core.fsmonitor": "true", "filter.f.required": "false" });
     // The suite's own `PATH` can name a folder of the linked worktree the suite stands in, which is another rule's (`worktree-starts.test.ts`).
-    const env: NodeJS.ProcessEnv = { ...process.env, PATH: "/usr/bin:/bin" };
-    const of = async (...as: Parameters<typeof hookEnvironment>) => Object.entries((await hookEnvironment(...as)) ?? {}).filter(([name]) => env[name] === undefined);
+    const env = ownEnvironment(on.base);
+    const of = async (...as: Parameters<typeof hookEnvironment>) => Object.entries((await hookEnvironment(...as)) ?? {}).filter(([name]) => !(name in env));
     expect(await of(on.worktree, env)).toEqual([["GIT_CONFIG_COUNT", "1"], ["GIT_CONFIG_KEY_0", "core.hooksPath"], ["GIT_CONFIG_VALUE_0", "/dev/null"]]);
     expect(await hookEnvironment(on.worktree, env, {}, { hooks: "kept" })).toBe(env);
     expect(await hookEnvironment(on.repo, env, {}, { args: ["worktree", "add", "--quiet", "x"] })).toBe(env);
@@ -625,7 +626,7 @@ describe("a program that is not started", () => {
     expect(on.ran()).toEqual([]);
     for (const own of ["true", "1", "false"]) {
       on.sets({ "core.fsmonitor": own });
-      expect(Object.values((await hookEnvironment(on.worktree)) ?? {})).not.toContain("core.fsmonitor");
+      expect(givesSetting(await hookEnvironment(on.worktree), "core.fsmonitor")).toBe(false);
     }
   });
 
@@ -703,7 +704,7 @@ describe("the main checkout a program starts in", () => {
     rmSync(join(on.worktree, ".git"));
     symlinkSync(own, join(on.worktree, ".git"));
     mkdirSync(join(on.worktree, "folder"));
-    for (const folder of [on.worktree, join(on.worktree, "folder")]) expect([await startsIn(folder), Object.values((await hookEnvironment(folder)) ?? {})]).toEqual([on.repo, expect.arrayContaining(["core.hooksPath"])]);
+    for (const folder of [on.worktree, join(on.worktree, "folder")]) expect([await startsIn(folder), givesSetting(await hookEnvironment(folder), "core.hooksPath")]).toEqual([on.repo, true]);
   });
 
   it("is the one Owlery keeps for a repository whose git directory stands apart, and none where Owlery keeps none", async () => {

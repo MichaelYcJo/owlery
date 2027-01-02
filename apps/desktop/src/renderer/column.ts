@@ -425,6 +425,7 @@ function checkItem(workItemId: number, { name, check: called, mark, words, link,
  * drawn for a work item with no pull request too, so the part holds nothing
  * of the work item the view showed before, why
  * Owlery holds a merge it was delegated,
+ * that the repository's push hook did not check this branch's files,
  * why the last read failed, and after them the control that retries the
  * stage, then, in the elements the two share, the control or the merge button (./merge-pull-request, `showMerge`). Each address
  * goes to the main process, which opens an `http` or `https` one alone, and
@@ -441,7 +442,7 @@ export function showPullRequest(workItem: WorkItem): void {
   pullRequestUrl = facts?.url;
   for (const part of [byId("pull-request-open"), byId("pull-request-checks")]) part.hidden = facts === null;
   if (facts === null) {
-    for (const id of ["pull-request-more", "pull-request-held", "pull-request-failure", "pull-request-rewrite-failure"]) byId(id).textContent = "";
+    for (const id of ["pull-request-more", "pull-request-held", "pull-request-push-hooks", "pull-request-failure", "pull-request-rewrite-failure"]) byId(id).textContent = "";
     pullRequestList.replaceChildren();
     checksDrawn = undefined;
     showPullRequestComments(workItem);
@@ -461,6 +462,7 @@ export function showPullRequest(workItem: WorkItem): void {
   showPullRequestComments(workItem);
   byId("pull-request-more").textContent = facts.foot;
   byId("pull-request-held").textContent = facts.held;
+  byId("pull-request-push-hooks").textContent = facts.pushHooks;
   byId("pull-request-failure").textContent = facts.failure;
   byId("pull-request-rewrite-failure").textContent = facts.rewriteFailure;
 }

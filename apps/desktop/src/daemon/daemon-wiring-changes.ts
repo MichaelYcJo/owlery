@@ -28,6 +28,7 @@ export function wireChanges(root: Wiring): void {
     githubCli: (env, worktree, does) => parts.pullRequest.githubCli(env, worktree, does),
     isClosed: root.isClosed,
     send: (socket, message) => parts.clientsSubject.send(socket, message),
+    broadcastInbox: () => parts.clientsSubject.broadcastInbox(),
   });
   parts.unsavedEdits = new UnsavedEditsSubject({ store: parts.store, edits: new UnsavedEditStore(options.runDir, options.now, (id) => parts.store.workItem(id)?.item.title), isClosed: root.isClosed, send: (socket, message) => parts.clientsSubject.send(socket, message), broadcastInbox: () => parts.clientsSubject.broadcastInbox() });
   parts.workflowDrafts = new WorkflowDraftsSubject(options, { store: parts.store, isClosed: root.isClosed, send: (socket, message) => parts.clientsSubject.send(socket, message), tellGone });

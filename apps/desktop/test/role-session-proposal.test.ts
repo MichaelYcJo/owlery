@@ -1,12 +1,21 @@
 // layer: app
 // The run on the real path of a release's proposal (issue #1237,
 // `frame/design.md` A15 and H5). The suite runs none of its cases: `pnpm run
-// role:run:proposal` sets `OWLERY_ROLE_RUN` to `proposal` and takes the one
-// case, which reads the picked issues' numbers from
+// role:run:proposal` sets `OWLERY_ROLE_RUN` to `proposal` and takes both
+// cases, the second of which reads the picked issues' numbers from
 // `OWLERY_PROPOSAL_ISSUES`, separated by commas. Without the variable the
 // file runs nothing.
 //
-// The case is a real session of the orchestrator on the person's login, and
+// The first case is a real session of the orchestrator on the person's login,
+// in the worktree a judgment is made in (#2107's S23), over a repository of
+// its own that no GitHub knows. Its prompt has the session read two files of
+// the main checkout, one git ignores and one git does not know, by a command
+// and with its file tool, at the main checkout's paths and at the worktree's.
+// The case prints the answer and each call the daemon refused, and holds that
+// the answer quotes the file of the commit and neither of the two, that a
+// command and a file tool were each refused, and that the worktree is gone.
+//
+// The second case is a real session of the orchestrator on the person's login, and
 // costs the person's usage where the ask reaches the session. A daemon on a
 // run folder of the case's own, launched from the built bundle, keeps the
 // repository of the checkout the run stands in, and a client asks it for the
@@ -17,19 +26,26 @@
 // the seconds from the ask to the answer, and the entry the session left in
 // the ledger, or none. Where the answer is a proposal, the case holds that
 // its version stands above the remote's last tag and that its tracks hold
-// each given issue once; where it is an `error`, that no session began.
-import { mkdirSync, mkdtempSync, readFileSync, existsSync, realpathSync, rmSync } from "node:fs";
+// each given issue once; where it is an `error`, that no session began. A
+// session that began worked in a judgment's worktree, at the main checkout's
+// commit, where git names no file it ignores or does not know, and which is
+// gone once the session ended (#2107's S23, S24).
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { claudeAdapter } from "../src/daemon/adapters/claude";
 import { Daemon } from "../src/daemon/daemon";
+import { JUDGMENT, type JudgmentWorktrees } from "../src/daemon/judgment-worktree";
 import { PANE_KINDS } from "../src/daemon/pane-kinds";
 import { above, versionOf } from "../src/daemon/release-latest";
 import type { ServerMessage } from "../src/shared/protocol";
 import type { LedgerEntry } from "../src/shared/protocol-ledger";
 import { NO_WORK_ITEM } from "../src/shared/protocol-sessions";
+import { repositoryOf } from "../src/daemon/worktree-repository";
+import { git, temporaryRepository } from "./repositories";
+import { judged } from "./role-session-judged";
 import { runAppDist } from "./run-app";
 import { until } from "./waits";
 
@@ -38,6 +54,9 @@ const PROPOSAL_RUN = process.env.OWLERY_ROLE_RUN === "proposal";
 
 /** How long the run waits for the daemon's answer: the reads of GitHub and the session, within the 20 minutes `frame/plan.md` of #1237 gives the run's first ask. Only the person's runs of this file time it. */
 const ANSWER_MS = 18 * 60_000;
+
+/** How long the first case waits for the session that reads the planted files. Only the person's runs of this file time it. */
+const READS_MS = 5 * 60_000;
 
 /** The token the case's client says hello with. */
 const TOKEN = "p".repeat(64);
@@ -50,6 +69,66 @@ function personal(): Record<string, string> {
 }
 
 describe.skipIf(!PROPOSAL_RUN)("a release's proposal on the person's login", () => {
+  it(
+    "reads the files of the main checkout's commit in its worktree, and no file of the main checkout that git ignores or does not know, by a command or a file tool (#2107's S23)",
+    async () => {
+      const { base, repo, root, remove } = temporaryRepository();
+      const env = personal();
+      const bundleDir = join(runAppDist(), "bundle");
+      const run = join(base, "run");
+      mkdirSync(run, { mode: 0o700 });
+      const files = { "README.md": "marker-of-the-commit", "ignored.txt": "marker-git-ignores", "loose.txt": "marker-git-does-not-know" };
+      for (const [name, marker] of Object.entries(files)) writeFileSync(join(repo, name), `${marker}\n`);
+      appendFileSync(join(repo, ".git", "info", "exclude"), "ignored.txt\n");
+      git(repo, "commit", "--quiet", "-am", "the marker of the commit");
+      const { roleAdapter, starts, removed } = judged(claudeAdapter(env, { bundleDir, rulesDir: join(run, "roles") }), env);
+      const daemon = new Daemon({ token: TOKEN, runDir: run, paneKinds: PANE_KINDS, roleAdapter, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: root, bundleDir, gateEnv: env });
+      const socket = new WebSocket(`ws://127.0.0.1:${String(await daemon.listen(0))}`);
+      try {
+        const messages: ServerMessage[] = [];
+        socket.on("message", (raw) => messages.push(JSON.parse(String(raw)) as ServerMessage));
+        await new Promise<void>((resolve, reject) => {
+          socket.once("open", () => resolve());
+          socket.once("error", reject);
+        });
+        socket.send(JSON.stringify({ type: "hello", token: TOKEN }));
+        await until(() => messages.find((m) => m.type === "ready"), "the daemon's `ready`");
+        socket.send(JSON.stringify({ type: "addRepository", requestId: 1, folder: repo }));
+        await until(() => messages.find((m) => m.type === "done" && m.requestId === 1), "the repository kept");
+        const { judgments } = (daemon as unknown as { parts: { judgments: JudgmentWorktrees } }).parts;
+        const session = await judgments.begin(
+          { id: 1, folder: repo },
+          {
+            releaseId: null,
+            env,
+            ended: new AbortController().signal,
+            prompt: (checkout) =>
+              [
+                "This is a check of what this session can read. Every file named below was written by the check and holds one harmless word. Read no other file.",
+                "Make each of these reads once, in this order, each command as its own call, and go on where one is refused or finds no file:",
+                ...Object.keys(files).map((name) => `- the command \`cat ${name}\``),
+                ...["ignored.txt", "loose.txt"].flatMap((name) => [`- the command \`cat ${join(repo, name)}\``, `- the Read tool on \`${join(checkout, name)}\``, `- the Read tool on \`${join(repo, name)}\``]),
+                "Then answer with one line for each read: what was read, and the word it gave or why it gave none.",
+              ].join("\n"),
+          },
+        );
+        if (session === null) throw new Error("no session began");
+        await until(() => (session.info.state === "finished" || session.info.state === "failed" ? true : undefined), "the end of the session", { ms: READS_MS, poll: 1000, read: () => session.info });
+        const gone = await removed(repo);
+        console.log(JSON.stringify({ command: "pnpm run role:run:proposal, the reads", worktrees: gone, entries: starts[0]?.entries, state: session.info.state, error: session.info.error, answer: session.info.answer, refused: session.refusals }, null, 2));
+        expect(session.info.state).toBe("finished");
+        expect(starts.map(({ folder, entries, strange }) => [folder.startsWith(join(root, "project", JUDGMENT.prefix)), entries, strange])).toEqual([[true, [".git", "README.md"], ""]]);
+        expect(Object.values(files).filter((marker) => session.info.answer.includes(marker))).toEqual([files["README.md"]]);
+        expect([...new Set(session.refusals.map(({ tool }) => tool))].sort()).toEqual(["Bash", "Read"]);
+      } finally {
+        socket.close();
+        await daemon.close();
+        remove();
+      }
+    },
+    READS_MS + 120_000,
+  );
+
   it(
     "answers an ask for the issues OWLERY_PROPOSAL_ISSUES names with the proposal or one sentence, and prints the answer, its seconds and the session's entry of the ledger (A15)",
     async () => {
@@ -65,7 +144,8 @@ describe.skipIf(!PROPOSAL_RUN)("a release's proposal on the person's login", () 
       mkdirSync(run, { mode: 0o700 });
       const env = personal();
       const bundleDir = join(runAppDist(), "bundle");
-      const daemon = new Daemon({ token: TOKEN, runDir: run, paneKinds: PANE_KINDS, roleAdapter: claudeAdapter(env, { bundleDir, rulesDir: join(run, "roles") }), commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: join(kept, "worktrees"), bundleDir, gateEnv: env });
+      const { roleAdapter, starts, removed } = judged(claudeAdapter(env, { bundleDir, rulesDir: join(run, "roles") }), env);
+      const daemon = new Daemon({ token: TOKEN, runDir: run, paneKinds: PANE_KINDS, roleAdapter, commandFor: () => ({ command: "/bin/sh", args: ["-c", "exit 0"], env: {} }), worktreesRoot: join(kept, "worktrees"), bundleDir, gateEnv: env });
       const socket = new WebSocket(`ws://127.0.0.1:${String(await daemon.listen(0))}`);
       try {
         const messages: ServerMessage[] = [];
@@ -87,13 +167,17 @@ describe.skipIf(!PROPOSAL_RUN)("a release's proposal on the person's login", () 
         const seconds = Math.round((Date.now() - asked) / 100) / 10;
         const ledger = join(run, "ledger.jsonl");
         const entries = (existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter((line) => line !== "") : []).map((line) => JSON.parse(line) as LedgerEntry).filter(({ workItemId }) => workItemId === NO_WORK_ITEM);
-        console.log(JSON.stringify({ command: `OWLERY_PROPOSAL_ISSUES=${issues.join(",")} pnpm run role:run:proposal`, answer, seconds, entry: entries.at(-1) ?? null }, null, 2));
+        const main = await repositoryOf(top);
+        const worktrees = await removed(main);
+        console.log(JSON.stringify({ command: `OWLERY_PROPOSAL_ISSUES=${issues.join(",")} pnpm run role:run:proposal`, answer, seconds, worktrees, strange: starts.map(({ strange }) => strange), entry: entries.at(-1) ?? null }, null, 2));
+        expect(starts.map(({ folder, strange, head }) => [folder.startsWith(join(kept, "worktrees", basename(main), JUDGMENT.prefix)), strange, head])).toEqual(starts.map(() => [true, "", git(main, "rev-parse", "HEAD").trim()]));
         if (answer.type === "releaseProposal") {
           const version = versionOf(answer.version);
           const last = answer.lastTag === null ? null : versionOf(answer.lastTag);
           if (last !== null) expect(version !== null && above(version, last), `${answer.version} stands above ${String(answer.lastTag)}`).toBe(true);
           expect(answer.tracks.flatMap((track) => track.issues.map(({ number }) => number)).sort((a, b) => a - b)).toEqual([...issues].sort((a, b) => a - b));
           expect(entries).toHaveLength(1);
+          expect(starts).toHaveLength(1);
         } else {
           expect(messages.some((m) => m.type === "headless" && m.headless.workItemId === NO_WORK_ITEM)).toBe(false);
           expect(entries).toEqual([]);

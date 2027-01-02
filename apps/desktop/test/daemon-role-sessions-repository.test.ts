@@ -1,11 +1,13 @@
 // layer: daemon
 // A headless session the role sessions begin for a repository and no work
 // item (`src/daemon/daemon-role-sessions.ts#RoleSessionsSubject.beginForRepository`):
-// where it runs and as whom, the account, the model and the stage it is
+// the folder it runs in and as whom, the account, the model and the stage it is
 // launched on, the budget that holds it, its place in the queue under the cap
 // on agents, the answers to its requests by its role's grant, and its entry
 // of the ledger. The daemon's own code calls it and no client's message does,
-// so each case calls it on the daemon's role sessions. Every daemon runs on
+// so each case calls it on the daemon's role sessions, in a worktree the case
+// made. The worktree a judgment is made in is `judgment-worktree.test.ts`'s.
+// Every daemon runs on
 // the fake adapter, on a temporary repository, and no case starts an agent.
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,7 +24,7 @@ import type { LedgerEntry, Usage } from "../src/shared/protocol-ledger";
 import { SETTLER } from "../src/shared/protocol-roles";
 import { NO_WORK_ITEM } from "../src/shared/protocol-sessions";
 import { removeFolder } from "./remove-folder";
-import { git } from "./repositories";
+import { commitFile, git } from "./repositories";
 import { cleanups, PROOFER } from "./daemon-run";
 import { BUNDLE, told, withWorkItem } from "./daemon-role-sessions-cases";
 import { machined, noting } from "./daemon-machine-cases";
@@ -35,6 +37,13 @@ function runFolder(): string {
   const runDir = mkdtempSync(join(tmpdir(), "owlery-repository-session-"));
   cleanups.push(() => removeFolder(runDir));
   return runDir;
+}
+
+/** A detached worktree of the repository at its main checkout's commit, as the callers of a session of no work item make one, and what the session is begun as in it: the orchestrator at its judgment. */
+function judging(repo: string) {
+  const folder = join(realpathSync(runFolder()), "judged");
+  git(repo, "worktree", "add", "--quiet", "--detach", folder, "HEAD");
+  return { role: ORCHESTRATOR, folder };
 }
 
 /** The entries of the ledger's file of the run folder, in the order they were appended. */
@@ -51,7 +60,7 @@ async function endOf(session: HeadlessSession) {
 }
 
 describe("a headless session of a repository and no work item", () => {
-  it("runs the orchestrator at its judgment in the repository's main checkout, listed with no work item, under the repository's account, on the person's default of the stage and from the role bundle's stage, with commands that write nowhere and are refused the checkout and its git folder, and refuses each write and command it asks for by its grant (H3, A6)", async () => {
+  it("runs the orchestrator at its judgment in the folder it is given, listed with no work item, under the repository's account, on the person's default of the stage and from the role bundle's stage, with commands that write nowhere and are refused that folder and the repository's git folder, and refuses each write and command it asks for by its grant (H3, A6)", async () => {
     const fake = fakeAdapter({
       asks: () => [
         { tool: "Write", action: "write", path: "notes.md", text: "" },
@@ -71,15 +80,16 @@ describe("a headless session of a repository and no work item", () => {
     await c.message("done", (m) => m.requestId === 3);
 
     const roleSessions = roleSessionsOf(d);
-    expect(() => roleSessions.beginForRepository(workItem.repoId + 1, "Propose?")).toThrow(`no repository ${String(workItem.repoId + 1)}`);
-    expect(() => roleSessions.beginForRepository(workItem.repoId, " ")).toThrow("asking needs a work item and a prompt");
-    const info = await endOf(roleSessions.beginForRepository(workItem.repoId, "Propose?"));
+    const at = judging(repo);
+    expect(() => roleSessions.beginForRepository(workItem.repoId + 1, "Propose?", at)).toThrow(`no repository ${String(workItem.repoId + 1)}`);
+    expect(() => roleSessions.beginForRepository(workItem.repoId, " ", at)).toThrow("asking needs a work item and a prompt");
+    const info = await endOf(roleSessions.beginForRepository(workItem.repoId, "Propose?", at));
     expect(info).toMatchObject({ workItemId: NO_WORK_ITEM, role: ORCHESTRATOR, accountId: 1, prompt: "Propose?", state: "finished" });
     expect(told(c).filter(({ id }) => id === info.id).map(({ workItemId }) => workItemId)).toContain(NO_WORK_ITEM);
     const [start] = fake.starts;
     const stage = stageFor(loadWorkflow(BUNDLE), ORCHESTRATOR);
-    expect(start).toMatchObject({ cwd: repo, role: ORCHESTRATOR, model: "sonnet", stage, accountDir: folder });
-    expect(start?.commands).toMatchObject({ write: [], refuse: [realpathSync(repo), realpathSync(join(repo, ".git"))] });
+    expect(start).toMatchObject({ cwd: at.folder, role: ORCHESTRATOR, model: "sonnet", stage, accountDir: folder });
+    expect(start?.commands).toMatchObject({ write: [], refuse: [at.folder, realpathSync(join(repo, ".git"))] });
     expect(start?.scratch).toBeUndefined();
     expect(info.answer.split("\n").slice(0, 2)).toEqual(["refused: Write: Owlery gives the orchestrator no call that writes a file. Do not work around it: say in your report which step needed the write.", expect.stringMatching(/^refused: Bash: /u)]);
   });
@@ -109,11 +119,11 @@ describe("a headless session of a repository and no work item", () => {
     const used: Usage = { costUsd: null, converted: true, models: [{ model: "owl-1", inputTokens: 2, outputTokens: 3, cacheReadTokens: 4, cacheWriteTokens: 1, costUsd: null }] };
     const call: FakeCall = { usage: used, costUsd: 0.03 };
     const fake = fakeAdapter({ calls: () => [call, call, call, call, call], pieces: () => ["A proposal."] });
-    const { daemon: d, c, workItem } = await withWorkItem({ roleAdapter: fake });
+    const { daemon: d, c, workItem, repo } = await withWorkItem({ roleAdapter: fake });
     const none = noBudgets();
     c.send({ type: "setBudgets", requestId: 1, budgets: { stages: { ...none.stages, judgment: { tokens: 25, usd: null } }, workItem: { tokens: 1, usd: null } } });
     await c.message("done", (m) => m.requestId === 1);
-    const info = await endOf(roleSessionsOf(d).beginForRepository(workItem.repoId, "Propose?"));
+    const info = await endOf(roleSessionsOf(d).beginForRepository(workItem.repoId, "Propose?", judging(repo)));
     expect(info).toMatchObject({ state: "failed", stopped: "limit", error: "the session reached its stage's budget of 25 tokens, having spent 30 tokens" });
   });
 
@@ -121,12 +131,13 @@ describe("a headless session of a repository and no work item", () => {
     const { roleAdapter, starts } = noting(600_000);
     const { daemon: d, c, runDir, ready } = await machined({ roleAdapter, bundleDir: BUNDLE });
     const repoId = ready.repositories[0]?.id ?? -1;
+    const at = judging(ready.repositories[0]?.folder ?? "");
     c.send({ type: "setCaps", requestId: 1, agents: 1 });
     await c.message("done", (m) => m.requestId === 1);
     const first = await d.startRoleSession(1, "First?", PROOFER);
     await c.message("machine", (m) => m.machine.agents.running === 1);
     const earlier = await d.startRoleSession(1, "Earlier?", PROOFER);
-    const queued = roleSessionsOf(d).beginForRepository(repoId, "Propose?");
+    const queued = roleSessionsOf(d).beginForRepository(repoId, "Propose?", at);
     const later = await d.startRoleSession(1, "Later?", PROOFER);
     expect(queued.info.state).toBe("queued");
     expect((await c.message("machine", (m) => m.machine.agents.queue.length === 3)).machine.agents.queue).toEqual([earlier.id, queued.info.id, later.id]);
@@ -146,11 +157,15 @@ describe("a headless session of a repository and no work item", () => {
     expect(ledgerLines(runDir).map(({ workItemId }) => workItemId)).not.toContain(NO_WORK_ITEM);
   });
 
-  it("enters one entry for a session that ended: no work item, the main checkout's folder, no branch, the orchestrator at its judgment, no chain, the head of the main checkout, its session's id, the default account and what the role bundle's stage gave its launch (H3, A7)", async () => {
+  it("enters one entry for a session that ended: no work item, the main checkout's folder, no branch, the orchestrator at its judgment, no chain, the head of the folder it ran in, its session's id, the default account and what the role bundle's stage gave its launch (H3, A7)", async () => {
     const runDir = runFolder();
     const { daemon: d, workItem, repo } = await withWorkItem({ roleAdapter: fakeAdapter(), runDir, bundleDir: BUNDLE, now: () => 1234 });
     const stage = stageFor(loadWorkflow(BUNDLE), ORCHESTRATOR);
-    await endOf(roleSessionsOf(d).beginForRepository(workItem.repoId, "Propose?"));
+    const at = judging(repo);
+    // The main checkout moves on, so its head tells the two folders apart.
+    const head = git(at.folder, "rev-parse", "HEAD").trim();
+    commitFile(repo, "later.md");
+    await endOf(roleSessionsOf(d).beginForRepository(workItem.repoId, "Propose?", at));
     const entries = ledgerLines(runDir).filter(({ workItemId }) => workItemId === NO_WORK_ITEM);
     expect(entries).toEqual([
       {
@@ -166,7 +181,7 @@ describe("a headless session of a repository and no work item", () => {
         usage: null,
         account: { id: 0, name: "System default" },
         model: "opus",
-        head: git(repo, "rev-parse", "HEAD").trim(),
+        head,
         session: "fake-1",
         given: { agent: stage.agent, documents: [...stage.documents, ...(stage.template === undefined ? [] : [stage.template])] },
         windows: null,

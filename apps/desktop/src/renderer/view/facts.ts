@@ -239,6 +239,8 @@ export interface PullRequestFacts {
   foot: string;
   /** Why Owlery did not merge a pull request whose work item delegated the merge to it, or why its merge did not go through, and after it, or alone, that the work item no longer holds its base's turn, as the daemon said it (`PullRequest.held`), or nothing. */
   held: string;
+  /** That the repository's push hook did not check this branch's files, as the daemon said it (`WorkItem.pushHooks`), or nothing. */
+  pushHooks: string;
   /** Why the last read failed, where it did, or nothing. */
   failure: string;
   /** Why Owlery did not rewrite an open pull request's body for its head on GitHub, as the daemon said it (`PullRequest.rewriteFailure`), or nothing, as under a merged or closed one. */
@@ -303,7 +305,8 @@ function checkRowOutput(workItemId: number, check: PullRequestCheck, events: rea
  * offers and shows of the failure's text (`checkRowOutput`), `read` being
  * what the window last read of a failed check's output, or null. Why Owlery
  * held a merge it was delegated stands under the rows, but where the refused
- * "Merge" beneath them says the same sentence, which then stands once. A read that failed
+ * "Merge" beneath them says the same sentence, which then stands once. What the
+ * daemon says of the repository's push hook stands after it. A read that failed
  * keeps the facts of the read before it, and its sentence stands under them,
  * then, under an open pull request alone, why Owlery did not rewrite its body
  * for its head on GitHub where the daemon said so.
@@ -328,6 +331,7 @@ export function pullRequestFacts(workItem: WorkItem, read: CheckOutputRead | nul
     }),
     foot: listFoot(pullRequest.list.length, pullRequest.listCount, "check", "checks", ""),
     held: offer?.is === "refused" && offer.why === heldSays ? "" : heldSays,
+    pushHooks: workItem.pushHooks ?? "",
     failure: failure === "" || /[.?!]$/u.test(failure) ? failure : `${failure}.`,
     // The press of "Merge" can store a merged pull request with the sentence the watch stored while it was open, so it is read on an open one alone.
     rewriteFailure: pullRequest.state === "open" ? (pullRequest.rewriteFailure ?? "") : "",

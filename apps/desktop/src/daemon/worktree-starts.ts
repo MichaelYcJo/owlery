@@ -33,6 +33,7 @@
 // no git started. `git-hooks.ts` reads it for a start, gives each start
 // its folder beside its environment, and states which hooks it runs. Where a
 // program that the configuration names starts is `git-programs.ts`'s.
+import type { BigIntStats } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { FOLDERS, folderNamed } from "./git-programs";
 import { realOf, statsOf, type Steps, take, textsOf, type Way, waysOf } from "./read-steps";
@@ -216,6 +217,39 @@ export function* outside(path: string, left = NESTED): Steps<string | null> {
   if (met === null) return path;
   const main = left === 0 ? null : yield* checkoutOf(met.shares, null);
   return main === null ? null : yield* outside([main, ...met.rest].join("/"), left - 1);
+}
+
+/**
+ * Of the full paths, each whose way comes to one of the folders `worktrees`,
+ * in whatever spelling, with the place that stands for it in the main
+ * checkout `main`, or null where `main` is null or that place comes to one of
+ * them again. A folder is told by what the system says it is, since macOS
+ * finds one under other letters' cases too.
+ */
+export function* ledInto(paths: readonly string[], worktrees: readonly string[], main: string | null): Steps<Map<string, string | null>> {
+  const led = new Map<string, string | null>();
+  const is = (stat: BigIntStats | null | undefined): string => (stat == null ? "" : `${String(stat.dev)}:${String(stat.ino)}`);
+  const tops = new Set((yield* take(statsOf(worktrees))).map(is).filter((top) => top !== ""));
+  let asked = new Map(paths.map((path) => [path, path]));
+  for (let turn = 0; turn < NESTED && tops.size > 0 && asked.size > 0; turn += 1) {
+    const ways = yield* take(waysOf([...asked.values()]));
+    const folders = [...new Set(ways.flatMap(({ passed }) => passed.map(({ at }) => at)))];
+    const stats = yield* take(statsOf(folders));
+    const inside = new Set(folders.filter((_, at) => tops.has(is(stats[at]))));
+    const next = new Map<string, string>();
+    for (const [at, [path, place]] of [...asked].entries()) {
+      // A way that turns back at the top by `..` has come to nothing of the worktree, as `firstOn` states.
+      const met = ways[at]?.passed.find((folder) => inside.has(folder.at) && folder.rest[0] !== "..");
+      if (met === undefined) {
+        if (turn > 0) led.set(path, place);
+        continue;
+      }
+      led.set(path, null);
+      if (main !== null) next.set(path, [main, ...met.rest].join("/"));
+    }
+    asked = next;
+  }
+  return led;
 }
 
 /** The programs Owlery starts by the rule at the head of this file. */
