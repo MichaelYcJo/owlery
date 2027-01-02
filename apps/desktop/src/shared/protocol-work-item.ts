@@ -135,8 +135,8 @@ export interface RestorePlan {
   /** The archived commit and the branch's tip now, `to` null where the branch is gone; null where the branch stands at the archived commit or the work item has no branch. */
   moved: { from: string; to: string | null } | null;
   kept: ArchiveKept;
-  /** Each hook git runs as it makes the worktree, by its file's full path or by the setting that names its command (`hook-stands.ts#hooksNamed`). None where the restore cannot run, and absent from a daemon of an earlier build, which names none. */
-  hooks?: string[];
+  /** The hooks git runs as it makes the worktree, a line each: a file's full path, or the setting that names a command (`hook-stands.ts#hooksNamed`). It is null where git runs none or the restore cannot run, and absent from a daemon of an earlier build, which names none. */
+  hook?: string | null;
   /** The command a new worktree of the repository runs now: the person's own where they set one, and the text the main checkout's `.worktreesetup` holds otherwise, or null where neither names one. */
   setupCommand: string | null;
   /** Whether a new worktree copies ignored paths now: the main checkout holds a `.worktreeinclude`, or the person set patterns of their own. */

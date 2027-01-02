@@ -605,7 +605,7 @@ async function holds(repo: string, commit: string): Promise<boolean> {
  * checked out, and where the archived commit is needed, git holds it no
  * longer and the store holds no bundle of it. `moved` names the archived
  * commit and the branch's tip where the two differ, the tip null where the
- * branch is gone. `hooks` names each hook git runs as it makes the worktree,
+ * branch is gone. `hook` names each hook git runs as it makes the worktree,
  * which is given the branch's files before anybody looks at them
  * (`worktree-making.ts`). The setup is the one a new worktree of the repository gets,
  * `own`, what the person set, among it, so the plan's stamp covers it.
@@ -632,7 +632,8 @@ export async function planRestore(store: string, manifest: Manifest, own: Person
     else if (tip === null && !manifest.bundle && !(await holds(repo, head.commit))) blocked = `The archived commit ${head.commit.slice(0, 7)} stands in no branch and in no bundle of the store, so the worktree cannot come back.`;
   }
   const hooks = blocked === null ? await hooksNamed({ cwd: repo, env: { ...process.env } as Record<string, string>, limitMs: gitLimitMs() }, MAKING_HOOKS) : [];
-  const plan = { folder: worktree, blocked, moved, kept: keptOf(manifest), hooks, setupCommand: setup.command, includes: setup.includes };
+  const hook = hooks.length === 0 ? null : hooks.join("\n");
+  const plan = { folder: worktree, blocked, moved, kept: keptOf(manifest), hook, setupCommand: setup.command, includes: setup.includes };
   return { ...plan, stamp: createHash("sha256").update(JSON.stringify(plan)).digest("hex") };
 }
 

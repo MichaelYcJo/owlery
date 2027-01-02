@@ -180,16 +180,16 @@ describe("a file the index has git pass over", () => {
     return { lost: (await readLoss(repo, branch, worktree)).uncommitted, changed, deleted };
   };
 
-  it("is named where it changed or is gone, and not where it did not change or a checkout in part left it out, and leaves the index as it was, one git split among them", async () => {
+  it("is named where it changed or is gone, and not where it did not change or a checkout in part left it out, and leaves the index and its folder as they were, where git's settings split an index too", async () => {
     const made = await workItem();
     const { base, worktree } = made;
     for (const name of ["assumed.txt", "assumed-gone.txt", "assumed-same.txt", "skipped.txt", "skipped-out.txt", "both.txt"]) commitFile(worktree, name);
-    git(worktree, "config", "core.splitIndex", "true");
     git(worktree, "update-index", "--assume-unchanged", "assumed.txt", "assumed-gone.txt", "assumed-same.txt", "both.txt");
     git(worktree, "update-index", "--skip-worktree", "skipped.txt", "skipped-out.txt", "both.txt");
     for (const name of ["assumed.txt", "skipped.txt", "both.txt"]) writeFileSync(join(worktree, name), "a person's\n");
     for (const name of ["assumed-gone.txt", "skipped-out.txt"]) rmSync(join(worktree, name));
     expect(git(worktree, "status", "--porcelain")).toBe(" M changed.txt\n");
+    git(worktree, "config", "core.splitIndex", "true");
     const copies = copiesIn(base);
     const before = stale(worktree, "kept.txt");
     const stood = before();
@@ -201,12 +201,14 @@ describe("a file the index has git pass over", () => {
   it("is named where the index marks it as one the monitor of files saw no change in", async () => {
     const made = await workItem();
     const { worktree } = made;
-    // No command of the case runs with the setting on, so git starts no monitor for it.
-    git(worktree, "update-index", "--fsmonitor");
-    git(worktree, "update-index", "--fsmonitor-valid", "kept.txt");
-    writeFileSync(join(worktree, "kept.txt"), "a person's\n");
     git(worktree, "config", "core.fsmonitor", "true");
     cleanups.push(() => void spawnSync("git", ["fsmonitor--daemon", "stop"], { cwd: worktree }));
+    git(worktree, "fsmonitor--daemon", "start");
+    writeFileSync(join(worktree, "kept.txt"), "a person's\n");
+    // The first answer of the monitor names every file, and the mark holds from the next on.
+    expect(git(worktree, "status", "--porcelain")).toContain(" M kept.txt\n");
+    git(worktree, "update-index", "--fsmonitor-valid", "kept.txt");
+    expect(git(worktree, "status", "--porcelain")).toBe(" M changed.txt\n");
     expect(await named(made)).toEqual({ lost: ["changed.txt", "kept.txt"], changed: 2, deleted: 0 });
   });
 

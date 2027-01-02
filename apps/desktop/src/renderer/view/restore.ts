@@ -18,9 +18,9 @@ export interface RestoreDialog {
   /** The two commits of a branch that moved since the archive, or the branch that is gone, or null where neither. */
   moved: string | null;
   /** That git runs the hooks named after it, or null where it runs none. */
-  hooksSay: string | null;
+  hookSays: string | null;
   /** Each hook git runs as it makes the folder, a line each, in the fixed-width face, or null where it runs none. */
-  hooks: string | null;
+  hook: string | null;
   /** What the setup does before its command, or null where it does nothing. */
   setupSays: string | null;
   /** The setup's command, last, in the fixed-width face, or null where the work item gets none. */
@@ -45,18 +45,18 @@ const short = (commit: string): string => commit.slice(0, 7);
  * "Restore" is off.
  */
 export function restoreDialog(plan: RestorePlan | null): RestoreDialog {
-  if (plan === null) return { lead: "Reading what the restore puts back.", folder: null, puts: "", moved: null, hooksSay: null, hooks: null, setupSays: null, setupCommand: null, enabled: false };
+  if (plan === null) return { lead: "Reading what the restore puts back.", folder: null, puts: "", moved: null, hookSays: null, hook: null, setupSays: null, setupCommand: null, enabled: false };
   const kept = keptWords(plan.kept);
   const moved = plan.moved === null ? null : plan.moved.to === null ? `The branch is gone since the archive, so the restore makes it again at the archived commit ${short(plan.moved.from)}.` : `The branch moved since the archive, from ${short(plan.moved.from)} to ${short(plan.moved.to)}. The worktree comes back on ${short(plan.moved.to)}, with the kept files laid over it.`;
-  const hooks = plan.hooks ?? [];
+  const hook = plan.hook ?? null;
   const setupSays = [plan.includes ? COPIES_SAYS : null, plan.setupCommand === null ? null : unapproved(plan) ? "This command does not run, since you have not approved it. The repository's settings approve it:" : `Then runs ${whoseCommand(plan.setupCommandFrom)}:`].filter((sentence) => sentence !== null).join(" ");
   return {
     lead: plan.blocked ?? "The worktree comes back at the folder it had:",
     folder: plan.blocked === null ? plan.folder : null,
     puts: kept === "" ? "Puts back no file: the archive kept none, and the branch holds the work." : `Puts back ${kept}.`,
     moved,
-    hooksSay: hooks.length === 0 ? null : `As it makes the folder, git runs ${hooks.length === 1 ? "this hook" : "these hooks"}, which can run files of the branch:`,
-    hooks: hooks.length === 0 ? null : hooks.map(shownText).join("\n"),
+    hookSays: hook === null ? null : "As it makes the folder, git runs your hooks, which can run files of the branch:",
+    hook: hook === null ? null : shownText(hook),
     setupSays: setupSays === "" ? null : setupSays,
     setupCommand: plan.setupCommand === null ? null : shownText(plan.setupCommand),
     enabled: plan.blocked === null,

@@ -279,7 +279,7 @@ describe("the store of an archive that removes a work item's folder", () => {
     const manifest = await keepInStore(store, read, [], { ...ABOUT, repo: made.repo });
     await removeArchived(store, manifest, read.held);
     const none = await planRestore(store, manifest);
-    expect(none.hooks).toEqual([]);
+    expect(none.hook).toBeNull();
     const ran = join(made.base, "ran.txt");
     const folder = join(git(made.repo, "rev-parse", "--absolute-git-dir").trim(), "hooks");
     const files = ["applypatch-msg", "commit-msg", "post-checkout", "post-commit", "post-index-change", "post-merge", "pre-commit", "reference-transaction"];
@@ -289,12 +289,12 @@ describe("the store of an archive that removes a work item's folder", () => {
     const plan = await planRestore(store, manifest);
     expect(plan.stamp).not.toBe(none.stamp);
     writeFileSync(place.worktree, "a file where the folder stood\n");
-    expect((await planRestore(store, manifest)).hooks).toEqual([]);
+    expect((await planRestore(store, manifest)).hook).toBeNull();
     rmSync(place.worktree);
     rmSync(ran, { force: true });
     await restoreFromStore(store, manifest);
     // What ran is what the plan named, and nothing else.
-    const named = (plan.hooks ?? []).map((hook) => (hook.startsWith("hook.lint.command = ") ? "lint" : hook));
+    const named = (plan.hook ?? "").split("\n").map((hook) => (hook.startsWith("hook.lint.command = ") ? "lint" : hook));
     expect([...new Set(readFileSync(ran, "utf8").trim().split("\n"))].sort()).toEqual([...named].sort());
     expect(named).toHaveLength(4);
   });

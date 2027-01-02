@@ -5,15 +5,16 @@
 // and its box "Keep", and what it frees; the archived screen's mark of a
 // line whose folder was removed and that line's menu; the delete dialog and the repository's
 // removal dialog, which name the folder the archive kept the files in; and
-// the restore dialog, which names the folder the worktree comes back to and
-// what it puts back, and puts it back. The archive that keeps the folder
+// the restore dialog, which names the folder the worktree comes back to,
+// what it puts back and the hook git runs, and puts it back. The archive that keeps the folder
 // stands in ./menu-dialogs.test.ts. One start of the app serves the case
 // (./menus-app.ts, `startApp`).
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { app, clone, dialogClosed, dialogOpen, INBOX, line, menuGone, menuItems, menuShown, order, pressItem, repository, rightPress, says, SIDEBAR, startApp, value } from "./menus-app";
 import { git } from "./repositories";
+import { standIn } from "./stand-ins";
 
 describe("the archive that removes a work item's folder, in the built app", () => {
   startApp();
@@ -99,13 +100,17 @@ describe("the archive that removes a work item's folder, in the built app", () =
     await dialogClosed("remove-dialog");
     expect(existsSync(store)).toBe(true);
 
-    // The archived screen's main button opens the restore dialog, which names the folder and what it puts back.
+    // The archived screen's main button opens the restore dialog, which names the folder, what it puts back and the hook git runs as it makes the folder.
+    const hook = join(realpathSync(clone.repo), ".git", "hooks", "post-checkout");
+    standIn(hook, `echo "$PWD" > '${join(app.userData, "hooked.txt")}'`);
     await app.click(line(ARCHIVED, 2));
     await app.click("#archived-open-work-item");
     await dialogOpen("restore-dialog");
     expect(await text("restore-head")).toBe("Restore Second item");
     await says("restore-lead", "The worktree comes back at the folder it had:");
     expect(await value<string[]>(`[document.getElementById("restore-folder").textContent, document.getElementById("restore-puts").textContent, String(document.getElementById("restore-moved").hidden)]`)).toEqual([worktree, "Puts back 1 untracked file.", "true"]);
+    expect(await value<string[]>(`["restore-hook-says", "restore-hook"].map((id) => document.getElementById(id)).map((element) => element.hidden ? "" : element.textContent)`)).toEqual(["As it makes the folder, git runs your hooks, which can run files of the branch:", hook]);
+    expect(existsSync(join(app.userData, "hooked.txt"))).toBe(false);
     expect(await value<string>(`document.activeElement.id`)).toBe("restore-cancel");
     await app.click("#restore-submit");
     await dialogClosed("restore-dialog");
@@ -114,6 +119,7 @@ describe("the archive that removes a work item's folder, in the built app", () =
     // The worktree stands at its folder again with the kept file, the folder left out stays out, and the store is gone.
     expect([readFileSync(join(worktree, "notes.txt"), "utf8"), existsSync(join(worktree, "cache")), existsSync(store)]).toEqual(["kept by the archive\n", false, false]);
     expect(git(worktree, "branch", "--show-current").trim()).toBe("owlery/second-item");
+    expect(readFileSync(join(app.userData, "hooked.txt"), "utf8").trim()).toBe(realpathSync(worktree));
     // The inbox lists it again.
     await app.click("#nav-inbox");
     await app.until(`!document.getElementById("inbox-screen").hidden && document.querySelectorAll('${INBOX} button[data-work-item]').length === 2`, "the inbox listing both work items");

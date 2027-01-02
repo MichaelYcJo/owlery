@@ -45,8 +45,8 @@
 // the row that login named, the Machine dialog, the app's Settings dialog,
 // the delete dialog of a work item with many commits, the archive dialog
 // on "Remove the folder", the restore dialog of a work item an archive
-// removed the folder of before the views, which stands archived in no
-// list another view draws, the sidebar where a
+// removed the folder of before the views, which names the hook git runs and
+// stands archived in no list another view draws, the sidebar where a
 // filter and a search leave no repository, the dialog of the records place
 // of a repository that holds every part and declares a list of accepted
 // inspectors, the dialog of the records place moving the check under

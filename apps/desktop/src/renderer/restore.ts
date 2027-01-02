@@ -67,12 +67,12 @@ export function showRestore(): void {
   const moved = byId("restore-moved");
   moved.hidden = words.moved === null;
   moved.textContent = words.moved ?? "";
-  const hooksSay = byId("restore-hooks-say");
-  hooksSay.hidden = words.hooksSay === null;
-  hooksSay.textContent = words.hooksSay ?? "";
-  const hooks = byId("restore-hooks");
-  hooks.hidden = words.hooks === null;
-  hooks.textContent = words.hooks ?? "";
+  const hookSays = byId("restore-hook-says");
+  hookSays.hidden = words.hookSays === null;
+  hookSays.textContent = words.hookSays ?? "";
+  const hook = byId("restore-hook");
+  hook.hidden = words.hook === null;
+  hook.textContent = words.hook ?? "";
   const setupSays = byId("restore-setup-says");
   setupSays.hidden = words.setupSays === null;
   setupSays.textContent = words.setupSays ?? "";

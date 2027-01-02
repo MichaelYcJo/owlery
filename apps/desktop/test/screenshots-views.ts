@@ -2,7 +2,7 @@
 // view of ./screenshots.ts's list to the front of the app ./screenshots-app.ts
 // started, as a person does, waits until it is drawn, and closes what it
 // opened over the window.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stoppedSays } from "../src/daemon/chain/says";
 import { modelText } from "../src/shared/inspection-sheet";
@@ -72,6 +72,8 @@ const lapseDrawn = (commit: string): string => `document.getElementById("view-in
 const CLEARED_DRAWN = `${MERGE_DRAWN} === ${JSON.stringify(MERGE_SAYS)} && document.getElementById("view-inspection-head").textContent.startsWith("Cleared at ") && ${SHEET_HEAD}?.startsWith("Cleared at ") && !document.querySelector("#back .lapsed-by")`;
 /** The file whose presence has the stand-in for gh read the finished work item's pull request as conflicting (`fixtures/sample-gh/gh`). */
 const CONFLICT_FILE = (): string => join(app.userData, "run", "sample-gh.conflict");
+/** The hook of the scene's repository that the view `restore` plants and its leave removes, by the path git gives it. */
+const restoreHook = (): string => join(realpathSync(made.repo), ".git", "hooks", "post-checkout");
 /** The finished work item's worktree and its cleared head, as the daemon lists them, which the view `merge-lapsed` moves and puts back. */
 async function finishedHead(): Promise<{ worktree: string; head: string }> {
   const finished = (await listed()).workItems.find((item) => item.title === FINISHED);
@@ -668,7 +670,8 @@ export const show: Record<Exclude<View, UsageView | UpdateView | DaemonView | He
     await app.until(`document.getElementById("sessions-dialog").open && document.getElementById("archive-remove").checked && document.getElementById("archive-keeps").textContent.startsWith("Keeps ") && [...document.querySelectorAll("#archive-left-out .path")].some((path) => path.textContent === "node_modules/") && document.getElementById("archive-frees").textContent.startsWith("Frees about ") && document.querySelectorAll("#sessions-list li").length > 0`, `the archive dialog of ${SHOWN} on "Remove the folder", with what it keeps, node_modules/ left out with its size, what it frees and its running pane`);
   },
   restore: async () => {
-    // The archived screen of the repository lists the work item whose folder an archive removed, marked so, and its main button opens the restore dialog once the plan of the restore answered.
+    // The archived screen of the repository lists the work item whose folder an archive removed, marked so, and its main button opens the restore dialog once the plan of the restore answered, with the hook that prepares a new worktree, which the repository holds for this view alone.
+    writeFileSync(restoreHook(), "#!/bin/sh\n./scripts/prepare\n", { mode: 0o755 });
     await show.inbox();
     await app.click("#sidebar section[data-repository] .repository-menu");
     await app.until(`document.querySelector('${MENU} [role="menuitem"]')`, "the repository's menu");
@@ -677,7 +680,7 @@ export const show: Record<Exclude<View, UsageView | UpdateView | DaemonView | He
     await app.until(`!document.getElementById("archived-screen").hidden && document.querySelector('${line} .title')?.textContent === ${JSON.stringify(ARCHIVED)} && document.querySelector('${line} .folder-removed')?.textContent === "Folder removed"`, `the archived screen with ${ARCHIVED} marked "Folder removed"`);
     await app.click(line);
     await app.click("#archived-open-work-item");
-    await app.until(`document.getElementById("restore-dialog").open && document.getElementById("restore-puts").textContent.startsWith("Puts back ") && !document.getElementById("restore-setup").hidden && !document.getElementById("restore-submit").disabled`, `the restore dialog of ${ARCHIVED}, with what it puts back and the setup it runs`);
+    await app.until(`document.getElementById("restore-dialog").open && document.getElementById("restore-puts").textContent.startsWith("Puts back ") && document.getElementById("restore-hook").textContent === ${JSON.stringify(restoreHook())} && !document.getElementById("restore-hook").hidden && !document.getElementById("restore-setup").hidden && !document.getElementById("restore-submit").disabled`, `the restore dialog of ${ARCHIVED}, with what it puts back, the hook git runs and the setup it runs`);
   },
   narrowed: async () => {
     // The work item of the view "parked" and the one whose setup failed hold decisions made without asking, and no title or branch of theirs holds "history", so the choice and the search together leave the scene's one repository unlisted, and the sentence takes the one-repository end.
@@ -933,6 +936,7 @@ export const leave: Partial<Record<View, () => Promise<void>>> = {
     // A cancel restores nothing, and the work item stays archived with its folder removed for the next appearance.
     await app.click("#restore-cancel");
     await dialogClosed("restore-dialog");
+    rmSync(restoreHook());
   },
   narrowed: async () => {
     // The shots after this one click lines of the sidebar and count the inbox's lines, so the search is emptied and the filter shows every work item again.
