@@ -145,10 +145,11 @@ function textOr(file: string): string {
  * theirs goes first for the same file, as an attribute of the repository does.
  *
  * The filter is not one a commit requires: where it does not start, git stores
- * the file as it is (`OFFERS_NOTHING`), and `foldersCommitted` names the commit. What it says is
- * written nowhere, since git's own words are the session's to read. It runs on
- * the home and the folders of the daemon's environment `own`, whatever a
- * command of the session set. It throws what refused a read or a write.
+ * the file as it is (`OFFERS_NOTHING`), and `foldersCommitted` names the
+ * commit. What it says is written nowhere, since git's own words are the
+ * session's to read. It runs on the home and the folders of the daemon's
+ * environment `own`, whatever a command of the session set. It throws what
+ * refused a read or a write.
  */
 export async function recordFilterFor(folder: string, { node, script }: FilterProgram, worktree: string, env: NodeJS.ProcessEnv, own: NodeJS.ProcessEnv = process.env): Promise<{ folder: string; settings: [key: string, value: string][] }> {
   const home = env.HOME || homedir();
