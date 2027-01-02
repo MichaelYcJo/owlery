@@ -88,6 +88,12 @@ docs/architecture.ko.md:674, after "그 결정이나 단계의 말도 뺍니다.
 작업의 경로를 그린 그림에서도, 그런 지적의 이름을 대는 질문과 그렇게 뺀 결정이 준 답을 뺍니다.
 ```
 
+```aicd
+verdict: fixed 8547f71a2
+answer: The drawing was a second reader of the same records, so the round's snippet, which mends it there, was not taken. `public-records.ts#PublicRecords` is the one place a public text of a work item takes its records from, and it hands them out told already: the body's every section, the drawing, the chain command's `body` and the copied ledger. `withheld-findings.ts#recordTold` decides over the whole record at once, so a stage's question gives way with its ruling and a returned decision with its step, whichever of the two names the finding. Three texts are told by the same module outside the class, each where its records are read: the list of a release, which runs with no native module, the texts of a release, which know no work item's rounds and drop each part that names any finding, and the body of a settle's pull request likewise. That class of place had four more that posted such words: the note, the settle's body, the settler's account, and the grounds of a release's number. `phase-10.md` *The composers of the texts others can read* lists each composer with the place. `public-records.test.ts` plants a word in every record a role or a person writes of one work item and finds none in any of the texts; both of the round's questions are cases of `withheld-findings.test.ts` and planted in it. `public-text-composers.test.ts` fails where another module of the daemon hands a text out, or one of the named reads a record itself. Held by name and not by the function: the draft of an issue, which the person reads and presses, and the summary of the check `inspection`, which runs in Python on GitHub. An earlier `withheld` verdict whose reason names the finding stopped the body for a while in this pass, since a told line was refused; the block is now found in the record's own text and told after, which `public-records.test.ts` holds. More than 60 breaks over nine units were run; each survivor got a case or lost the code it broke, and each is red now. Cases that drive another program: `apps/desktop/test/public-records.test.ts`: each read stands on git or the chain command having ended, shown reached by the promise the case awaits; `apps/desktop/test/work-path-reads.test.ts`: as before, each read stands on the awaited section; none in `apps/desktop/test/withheld-findings.test.ts`, `apps/desktop/test/public-text-composers.test.ts`, `apps/desktop/test/pull-request-sections.test.ts`: functions over texts
+location: `apps/desktop/src/daemon/public-records.ts`, `apps/desktop/src/daemon/withheld-findings.ts`, `apps/desktop/src/daemon/path-section.ts`, `apps/desktop/src/daemon/work-path.ts`, `apps/desktop/src/daemon/work-path-reads.ts`, `apps/desktop/src/daemon/github.ts`, `apps/desktop/src/daemon/daemon-ledger-export.ts`, `apps/desktop/src/daemon/settle.ts`, `apps/desktop/src/daemon/release-note.ts`, `apps/desktop/src/daemon/release-number.ts`, `apps/desktop/src/daemon/release-settle-judgment.ts`, `apps/desktop/test/public-records.test.ts`, `apps/desktop/test/public-text-composers.test.ts`, `apps/desktop/test/put-off-findings.ts`
+```
+
 ### 2. The patterns miss Owlery's own lines of a fold, so one fold's grounds stand whole and another loses a sentence that tells nothing
 
 ```aicd
@@ -122,6 +128,12 @@ apps/desktop/src/daemon/withheld-findings.ts
 +  if (!folds && !tells(line, withheld)) return line;
 ```
 
+```aicd
+verdict: fixed 1730abcea
+answer: No pattern copies the shape of Owlery's lines any more. The functions that write them stand in `chain/own-lines.ts`, and `#ownDecided` writes a line again from the numbers it holds and compares the two to the letter, so a sentence that changes there is known without a second edit, and a fold's two are among them. A fold that takes a withheld finding by its number loses its grounds and keeps its sentence. The paths into the unit, now `withheld-findings.ts#recordTold` with its inner `decisionTold` and `groundsTold`, are `public-records.ts`, `settle.ts#readSettle`, `settle.ts#rowsOf` and `work-path.ts#readPathRecords`, held by `public-records.test.ts`. Those out of it, held by `withheld-findings.test.ts`: each of Owlery's lines, kept; a role's line that copies none, gone; grounds whose parts can be told apart, by part; any other grounds, whole; the `heavy:` line, kept where Owlery wrote it; the words of a state, gone. A sentence an earlier build wrote in other words is taken for a role's and gives way. `gaps.md` now says that "finding 1 of round 2" is unread in a role's words alone. Cases that drive another program: none in `apps/desktop/test/withheld-findings.test.ts`: functions over texts
+location: `apps/desktop/src/daemon/chain/own-lines.ts`, `apps/desktop/src/daemon/withheld-findings.ts`, `apps/desktop/test/withheld-findings.test.ts`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/gaps.md`
+```
+
 ### 3. Under a heavy decision whose words are left out, the body says that the merge waits while the decision "stands as written here", and it is not written there
 
 ```aicd
@@ -140,6 +152,11 @@ The body also names the decision by a number that no row of the window shows. Fo
 ```text
 apps/desktop/src/daemon/github.ts:757, and the same words in apps/desktop/test/pull-request.test.ts:642:
 const READ_IN_OWLERY = "While the merge is Owlery's and this decision stands unchanged, the merge waits until you have read it in Owlery, under \"Decided without asking\" in the work item's view. You can still merge by hand.";
+```
+
+```aicd
+verdict: fixed 1730abcea
+answer: The round's sentence, as it stands: the merge waits while the decision "stands unchanged", until the person has read it in Owlery, under "Decided without asking" in the work item's view. The unit is `github.ts#bodyRecords`. The paths into it are `pull-request-send.ts#clearedBody`, held by `pull-request-send-head.test.ts` and `public-records.test.ts`, and `chain-command-stages.ts#bodyAtRoute`, held by `chain-command-route.test.ts`. Those out of it are the heavy decisions with the sentence where the merge waits and without it, held by `pull-request.test.ts`, and the steps, the sections and the sheet, held by `pull-request-sections.test.ts` and `public-records.test.ts`. Whether a decision waits is still asked with the record's own words (`public-records.ts#PublicRecords.decisionsWhere`). Cases that drive another program: `apps/desktop/test/pull-request.test.ts`: the reads stand on git having ended, shown reached by the awaited `bodyRecords` and `clearedBody`
 ```
 
 ### 4. The filing step says "Otherwise, for each finding", so in a public repository nothing says what to do with the findings that expose nothing
@@ -164,6 +181,11 @@ apps/desktop/test/chain-settlement.test.ts:463, for "Otherwise, for":
 ```
 
 The rest of the sentence is right for a private repository, since it opens with the case it speaks of, and it is plain: it says what not to do, why, and where to report the finding.
+
+```aicd
+verdict: fixed 1730abcea
+answer: The round's words: the sentence after the warning opens "In every other case, for each finding". The unit is `settlement.ts#putOffSteps`. Its path in is the record Owlery writes of a settlement and of a weighing, held by `judgment-records.test.ts`. Its paths out, each held by `chain-settlement.test.ts`, are the step that files issues, with the warning and without it, the step that keeps a convenience, and none of either where no finding of its kind was put off. No other text joins the two with "Otherwise". Cases that drive another program: none in `apps/desktop/test/chain-settlement.test.ts`: functions over texts
+```
 
 ## Confirmations
 
