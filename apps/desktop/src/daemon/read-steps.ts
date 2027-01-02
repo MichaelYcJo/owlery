@@ -28,6 +28,20 @@ export function orNull<T>(read: () => T): T | null {
   }
 }
 
+/** What each of the steps gives, in their order, with no more than `atOnce` of them under way together. */
+export const together = <T>(steps: readonly Step<T>[], atOnce: number): Step<T[]> => ({
+  wait: async (ended) => {
+    const given: T[] = [];
+    const left = steps.entries();
+    const lane = async (): Promise<void> => {
+      for (const [at, step] of left) given[at] = await step.wait(ended);
+    };
+    await Promise.all(Array.from({ length: atOnce }, lane));
+    return given;
+  },
+  now: (limitMs) => steps.map((step) => step.now(limitMs)),
+});
+
 /** The texts of the files at the paths, null for each that is no file to read. */
 export const textsOf = (paths: readonly string[]): Step<(string | null)[]> => ({
   wait: () => Promise.all(paths.map((path) => readFile(path, "utf8").catch(() => null))),

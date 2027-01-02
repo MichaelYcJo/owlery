@@ -83,7 +83,7 @@ function* repositoryAt(own: string): Steps<{ linked: boolean; repository: Reposi
 }
 
 /** The folder and each one above it, the folder first. */
-function upFrom(folder: string): string[] {
+export function upFrom(folder: string): string[] {
   const above: string[] = [];
   for (let at = folder; ; at = dirname(at)) {
     above.push(at);

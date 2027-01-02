@@ -183,7 +183,7 @@ export interface HeadlessSession {
   launchedOn: { model: string | null; from: Rung };
   /** The folder a write of the session's file tools may land in, which its role's rule reads (`role-grants.ts#verdictOn`), resolved as the session began (`writableOf`). */
   writable: string;
-  /** The places in the worktree that no file tool of the session writes, since git's configuration names them (`role-grants.ts#refusedSources`), read as its run starts. */
+  /** The places that no command and no file tool of the session writes, since git's configuration names them (`role-grants.ts#refusedSources`), read as its run starts. */
   configured: readonly ConfiguredPlace[];
   /** The cap the budgets held the session to as it began (`budget-hold.ts#launchHold`), or null where none held it. A cap in dollars is the agent's to hold, and one in tokens the daemon's, which counts `calls`. */
   hold: LaunchCap | null;
@@ -464,8 +464,8 @@ export class RoleSessionsSubject {
       throw new Error(noGitFolderSays(session.role, error));
     }
     // Git reads the same configuration for the two folders above, so one it cannot read has ended the start already.
-    const configured = grantOf(session.role).commands === "worktree" ? await configurationSources(cwd, process.env, { limitMs: gitLimitMs() }) : [];
-    session.configured = refusedSources(configured, [worktree]);
+    const configured = grantOf(session.role).commands === "worktree" ? refusedSources(await configurationSources(cwd, process.env, { limitMs: gitLimitMs() }), { worktree, gitFolder }) : [];
+    session.configured = configured;
     // The scratch folder is made only for a grant that names one (`role-grants.ts#commandPlaces`).
     const { commands, scratch } = commandPlaces(session.role, { worktree, gitFolder, gitDirectory, unread: places, configured }, () => (session.scratch = this.scratchFolders.make(session.info.id)));
     const kept = [this.options.worktreesRoot ?? worktreesRoot(process.env), ...this.store.repositories().flatMap(({ folder, workItems }) => [folder, ...workItems.map((item) => item.worktree)])];

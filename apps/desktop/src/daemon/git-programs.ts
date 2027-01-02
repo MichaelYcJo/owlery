@@ -170,11 +170,12 @@ function spellingsOf(folder: string, home: string | undefined): [spelt: string, 
   ];
 }
 
-/** A part of a command that can be a path: its first letter and the one after its last, by their places, and the full path it is read as. */
+/** A part of a command that can be a path: its first letter and the one after its last, by their places, and the full path it is read as. `cut` says that a variable or a command follows, so the path is the folder before what the shell fills in. */
 interface PathPart {
   from: number;
   to: number;
   path: string;
+  cut: boolean;
 }
 
 /** What ends a word of a command outside quotes. */
@@ -214,7 +215,7 @@ function pathParts(letters: readonly Letter[], main: string, home: string | unde
       const to = made === -1 ? end : from + Math.max(0, all.lastIndexOf("/", made));
       const rest = all.slice(0, to - from);
       const text = opening === "" ? rest : `${home ?? ""}${rest.slice(opening.length)}`;
-      if (text !== "") parts.push({ from, to, path: fullFrom(main, text) });
+      if (text !== "") parts.push({ from, to, path: fullFrom(main, text), cut: made !== -1 });
     }
   }
   return parts;
@@ -454,9 +455,12 @@ export const namesProgram = (settings: readonly Setting[], env: NodeJS.ProcessEn
 export const holdsPath = (settings: readonly Setting[], env: NodeJS.ProcessEnv): boolean => settings.some(([, value]) => value?.includes("/") === true) || NAMING.some((name) => env[name]?.includes("/") === true);
 
 /** Each path that the settings and the variables of `NAMING` may name, in full, for a git that starts in `main` (`ProgramPlace.led`). */
-export function pathsNamed(settings: readonly Setting[], env: NodeJS.ProcessEnv, main: string): string[] {
+export const pathsNamed = (settings: readonly Setting[], env: NodeJS.ProcessEnv, main: string): string[] => [...new Set(partsNamed(settings, env, main).map(({ path }) => path))];
+
+/** The same paths, each with whether a shell fills in what follows it (`PathPart.cut`). */
+export function partsNamed(settings: readonly Setting[], env: NodeJS.ProcessEnv, main: string): Pick<PathPart, "path" | "cut">[] {
   const named = [...settings.map(([, value]) => value ?? ""), ...NAMING.map((name) => env[name] ?? "")].map((text) => (text.startsWith(":(optional)") ? text.slice(":(optional)".length) : text));
-  return [...new Set(named.flatMap((text) => (text === "" ? [] : [fullFrom(main, text), ...[true, false].flatMap((percent) => pathParts(lettersOf(text, percent), main, env.HOME).map(({ path }) => path))])))];
+  return named.flatMap((text) => (text === "" ? [] : [{ path: fullFrom(main, text), cut: false }, ...[true, false].flatMap((percent) => pathParts(lettersOf(text, percent), main, env.HOME))]));
 }
 
 /** The variables that name folders where git looks for a program. */

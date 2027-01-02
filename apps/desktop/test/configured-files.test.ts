@@ -21,6 +21,7 @@ describe("a file that git's configuration names", () => {
     ["a file of settings", "core.attributesfile", "/r/main/.git/attributes", "/r/main/.git/attributes"],
     ["a file of settings in the worktree, by the worktree's full path", "core.attributesfile", "/w/item/tools/attributes", "/w/item/tools/attributes"],
     ["a file of settings below the home, whose path holds a space", "gpg.ssh.allowedsignersfile", "~/a folder/signers", "/home/owl/a folder/signers"],
+    ["a name that a shell fills in, after the folder it is in", "alias.x", "!sh /r/main/.git/tools/$1", "/r/main/.git/tools/$"],
     ["a program of a key no rule of git's knows", "tool.of-mine.run", "!/w/item/tools/run", "/w/item/tools/run"],
   ])("is %s", (_, key, value, file) => {
     expect(named(key, value)).toContain(file);
@@ -44,7 +45,9 @@ describe("a file that git's configuration names", () => {
     ["includeif.gitdir:/w/.path", "/r/main/.git/team"],
     ["filter.f.clean", "git-lfs clean -- %f"],
     ["commit.verbose", null],
-  ])("is none of %s = %s: where git or its program writes, an included file, which is refused by itself, or a value with no path", (key, value) => {
+    ["branch.feat/x.merge", "/r/main/.git/refs/heads/feat/x"],
+    ["remote.origin.fetch", "+/r/main/.git/heads/*:/r/main/.git/remotes/*"],
+  ])("is none of %s = %s: where git or its program writes, an included file, which is refused by itself, a value with no path, or the refs of a branch or a remote", (key, value) => {
     expect(named(key, value)).toEqual([]);
   });
 

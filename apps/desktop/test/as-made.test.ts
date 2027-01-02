@@ -6,11 +6,15 @@
 // graft, which takes the commit between out of its history. A git by itself
 // shows that one, so each read below could. What the launch of a role gives
 // its session is `claude-role-launch.test.ts`'s.
+//
+// The last cases hold that such a git takes nothing away. They join an old
+// history by a graft alone, all of it older than git keeps what no branch holds,
+// in a repository whose next act has git clean.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { AS_MADE } from "../src/daemon/as-made";
+import { AS_MADE, asMade, NOT_REPLACED } from "../src/daemon/as-made";
 import { fileAt } from "../src/daemon/commit-reads";
 import { apartFrom, type GitStart, gitStart, gitStartSync, ownPlace, startWithoutHooks } from "../src/daemon/git-hooks";
 import { bytesOf, filesUnderThreads } from "../src/daemon/record-at-commit";
@@ -47,6 +51,8 @@ const built = world(() => {
   return { base, repo, worktree, first, tip };
 });
 type On = Awaited<ReturnType<typeof built.copy>>;
+/** The folders of a repository that its starts stand on. */
+type Places = Pick<On, "repo" | "worktree">;
 
 /** What a stage's command did in the git folder, each with the subjects and the record git then shows by itself. */
 const SHOWN: [string, (on: On) => void, string[], string][] = [
@@ -70,7 +76,7 @@ function logged(start: { cwd: string; first: readonly string[]; env: NodeJS.Proc
 }
 
 /** Each way Owlery gives a git its start, for the worktree and for the main checkout. */
-const STARTS: [string, (on: On) => Promise<GitStart> | GitStart][] = [
+const STARTS: [string, (on: Places) => Promise<GitStart> | GitStart][] = [
   ["a git in the worktree", ({ worktree }) => gitStart(worktree)],
   ["a git in the main checkout", ({ repo }) => gitStart(repo)],
   ["a git of an environment of the caller's own", ({ worktree }) => gitStart(worktree, { ...process.env, GIT_GRAFT_FILE: "" })],
@@ -107,4 +113,56 @@ it("a git whose configuration cannot be read, and that starts all the same, is g
   const { worktree, repo } = await built.copy(cleanups);
   writeFileSync(join(repo, ".git", "config"), "[broken\n");
   expect((await startWithoutHooks(worktree, LIMIT)).env).toMatchObject(AS_MADE);
+});
+
+/** A repository whose history a graft alone joins to an older one of two commits, each object older than git keeps one that nothing holds, and where git cleans at the next act, before that act's command ends. */
+const joined = world(() => {
+  const { base, repo } = temporaryRepository();
+  const worktree = join(base, "item");
+  git(repo, "checkout", "--quiet", "--orphan", "old");
+  for (const message of ["oldest", "older"]) git(repo, "commit", "--quiet", "--allow-empty", "-m", message);
+  const older = git(repo, "rev-parse", "HEAD").trim();
+  git(repo, "repack", "--quiet", "-d");
+  git(repo, "checkout", "--quiet", "--orphan", "feat/new");
+  git(repo, "commit", "--quiet", "--allow-empty", "-m", "newest");
+  git(repo, "repack", "--quiet", "-d");
+  writeFileSync(join(repo, ".git", "info", "grafts"), `${git(repo, "rev-parse", "HEAD").trim()} ${older}\n`);
+  git(repo, "branch", "--quiet", "-D", "old");
+  git(repo, "reflog", "expire", "--expire=now", "--all");
+  git(repo, "worktree", "add", "--quiet", "-b", "feat/item", worktree);
+  for (const [key, value] of [["maintenance.auto", "true"], ["maintenance.strategy", "gc"], ["gc.auto", "1"], ["gc.autoPackLimit", "1"], ["gc.autoDetach", "false"], ["maintenance.autoDetach", "false"]]) git(repo, "config", key as string, value as string);
+  return { base, repo, worktree };
+});
+
+describe("a history that a graft alone joins", () => {
+  const JOINED = ["newest", "older", "oldest"];
+  const COMMIT = ["commit", "--quiet", "--allow-empty", "-m", "work"];
+  /** What the person's own git shows of the history once `args` ran with what `startOf` gives, newest first. */
+  const after = async (startOf: (on: Places) => Promise<GitStart> | GitStart, args: readonly string[]): Promise<string[]> => {
+    const on = await joined.copy(cleanups);
+    const packs = join(on.repo, ".git", "objects", "pack");
+    const old = new Date(Date.now() - 60 * 24 * 60 * 60_000);
+    for (const name of readdirSync(packs)) utimesSync(join(packs, name), old, old);
+    const start = await startOf(on);
+    const { status, stderr } = spawnSync("git", [...start.first, ...args], { cwd: start.cwd, env: start.env, encoding: "utf8" });
+    expect(status, stderr).toBe(0);
+    return logged({ cwd: on.repo, first: [], env: process.env }, "feat/new").subjects.filter((subject) => subject !== "work");
+  };
+
+  it("stays whole after a commit by each start of Owlery's, which a git that only reads past the graft takes away (S54)", async () => {
+    for (const [name, startOf] of STARTS) expect(await after(startOf, COMMIT), name).toEqual(JOINED);
+    expect(await after(({ repo }) => ({ cwd: repo, first: [], env: asMade(process.env) }), COMMIT)).not.toEqual(JOINED);
+  });
+
+  it("stays whole after a cleaning that a program of an act types, and after one of everything that a crafter's session types, which reads the graft (S54)", async () => {
+    expect(await after(({ repo }) => gitStart(repo), ["gc", "--quiet"])).toEqual(JOINED);
+    expect(await after(({ worktree }) => ({ cwd: worktree, first: [], env: { ...process.env, ...NOT_REPLACED } }), ["gc", "--quiet", "--prune=now"])).toEqual(JOINED);
+  });
+
+  it("stays whole where the grafts file is one that the environment names, and where the configuration cannot be read (S54)", async () => {
+    expect(await after(({ repo }) => gitStart(repo, { ...process.env, GIT_GRAFT_FILE: join(repo, ".git", "info", "grafts") }), COMMIT)).toEqual(JOINED);
+    const { worktree, repo } = await joined.copy(cleanups);
+    writeFileSync(join(repo, ".git", "config"), "[broken\n");
+    expect(Object.values((await startWithoutHooks(worktree, LIMIT)).env)).toEqual(expect.arrayContaining(["maintenance.auto", "gc.auto", "gc.pruneExpire"]));
+  });
 });

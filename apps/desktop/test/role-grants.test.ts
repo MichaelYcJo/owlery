@@ -413,7 +413,7 @@ describe("what stops a role session's start, and the folders its tools and comma
   const OWN = "/r/.git/worktrees/four";
 
   it("refuses a crafter's commands each place that decides what git runs in the worktree, whether or not it stands: its pointer, its git directory's and the git folder's control files, and what Owlery takes its own judgment of the route by (#470, A1, A3; #2037 S17)", () => {
-    const places = ["/w/four/.git", ...["commondir", "gitdir", "config.worktree", "owlery-route-judgment.json"].map((name) => `${OWN}/${name}`), ...["hooks/pre-commit", "config", "info/attributes", "objects/info/alternates", "config.worktree", "commondir", "owlery-route-judgment.json"].map((name) => `/r/.git/${name}`)];
+    const places = ["/w/four/.git", ...["commondir", "gitdir", "config.worktree", "owlery-route-judgment.json"].map((name) => `${OWN}/${name}`), ...["hooks/pre-commit", "config", "info/attributes", "info/grafts", "objects/info/alternates", "config.worktree", "commondir", "owlery-route-judgment.json"].map((name) => `/r/.git/${name}`)];
     expect(places.filter((path) => !refusedToCrafter(path))).toEqual([]);
   });
 
@@ -441,7 +441,7 @@ describe("what stops a role session's start, and the folders its tools and comma
     const own = join(gitFolder, "worktrees", "asked-in");
     mkdirSync(own, { recursive: true });
     const refused = (...configured: string[]): string[] => {
-      const places = (files: string[]): string[] => commandPlaces({ role: "crafter", stage: "build" }, { worktree, gitFolder, gitDirectory: own, unread: [], configured: files.map((file) => ({ file, setting: null, whole: false })) }, () => "/run/scratch/1-a").commands.refuse;
+      const places = (files: string[]): string[] => commandPlaces({ role: "crafter", stage: "build" }, { worktree, gitFolder, gitDirectory: own, unread: [], configured: refusedSources(files.map((file) => ({ file, setting: null, whole: false })), { worktree, gitFolder }) }, () => "/run/scratch/1-a").commands.refuse;
       const before = places([]);
       expect(places(configured).slice(0, before.length)).toEqual(before);
       return places(configured).slice(before.length);
@@ -492,21 +492,33 @@ describe("what stops a role session's start, and the folders its tools and comma
   });
 
   it("refuses them a folder of hooks that git's configuration names whole, where it stands and where it does not, and no folder above a file that stands in its place, and not the git folder itself (S42 of #2086)", () => {
-    const { gitFolder } = configuredIn();
+    const { worktree, gitFolder } = configuredIn();
     mkdirSync(join(gitFolder, "ours"));
     writeFileSync(join(gitFolder, "a-file"), "");
     symlinkSync("ours", join(gitFolder, "led"));
-    const whole = (file: string): string[] => refusedSources([{ file: join(gitFolder, file), setting: "core.hookspath", whole: true }], [gitFolder]).map(({ place }) => place.slice(gitFolder.length + 1));
+    const whole = (file: string): string[] => refusedSources([{ file: join(gitFolder, file), setting: "core.hookspath", whole: true }], { worktree, gitFolder }).map(({ place }) => place.slice(gitFolder.length + 1));
     expect(["ours", "led", "none", "a-file", "."].map(whole)).toEqual([["ours"], ["led", "ours"], ["none"], ["a-file"], []]);
   });
 
+  it("gives a name that a shell fills in no place, nor one that git writes itself, while an included file of such a name keeps its own, and hands the commands' sandbox no entry with a letter it reads as any (S42 of #2086)", () => {
+    const { worktree, gitFolder, refused } = configuredIn();
+    for (const folder of ["refs", "tools[1]"]) mkdirSync(join(gitFolder, folder));
+    for (const file of ["packed-refs", "refs/tags", "tools[1]/clean", "st*r"]) writeFileSync(join(gitFolder, file), "");
+    const named = (setting: string | null, ...files: string[]): string[] => refusedSources(files.map((file) => ({ file: join(gitFolder, file), setting, whole: false })), { worktree, gitFolder }).map(({ place }) => place.slice(gitFolder.length + 1));
+    expect(named("alias.x", "*", "??", "[a-z]x", "*.lock", "$1", "$(date)", "`date`", "{a,b}", "new/*.log", "tools[1]/*")).toEqual([]);
+    expect(named("alias.x", "refs/tags", "refs/none", "refs", "logs/none", "objects/ab/c", "packed-refs", "packed-refs.lock", "lfs/tmp/x", "gc.log")).toEqual([]);
+    expect(named("alias.x", "refs.txt", "packed-refs-of-ours", "tools[1]/clean", "st*r")).toEqual(["refs.txt", "packed-refs-of-ours", "tools[1]/clean", "st*r"]);
+    for (const setting of [null, "include.path", "includeif.gitdir:/w/.path"]) expect(named(setting, "te[a]m", "refs/none"), String(setting)).toEqual(["te[a]m", "refs/none"]);
+    expect(refused(...["st*r", "wh?t", "tools[1]/clean", "team"].map((file) => join(gitFolder, file)))).toEqual(["tools[1]/clean", "team"].map((file) => join(gitFolder, file)));
+  });
+
   it("refuses a crafter's file tools each of those files in the worktree, in whatever spelling the call names it, and says which setting names it, while a file beside it is allowed (S42 of #2086)", () => {
-    const { worktree } = configuredIn();
+    const { worktree, gitFolder } = configuredIn();
     for (const folder of ["conf", "sub"]) mkdirSync(join(worktree, folder));
     writeFileSync(join(worktree, "conf", "team"), "");
     symlinkSync("conf", join(worktree, "led"));
     const named = (file: string, setting: string | null) => ({ file: join(worktree, file), setting, whole: false });
-    const places = refusedSources([named("conf/team", "include.path"), named("new/deep/sign", "gpg.program"), named("own.config", null)], [worktree]);
+    const places = refusedSources([named("conf/team", "include.path"), named("new/deep/sign", "gpg.program"), named("own.config", null)], { worktree, gitFolder });
     const answer = (path: string) => verdictOn({ role: "crafter", stage: "build" }, { action: "write", path }, worktree, worktree, places);
     const refused = (path: string, says: string) => ({ answer: "refuse", rule: "outside-worktree", reason: `Owlery lets the crafter write no file that git's configuration reads or starts, since git does either outside the sandbox, before any round reads the file. ${says}, and ${path} is there. Do not work around it: say in your report which step needed the write.` });
     const team = `The setting include.path names a file at or below ${join(worktree, "conf", "team")}`;

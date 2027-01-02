@@ -6,13 +6,14 @@
 // grants stand what stops a role session's start, and the folders its file
 // tools and its commands write in and are refused by its grant, which the
 // roles' subject (`daemon-role-sessions.ts#RoleSessionsSubject`) calls.
-import { lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { type PairKey, pairKey, type RoleStage } from "../shared/protocol-roles";
 import type { PermissionAction } from "./adapters/adapter";
 import { FRAME_FOLDER } from "./chain/record-names";
-import type { ConfiguredFile } from "./configured-files";
+import { type ConfiguredFile, INCLUDES } from "./configured-files";
 import { JUDGMENT_WAITS_FILE } from "./judgment-waits";
+import { orNull } from "./read-steps";
 
 /**
  * What a role may do at a stage: where its file tools may write, the
@@ -293,6 +294,15 @@ const MOST_LINKS = 40;
 /** The name refused in a folder that a way goes into and out of again. No file stands by it: the sandbox refuses a move of each folder above a refused place, so the folder stays where it is, and its files stay writable. */
 const HELD = ".owlery-holds-this-folder";
 
+/** What the sandbox of Claude Code reads in a place as any letters, so that an entry which holds one would refuse much more than that place. Brackets are a pattern to it too, and the name they spell as well: beside that name they match one letter in their place, so a file that stands at such a name is refused by it. */
+const ANY_LETTERS = /[*?]/u;
+
+/** What a shell fills in where a command runs: a pattern, a variable, the output of another command (`configured-files.ts#FILLED_IN_NAME`), or one of several texts. A name that holds one and does not stand is no file's name but what the shell makes a name of. */
+const FILLED_IN = /[*?[\]$`{]/u;
+
+/** What git and the programs that store a repository's large files write in its git folder as a session commits, branches or cleans: no program git starts stands there, while an alias can name one to show or remove it. */
+const WRITTEN_BY_GIT = /^(?:(?:objects|refs|logs|reftable|rr-cache|lfs|annex)(?:\/|$)|(?:packed-refs|shallow|gc\.log|gc\.pid)(?:\.(?:lock|new))?$)/u;
+
 /**
  * The places at which a command could put another file where git finds one at
  * `file`. Each link on the way is one, by its own name in the folder it really
@@ -304,9 +314,12 @@ const HELD = ".owlery-holds-this-folder";
  * The way is the system's: a `..` after a link goes up from where the link leads.
  * A folder that a `..` leaves is held by a name in it (`HELD`), since a command
  * could put a link in its place, and the way would go up from elsewhere. With
- * `whole`, what the way ends at is refused though it is a folder.
+ * `whole`, what the way ends at is refused though it is a folder. With
+ * `command`, the path comes from a value that a shell can read, as an alias or
+ * a filter does, so where the first name that does not stand, or one after it,
+ * is for the shell to fill in (`FILLED_IN`), it names no file.
  */
-function waysTo(file: string, whole: boolean): string[] {
+function waysTo(file: string, { whole, command }: { whole: boolean; command: boolean }): string[] {
   const names = (path: string): string[] => path.split(sep).filter((name) => name !== "" && name !== ".");
   const places: string[] = [];
   const left = names(file);
@@ -328,7 +341,7 @@ function waysTo(file: string, whole: boolean): string[] {
       else return [...places, place];
     } catch (error) {
       // No file can stand at a path longer than the system reads.
-      if ((error as NodeJS.ErrnoException).code !== "ENAMETOOLONG") places.push(place);
+      if ((error as NodeJS.ErrnoException).code !== "ENAMETOOLONG" && !(command && [name, ...left].some((part) => FILLED_IN.test(part)))) places.push(place);
       return places;
     }
   }
@@ -342,17 +355,51 @@ export interface ConfiguredPlace {
 }
 
 /**
- * The places of `waysTo` for each file of git's configuration that a session
- * could write, which are those in one of `folders`, each folder by its real
- * path. A place elsewhere, as in the person's home or the main checkout, is
- * left out, since no session of a role writes there, and so is the name that
- * would hold one of `folders` itself, which the places refused in any case hold.
+ * Gives a place by its path in the first of `folders` that holds it, or null
+ * where none does. A folder above it is told by the file the system has there
+ * and not by its path alone: macOS shows the person's volume below
+ * `/System/Volumes/Data` too, and the real path of a file there stays as it is.
  */
-export function refusedSources(files: readonly ConfiguredFile[], folders: readonly string[]): ConfiguredPlace[] {
+function inOneOf(folders: readonly string[]): (place: string) => string | null {
+  const seen = new Map<string, string | null>();
+  const isAt = (path: string): string | null => {
+    const known = seen.get(path);
+    if (known !== undefined) return known;
+    const is = orNull(() => statSync(path, { bigint: true }));
+    const now = is === null ? null : `${String(is.dev)}:${String(is.ino)}`;
+    seen.set(path, now);
+    return now;
+  };
+  return (place) => {
+    const named = folders.find((folder) => place.startsWith(`${folder}${sep}`));
+    if (named !== undefined) return place;
+    for (let above = dirname(place); dirname(above) !== above; above = dirname(above)) {
+      const is = isAt(above);
+      const folder = is === null ? undefined : folders.find((each) => isAt(each) === is);
+      if (folder !== undefined) return join(folder, relative(above, place));
+    }
+    return null;
+  };
+}
+
+/**
+ * The places of `waysTo` for each file of git's configuration that a session
+ * could write, which are those in the worktree or in the git folder, each of
+ * the two by its real path. A place elsewhere, as in the person's home or the
+ * main checkout, is left out, since no session of a role writes there. So is
+ * the name that would hold one of the two itself, which the places refused in
+ * any case hold, and a place that git writes itself (`WRITTEN_BY_GIT`), unless
+ * git's configuration is read from it.
+ */
+export function refusedSources(files: readonly ConfiguredFile[], { worktree, gitFolder }: { worktree: string; gitFolder: string }): ConfiguredPlace[] {
+  const folders = [worktree, gitFolder];
+  const within = inOneOf(folders);
   const found = new Map<string, ConfiguredPlace>();
   for (const { file, setting, whole } of files) {
-    for (const place of waysTo(file, whole)) {
-      if (found.has(place) || !folders.some((folder) => place.startsWith(`${folder}${sep}`)) || (basename(place) === HELD && folders.includes(dirname(place)))) continue;
+    const command = setting !== null && !INCLUDES.test(setting);
+    for (const way of waysTo(file, { whole, command })) {
+      const place = within(way);
+      if (place === null || found.has(place) || (basename(place) === HELD && folders.includes(dirname(place))) || (command && WRITTEN_BY_GIT.test(relative(gitFolder, place)))) continue;
       found.set(place, { place, setting });
     }
   }
@@ -373,7 +420,8 @@ export function refusedSources(files: readonly ConfiguredFile[], folders: readon
  * - A `.git` at any depth of the worktree: its own pointer, a submodule's,
  *   and one that would make a folder a repository.
  * - The git folder's `hooks`, `config`, `info/attributes` and
- *   `objects/info/alternates`, and its `modules` whole, which holds the
+ *   `objects/info/alternates`, its `info/grafts`, by which a later session would
+ *   read another history than the one made (`as-made.ts`), and its `modules` whole, which holds the
  *   submodules of the repository's own checkout and none of a linked
  *   worktree's.
  * - `OWN_CONTROL` of the git folder and of each worktree's git directory,
@@ -381,7 +429,8 @@ export function refusedSources(files: readonly ConfiguredFile[], folders: readon
  * - Each file of git's configuration, and each that it names, that stands or
  *   would stand in the worktree or the git folder, each link there on the way
  *   to such a file, and a name in each folder the way goes into and out of
- *   again (`refusedSources`).
+ *   again (`refusedSources`). One whose path below the two folders holds a
+ *   `*` or a `?` is left out (`ANY_LETTERS`).
  * - `SUBMODULE_CONTROL` of each submodule of the worktree, a nested one
  *   among them. The rest of a submodule's git directory is not refused, so a
  *   commit inside it is made.
@@ -389,32 +438,34 @@ export function refusedSources(files: readonly ConfiguredFile[], folders: readon
  * A move of a folder, a link to one and a commit write no such place, so a
  * command still brings in a submodule by them.
  */
-function gitControl(worktree: string, gitFolder: string, gitDirectory: string, configured: readonly ConfiguredFile[]): string[] {
+function gitControl(worktree: string, gitFolder: string, gitDirectory: string, configured: readonly ConfiguredPlace[]): string[] {
   const places = [
     join(worktree, ".git"),
     join(worktree, "**", ".git"),
-    ...["hooks", "config", "info/attributes", "objects/info/alternates", "modules", ...OWN_CONTROL].map((name) => join(gitFolder, name)),
+    ...["hooks", "config", "info/attributes", "info/grafts", "objects/info/alternates", "modules", ...OWN_CONTROL].map((name) => join(gitFolder, name)),
     ...OWN_CONTROL.map((name) => join(gitDirectory, name)),
     ...OWN_CONTROL.map((name) => join(gitFolder, "worktrees", "**", name)),
     ...SUBMODULE_CONTROL.map((name) => join(gitDirectory, "modules", "**", name)),
   ];
   const named = (place: string): boolean => places.includes(place) || (place.startsWith(join(gitFolder, "worktrees", sep)) && OWN_CONTROL.includes(basename(place)));
-  return [...places, ...refusedSources(configured, [worktree, gitFolder]).flatMap(({ place }) => (named(place) ? [] : [place]))];
+  const below = (place: string): string => relative(place.startsWith(`${worktree}${sep}`) ? worktree : gitFolder, place);
+  return [...places, ...configured.flatMap(({ place }) => (named(place) || ANY_LETTERS.test(below(place)) ? [] : [place]))];
 }
 
 /**
  * The places a role session's commands write in and are refused, by the
  * role's grant, from the worktree's real path, the repository's git folder,
  * the worktree's own git directory in it and the places the commands may not
- * read (`unread`), which it passes on whole for every role, and the files
- * git's configuration comes from, would include or names (`configured`), with the
+ * read (`unread`), which it passes on whole for every role, and the places of
+ * the files git's configuration comes from, would include or names
+ * (`configured`, as `refusedSources` gives them), with the
  * scratch folder `scratch` makes, which it calls only for a grant that names one. A grant that writes the worktree
  * writes it, the git folder, which a commit in a linked worktree writes, and
  * the scratch folder, and is refused what `gitControl` names in them.
  * A grant of the scratch folder writes it alone, and one of no folder writes
  * none; each of those is refused the worktree and the git folder.
  */
-export function commandPlaces(role: RoleStage, places: { worktree: string; gitFolder: string; gitDirectory: string; unread: string[]; configured: readonly ConfiguredFile[] }, scratch: () => string): { commands: CommandPlaces; scratch: string | null } {
+export function commandPlaces(role: RoleStage, places: { worktree: string; gitFolder: string; gitDirectory: string; unread: string[]; configured: readonly ConfiguredPlace[] }, scratch: () => string): { commands: CommandPlaces; scratch: string | null } {
   const { worktree, gitFolder, gitDirectory, unread, configured } = places;
   const { commands } = grantOf(role);
   if (commands === "nowhere") return { commands: { write: [], refuse: [worktree, gitFolder], unread }, scratch: null };

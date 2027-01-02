@@ -5,18 +5,19 @@
 // a repository as the daemon does, takes the folders the launch's settings give
 // (`src/daemon/adapters/claude.ts#claudeArgs`), and runs a shell command under
 // `/usr/bin/sandbox-exec` with a profile made of them as Claude Code makes its
-// own: a write is refused at a place and below it, and so is a move of a place
+// own: a write is refused at a place and below it, at each place that an entry
+// matches as a pattern (`launch-sandbox.ts`), and so is a move of a place
 // or of a folder above it. That Claude Code's profile does both was shown by
 // `pnpm run role:refusal:crafter:build`. A shell with no sandbox shows that each
 // command could write.
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { claudeArgs } from "../src/daemon/adapters/claude";
 import { gitDirectoryOf, gitFolderOf } from "../src/daemon/commit-reads";
 import { configurationSources } from "../src/daemon/git-hooks";
-import { commandPlaces } from "../src/daemon/role-grants";
+import { commandPlaces, refusedSources } from "../src/daemon/role-grants";
+import { commanded, profileOf } from "./launch-sandbox";
 import { git, temporaryRepository } from "./repositories";
 import { standIn } from "./stand-ins";
 import { world } from "./worlds";
@@ -37,21 +38,18 @@ const built = world(() => {
   return { base, repo, worktree };
 });
 
-/** A text as one of the profile's strings. */
-const text = (path: string): string => JSON.stringify(path);
-/** A place as the profile matches it, and each folder above it. A `**` of a pattern stands for any folders between, or none. */
-function matched(place: string): { itself: string; above: string[] } {
-  const plain = place.split("/**/")[0] ?? place;
-  const above: string[] = plain === place ? [] : [plain];
-  for (let at = dirname(plain); at !== "/"; at = dirname(at)) above.push(at);
-  const pattern = place.split("/**/").map((part) => part.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("/(.*/)?");
-  return { itself: plain === place ? `(subpath ${text(place)})` : `(regex ${text(`^${pattern}(/.*)?$`)})`, above };
+/** The folders above an entry of the launch's refused list, whose move Claude Code's sandbox refuses too: those above its first name that holds a pattern's letter, or above the name it is. */
+function foldersAbove(entry: string): string[] {
+  const names = entry.split("/");
+  const first = names.findIndex((name) => /[*?[\]]/u.test(name));
+  return names.slice(1, first === -1 ? -1 : first).map((_, at) => names.slice(0, at + 2).join("/"));
 }
 
-/** The profile of a launch: every write refused but below `allowWrite`, and refused at each place of `denyWrite`, with the move of each folder above one. */
-function profileOf({ allowWrite, denyWrite }: { allowWrite: string[]; denyWrite: string[] }): string {
-  const denied = denyWrite.map(matched);
-  return ["(version 1)", "(allow default)", "(deny file-write*)", `(allow file-write* (literal "/dev/null") ${allowWrite.map((folder) => `(subpath ${text(folder)})`).join(" ")})`, ...denied.map(({ itself }) => `(deny file-write* ${itself})`), `(deny file-write-unlink ${[...new Set(denied.flatMap(({ above }) => above))].map((folder) => `(literal ${text(folder)})`).join(" ")})`].join("\n");
+/** The profile of a launch's writes: every write refused but below `allowWrite`, and refused at each entry of `denyWrite`, which is read as one of a launch's refused reads is (`launch-sandbox.ts`), with the move of each folder above one. */
+function writesOf({ allowWrite, denyWrite }: { allowWrite: string[]; denyWrite: string[] }): string {
+  const filters = (kind: string, folders: string[]): string => folders.map((folder) => `(${kind} ${JSON.stringify(folder)})`).join(" ");
+  const refused = profileOf({ denyRead: denyWrite, allowRead: [] }).split("\n").filter((line) => line.startsWith("(deny file-read* ")).map((line) => line.replace("file-read*", "file-write*"));
+  return ["(version 1)", "(allow default)", "(deny file-write*)", `(allow file-write* (literal "/dev/null") ${filters("subpath", allowWrite)})`, ...refused, `(deny file-write-unlink ${filters("literal", [...new Set(denyWrite.flatMap(foldersAbove))])})`].join("\n");
 }
 
 /** A copy of the world with what the case lays out, and how a command of a crafter launched there ends. */
@@ -60,18 +58,18 @@ async function launched(lays: (on: { base: string; repo: string; worktree: strin
   const on = { ...made, common: join(made.repo, ".git") };
   lays(on);
   const { worktree, base } = on;
-  const configured = await configurationSources(worktree);
-  const { commands } = commandPlaces(CRAFTER, { worktree, gitFolder: await gitFolderOf(worktree), gitDirectory: await gitDirectoryOf(worktree), unread: [], configured }, () => join(base, "scratch"));
+  const gitFolder = await gitFolderOf(worktree);
+  const configured = refusedSources(await configurationSources(worktree, { ...process.env, HOME: base }), { worktree, gitFolder });
+  const { commands } = commandPlaces(CRAFTER, { worktree, gitFolder, gitDirectory: await gitDirectoryOf(worktree), unread: [], configured }, () => join(base, "scratch"));
   const args = claudeArgs(worktree, { bundleDir: join(base, "bundle"), agent: "owlery:crafter", model: null, rulesFile: join(base, "rules"), tools: ["Bash"], sandbox: { allowWrite: commands.write, denyWrite: commands.refuse, denyRead: [], allowRead: [] }, scratch: null });
   const { sandbox } = JSON.parse(args[args.indexOf("--settings") + 1] ?? "") as { sandbox: { filesystem: { allowWrite: string[]; denyWrite: string[] } } };
-  const profile = profileOf(sandbox.filesystem);
-  const env = { ...process.env, common: on.common, place: join(base, "scratch") };
+  const profile = writesOf(sandbox.filesystem);
+  const env = { ...(process.env as Record<string, string>), common: on.common, place: join(base, "scratch") };
   /** Whether the shell line went through in the worktree, under the sandbox or, where it says so, without one. */
   const went = (line: string, free = false): boolean => {
-    const [program, ...before] = free ? ["/bin/sh"] : ["/usr/bin/sandbox-exec", "-p", profile, "/bin/sh"];
-    const { status, stderr } = spawnSync(program as string, [...before, "-c", `set -e\n${line}`], { cwd: worktree, env, encoding: "utf8" });
-    if (status !== 0) expect(stderr, line).toContain("Operation not permitted");
-    return status === 0;
+    const { code, err } = commanded(free ? null : profile, worktree, env, `set -e\n${line}`);
+    if (code !== 0) expect(err, line).toContain("Operation not permitted");
+    return code === 0;
   };
   return { ...on, went };
 }
@@ -135,5 +133,57 @@ describe("a command of a crafter, under the launch's sandbox", () => {
     expect(went("rm scripts/smudge && echo more > scripts/smudge")).toBe(true);
     // Where `git-lfs` keeps what a commit stores, which does not stand before the first one.
     expect(went('mkdir "$common/objects-of-lfs"')).toBe(true);
+  });
+
+  // Each row is an alias that no program of git's reads as a path, and what a session could not do where its text is taken for one.
+  it.each([
+    ["a pattern over git's folder", "!du -sh .git/*"],
+    ["a pattern over the branches", "!ls .git/refs/heads/*"],
+    ["a pattern over the branches of a kind", "!cat .git/refs/heads/feat/*"],
+    ["a pattern with a letter for each", "!ls .git/objects/??"],
+    ["a pattern in brackets", "!ls .git/[a-z]*"],
+    ["a pattern over the locks", "!rm -f .git/*.lock"],
+    ["a pattern below a folder that does not stand yet", "!rm -rf .git/lfs/tmp/* .git/new/*.log"],
+    ["a file git writes", "!cat .git/refs/heads/feat/item .git/packed-refs .git/logs/refs/heads/feat/item"],
+    ["a file git writes, where it does not stand yet", "!rm -f .git/packed-refs.lock .git/refs/tags/x"],
+    ["a name that a shell fills in", "!rm -rf .git/new/$1 .git/refs/$(date)"],
+  ])("commits, tags, makes and deletes a branch and packs the refs where an alias names %s (S42)", async (_, alias) => {
+    const { went, worktree } = await launched(({ repo }) => git(repo, "config", "alias.x", alias));
+    expect(went("echo x > a.md && git add a.md && git commit --quiet -m work && git tag x && git branch feat/other && git pack-refs --all && git branch -D feat/other && git gc --quiet")).toBe(true);
+    expect(went('mkdir -p "$common/new/folder" "$common/lfs/tmp"')).toBe(true);
+    expect(git(worktree, "log", "-1", "--format=%s").trim()).toBe("work");
+  });
+
+  it("writes a program of its worktree that the configuration names by the worktree's full path, and none in git's folder that it names from the home (S42)", async () => {
+    const { went } = await launched(({ repo, common, worktree }) => {
+      writeFileSync(join(common, "tools", "clean"), "");
+      git(repo, "config", "filter.f.clean", `${worktree}/tools/own`);
+      git(repo, "config", "filter.g.clean", `~/${basename(repo)}/.git/tools/clean`);
+    });
+    expect(went("echo x > tools/own")).toBe(true);
+    expect(went('echo x >> "$common/tools/clean"')).toBe(false);
+    expect(went('echo x >> "$common/tools/clean"', true)).toBe(true);
+  });
+
+  // macOS shows the person's volume by two paths, and the real path of a file below the second stays as it is.
+  it("writes no file that the configuration names by the other path of the person's volume, whether or not it stands (S13, S42)", async () => {
+    const { went } = await launched(({ repo, common }) => {
+      const other = join("/System/Volumes/Data", common);
+      expect(existsSync(other)).toBe(true);
+      writeFileSync(join(common, "tools", "clean"), "");
+      for (const [key, file] of [["filter.f.clean", "tools/clean"], ["gpg.program", "tools/new/sign"], ["include.path", "team"]]) git(repo, "config", key as string, join(other, file as string));
+    });
+    for (const file of ["tools/clean", "tools/new/sign", "team"]) {
+      const line = `mkdir -p "$(dirname "$common/${file}")" && echo x >> "$common/${file}"`;
+      expect(went(line), file).toBe(false);
+      expect(went(line, true), file).toBe(true);
+    }
+  });
+
+  it("writes no grafts, so no later session reads another history than the one it made (S54)", async () => {
+    const { went } = await launched(() => undefined);
+    const line = 'mkdir -p "$common/info" && git rev-parse HEAD > "$common/info/grafts"';
+    expect(went(line)).toBe(false);
+    expect(went(line, true)).toBe(true);
   });
 });
