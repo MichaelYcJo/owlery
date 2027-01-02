@@ -43,6 +43,8 @@ flowchart TD
     names["A dialog names the sessions that run, which end, and those that wait for the machine"]
     asks["You press Restart or Quit, and Owlery asks its background process to stop"]
     hears{"Does the process answer?"}
+    stands["After 15 seconds the dialog says that the process did not stop and can still stop by itself within eleven minutes. Where it does not, or where the Mac gives no list of what it had started, an agent can go on with no window that shows it. A restart of the Mac ends them all"]
+    then{"What do you do?"}
     known{"Can Owlery tell which process it is?"}
     untold["The dialog says that Owlery cannot tell which process it is and ended nothing. You try again, or restart the Mac"]
     offer["The dialog says that the process does not answer, names it, and offers to end it by force"]
@@ -61,7 +63,8 @@ flowchart TD
     menu --> names
     names --> asks
     asks --> hears
-    hears -->|"Yes, and it stops"| entry
+    hears -->|"Yes, and it stops, or it has ended since your last press"| entry
+    hears -->|"Yes, and it does not stop"| stands
     hears -->|"No"| known
     known -->|"No"| untold
     known -->|"Yes"| offer
@@ -74,6 +77,9 @@ flowchart TD
     nothing2 --> what
     what -->|"Press again once the Mac is less busy"| force
     what -->|"Restart the Mac"| reboot
+    stands --> then
+    then -->|"Press Restart or Quit again later"| asks
+    then -->|"Restart the Mac"| reboot
     ended --> entry
     entry -->|"Restart Daemon…"| anew
     entry -->|"Quit Owlery Completely…"| quits
