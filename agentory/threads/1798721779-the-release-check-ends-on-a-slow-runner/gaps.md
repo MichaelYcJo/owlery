@@ -62,7 +62,8 @@ closure: ran `agentic gate` at `aa922a7097bfbbfab5442f63ec8484d37dd87545`: exit 
 unverified: 8
 item: The broad gate over phase 5's tree: the whole suite, the repository-wide lint and the typecheck
 answerer: the broad run: the whole suite, the repository-wide lint and the typecheck
-state: open
+state: closed
+closure: ran `agentic gate` at `fe390ce2120bc278d812722ed90fc9a1e3bb12be`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
