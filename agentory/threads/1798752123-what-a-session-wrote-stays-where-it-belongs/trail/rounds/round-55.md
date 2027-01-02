@@ -1,10 +1,10 @@
-# Review round 42: 1798752123-what-a-session-wrote-stays-where-it-belongs
+# Review round 55: 1798752123-what-a-session-wrote-stays-where-it-belongs
 
 ```aicd
 target: 05379c4865323764df716789b6b5f33f836c0b50, fixes c31df3834..05379c4865323764df716789b6b5f33f836c0b50
 ```
 
-The five closes of round 41 hold. One finding is new: a defect that came with the signs, which round 41 missed and no fix introduced. An unseen character is written here as its code point. `<scratch>` in this record is the round's scratch folder.
+The five closes of round 54 hold. One finding is new: a defect that came with the signs, which round 54 missed and no fix introduced. An unseen character is written here as its code point. `<scratch>` in this record is the round's scratch folder.
 
 ## Findings
 
@@ -15,7 +15,7 @@ severity: must
 kind: promise not shown
 location: `apps/desktop/src/renderer/diff-editor.ts:553`, `apps/desktop/src/renderer/unseen-signs.ts:195`, `apps/desktop/test/unseen-edits.test.ts`
 evidence: executed `node scripts/test-in-electron.mjs test/test_tmp_42.test.ts -t stall` in `apps/desktop` of a clone at the target, of one at `f6624b654` and of one with the base's `src`; read `apps/desktop/node_modules/@codemirror/view/dist/index.js:4390`
-recurs: round-41#3
+recurs: round-54#3
 ```
 
 Why it matters: text disappears though the person only selected it, and a save writes the loss. S37 says "A save changes nothing that was not typed". The base does not do this. The loss stays small: it is on the screen, and ⌘Z brings the text back.
@@ -32,7 +32,7 @@ Each row came out the same in three runs of three. With `#` in the place of the 
 
 What produces it is in CodeMirror. Where a selection goes over a line break and ends in a line with a widget, it takes any change it reads within 50 ms of a typed letter for that letter typed over the selection (`insertingTextAt`). A move of the selection counts as such a change. Keys that waited behind a busy window are handled back to back, so they fall inside the 50 ms. Before this work no line of the file being edited held a widget. The same mistake took a deletion and an Enter for the last letter where the probes sent them within 50 ms.
 
-The place is in `drawEditable`, as the third finding of round 41 was. The paths into it are a key and a press of the mouse, which the snippet both covers, and a composition, whose text comes with no key of its own after it.
+The place is in `drawEditable`, as the third finding of round 54 was. The paths into it are a key and a press of the mouse, which the snippet both covers, and a composition, whose text comes with no key of its own after it.
 
 The snippet forgets the letter at the next key or press, before the page acts on it. The letter's own event comes after its key and sets it again, so typing over such a selection still works. With the snippet all rows of the table match the base, and `unseen-edits.test.ts` and `file-edit.test.ts` pass (6 and 26 cases). It writes one field of the editor that its types do not give, so the case below is what holds it over an update of the package. The case below was red at the target and green with the snippet.
 
@@ -74,27 +74,27 @@ answer: The observer and the case stand as the round gives them. `unseen-edits.t
 ## Confirmations
 
 ```aicd
-confirms: round-41#1
+confirms: round-54#1
 ```
-What holds: Backspace, Delete and each arrow at a sign take the sign alone, also for `U+200D`, `U+200C`, `U+FE0F` and `U+034F`. I ran the probe `keys` of round 41 again: of its 430 presses over the characters of the finding none fails, and the Hebrew line it had left is right too. Control and H or D, which the close says were read and not pressed, are among the 1080 other presses and take the sign alone.
+What holds: Backspace, Delete and each arrow at a sign take the sign alone, also for `U+200D`, `U+200C`, `U+FE0F` and `U+034F`. I ran the probe `keys` of round 54 again: of its 430 presses over the characters of the finding none fails, and the Hebrew line it had left is right too. Control and H or D, which the close says were read and not pressed, are among the 1080 other presses and take the sign alone.
 
 ```aicd
-confirms: round-41#2
+confirms: round-54#2
 ```
 What holds: Option with the left arrow, Option and Backspace, and Control and K go on past a sign. The build deletes the sign alone by Option and Backspace, where the finding's snippet took the word with it. That is what a person expects, since the page does the same at any mark that is no letter. After `foo.` Option and Backspace takes the full stop and leaves `foo`, and after `foo` with a sign it takes the sign and leaves `foo`. Option with each arrow and Option and Delete also stop at the same places for the two. The person sees the sign go, and the next press takes the word.
 
 ```aicd
-confirms: round-41#3
+confirms: round-54#3
 ```
 What holds: each of the twelve rows with a sign of the probe `typed over a selection` has the text in its place, the Korean ones too. Of 880 edits of a selection six differ, each the empty line at the file's end that is #2288's. Finding 1 above is another way to lose a selection, which stood at `f6624b654` already.
 
 ```aicd
-confirms: round-41#4
+confirms: round-54#4
 ```
 What holds: the refusal under the commit bar and the one in the comment field each drew one sign in the built app. The lines are `apps/desktop/src/renderer/commit-bar.ts:49` and the four of `line-comments.ts`.
 
 ```aicd
-confirms: round-41#5
+confirms: round-54#5
 ```
 What holds: I took three calls out, one at a time, in `workflow-edit.ts`, `file-edit.ts` and `files-view.ts`, and a case of `unseen-signs.test.ts` was red each time. The two calls with no case are right as read and stand as they are. `diff-view.ts:296` wraps the sentence on a comment's place, and `finding-view.ts:98` the one on an editor that did not open. Both call the function the other sentences call, with the same argument, so what a case would hold is that one call is still there.
 
@@ -116,7 +116,7 @@ The candidates: `node apps/desktop/scripts/case-candidates.mjs --new origin/rele
 - `:183` holds that two joined runs stay two signs while the caret is between them.
 - `:195` holds Enter over a selection before a sign.
 
-The sixth, `unreached export apps/desktop/test/screenshots.ts:13 VIEWS`, stands as round 41 has it.
+The sixth, `unreached export apps/desktop/test/screenshots.ts:13 VIEWS`, stands as round 54 has it.
 
 Cases that drive another program:
 
@@ -146,13 +146,13 @@ Cases that drive another program:
 
 ## Probes
 
-Each ran in `apps/desktop` of a clone at the target in `<scratch>`, in the built app with `OWLERY_BACKGROUND=1`, one run at a time. `test_tmp_signs` and `test_tmp_more` are round 41's.
+Each ran in `apps/desktop` of a clone at the target in `<scratch>`, in the built app with `OWLERY_BACKGROUND=1`, one run at a time. `test_tmp_signs` and `test_tmp_more` are round 54's.
 
 | Command | Result |
 |---|---|
 | `node scripts/test-in-electron.mjs test/test_tmp_signs.test.ts` | 1080 presses, 880 edits of a selection, 396 insertions, and the mouse, copy, cut, drag and save. What differs: the six of #2288, Up and Down by the sign's width, and keys at a line's end or before an emoji that do what the page does there |
 | the same with `PROBE_TEXTS=more` | 430 presses, 1176 edits of a selection and 473 insertions, and no failure but Up and Down |
-| `node scripts/test-in-electron.mjs test/test_tmp_more.test.ts` | the rows of findings 1 to 4 of round 41 come out right. A key in one line of 1 MB took 2 to 4 ms with no sign and 6 to 10 ms with 250,000, where round 41 had 37 and 85 |
+| `node scripts/test-in-electron.mjs test/test_tmp_more.test.ts` | the rows of findings 1 to 4 of round 54 come out right. A key in one line of 1 MB took 2 to 4 ms with no sign and 6 to 10 ms with 250,000, where round 54 had 37 and 85 |
 | `node scripts/test-in-electron.mjs test/test_tmp_42.test.ts -t stall` (keys while the page is busy) | `at the base:` nothing lost, `at the target:` the rows of finding 1, and the same at `f6624b654`. With the snippet of finding 1, nothing lost |
 | `node scripts/test-in-electron.mjs test/unseen-edits.test.ts` with the case of finding 1 | red at the target, in the wait for the selection. With the snippet 7 of 7 passed |
 | `node scripts/test-in-electron.mjs test/test_tmp_42.test.ts -t sequences` | 120 random runs of 14 keys. Six differ from the line with `#`, each with keys less than 30 ms apart, and with 80 ms between the keys each is right |
