@@ -102,7 +102,8 @@ closure: ran `pnpm run screenshots` at `d273ea892836d8a48e48a66ff90f530fc90c3916
 unverified: 13
 item: A session of Claude Code reads a replaced commit as it was made (S54): the changed case of `apps/desktop/test/role-session-git.test.ts`
 answerer: before the preflight: the orchestrator, by *Orchestrator: the runs on the real path* of skills/implement/before-the-preflight.md, with `pnpm run role:git` in apps/desktop, 10 minutes, as the *Verified by* cell of phase 12 states its stages and its limits
-state: open
+state: closed
+closure: ran `pnpm run role:git` at `8e7d68543`: exit 0 in 14 s, and the session's git read the replaced commit as it was made
 ```
 
 ```aicd
