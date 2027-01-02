@@ -92,6 +92,7 @@ Limits of a login shell that phases 1 and 8 leave:
 
 - A program in a shell file that ignores SIGTERM and never ends goes on after the lookup, one more at each ask, where SIGTERM ends the shell, as it does ksh and fish. In tcsh and csh so does one started with `&`. `deferred 2027-01-01, nothing owed`.
 - No run met a real disk or network folder that does not answer, since that takes a network folder mounted with an administrator's rights whose server goes away. The case of S42 and S43 and a run of phase 8 simulate it: the signals reach nothing there. Whether macOS then keeps the shell as the case does, and lets it go once the folder is ejected, stays unverified. `deferred 2027-01-01, nothing owed`.
+- Where a shell that was given up had answered whole and its `claude` is refused in a worktree, a new path for `claude` is read only once that shell has ended, and the refusal does not say so. `deferred 2027-01-02, nothing owed`.
 - The lookup of `claude` and the read of the `PATH` each start a shell where both begin before the first of the two is given up, so two may stand on such a folder. A daemon started anew holds no record of a shell an earlier one gave up, and starts one more at each of the two. `deferred 2027-01-01, nothing owed`.
 - A Claude Code pane, a setup's pane and a ready worktree's setup hand their line to the login shell whether or not a shell that was given up stands, and wait in it as a terminal would. `deferred 2027-01-01, nothing owed`.
 
