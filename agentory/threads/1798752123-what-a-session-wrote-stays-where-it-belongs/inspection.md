@@ -1,45 +1,43 @@
 # Inspection: 1798752123-what-a-session-wrote-stays-where-it-belongs
 
-The tables are the audit of phase 8 (#2163, first part) and phase 11 (#2075). Phases 1 and 2 (#2201), phase 7 (#2107) and phase 3 (#2086, first part) were audited by the earlier blocks below and merged on their own. `D` stands for `apps/desktop/src/daemon`, `R` for `apps/desktop/src/renderer`, and `T <files>` for `node scripts/test-in-electron.mjs <files> --bail 1` in `apps/desktop`, each file below `test/`. `M <file>` stands for `agentic mutate <file>`, with one `--replace` for each break and `--tests` as the row gives it. The commands ran in a clone of the repository. Those on `machine-paths.ts` and `index.html` ran at 719bedf66, or at 38ce6e284, which only records follow. The others ran at 3374456ba, and no later commit changed a file they break or the cases they name.
+The tables are the audit of phase 4 (#2086, second part) and phase 10 (#2088). The phases before them were audited by the earlier blocks below and merged on their own. `D` stands for `apps/desktop/src/daemon`, and `T <files>` for `node scripts/test-in-electron.mjs <files> --bail 1` in `apps/desktop`, each file below `test/`. `M <file>` stands for `agentic mutate <file>`, with one `--replace` for each break and `--tests` as the row gives it. The commands ran at 9d75e8cce in a clone of the repository, with the system's git 2.54.0.
 
 ## Claims re-run
 
 | Claim | Source | Command | Result |
 |---|---|---|---|
-| Each part of the rule on the machine's folders has a case: the other spelling of the data disk, the project's name of Claude Code, the longest folder first, a path of an address, and the lines the head holds | `trail/phases/phase-8.md`, commit b53f57612 | `M D/machine-paths.ts`, 5 breaks, `T machine-paths.test.ts` | holds: 5 red |
-| The home gives way beside a Korean or Japanese word and before the signs of a sentence, and a checkout ends as it did | commits bc3f01197 and 69144aaa2, `trail/rounds/round-57.md` | the same file and cases, 4 breaks: the old end, no beginning after a word of another script, the home's end given to a checkout, and any letter taken as what parts a path | holds: 4 red |
-| The same through a real commit | `changelog.md:62` to `changelog.md:85` | a probe through `writeRecord`, `commitPaths` and `commitSwept`, whose texts put the home before a Korean particle, in a Korean sentence and before signs | holds: every text was committed with `~`. At 3374456ba the home before a particle had stayed, which bc3f01197 repairs |
-| The look over the records reads the records root alone, tells a text from bytes, writes a new blob and keeps the head's lines | `trail/phases/phase-8.md` | `M D/respelled-records.ts`, 4 breaks, `T respelled-records.test.ts` | holds: 4 red |
-| The look reads a file git's attributes call binary | `trail/rounds/round-51.md` finding 1 | the same file and cases, `"-a"` of the `git grep` to `"-I"` | holds: red. The cases pass with `"-a"` only taken out, which the close does not claim |
-| The commit after a writing stage takes the whole directory, a commit of named paths and a kept change are written without the folders too | `trail/phases/phase-8.md` | `M D/stage-commit.ts`, 3 breaks, and `M D/worktree-stands.ts` with its `respellNamed` taken out, `T respelled-records.test.ts` | holds: 4 red |
-| A record whose change fails halfway holds the text that stood, and a file with a second name is not written in place | commit e68aaf88f | `M D/record-writer.ts`, 2 breaks, `T record-writer.test.ts` | holds: 2 red |
-| The settle's judgment, the record of an issue and the record of a command left running hold no folder of the machine | `trail/phases/phase-8.md`, commit 984ec5d8c | `M` on `D/release-settle-worktree.ts`, `D/issue-record.ts` (2 breaks) and `D/chain-command-left.ts`, `T` with `release-settle-worktree.test.ts`, `issue-record.test.ts` and `machine-paths-commit.test.ts` | holds: 4 red |
-| S26 is red without the change | `trail/phases/phase-8.md` | `agentic red` with `D` from 23cbe4525, `T chain-machine-paths.test.ts -t S26` | holds: 6 of 6 cases red |
-| A record's reader and the inspection's binding read what the agent wrote | `trail/phases/phase-8.md` | `T machine-paths-readers.test.ts respelled-records.test.ts` at 38ce6e284 | holds: 19 passed |
-| The cases of the signs are red without the change, but the one of the copy | `trail/phases/phase-11.md` | `agentic red` with `R` from 23cbe4525, `T unseen-signs.test.ts -t S3` | holds |
-| Each part of the signs fails its case once it is taken out | commit 2b1771dcf | `M R/unseen-signs.ts` (2 breaks), `M R/diff-editor.ts` and `M R/index.html`, `T unseen-signs.test.ts` | holds: 4 red |
-| An edit at a sign takes the sign alone, and a selection is replaced whole | `trail/rounds/round-55.md` finding 1, commits e0b7e9daa and 90acbd9ad | `M R/unseen-signs.ts`, 5 breaks, `T unseen-edits.test.ts` | holds: 5 red, each in its own case |
-| The Files tab saves the text the person typed and sees | `changelog.md:87` to `changelog.md:100` | a probe in the built app: 15 sequences of keys at 5 kinds of sign, each against the same line with `#` in the sign's place, a double click with typing, and a text the page inserts | holds: no character was lost, and each saved file is the text on the screen |
+| A restore names each hook that runs, and git runs the main checkout's hooks and no others as it makes the folder | `trail/phases/phase-4.md`, `trail/rounds/round-61.md` finding 1, `changelog.md` on #2086 | a probe through `readArchive`, `keepInStore`, `removeArchived`, `planRestore` and `restoreFromStore`, with the hooks, a filter or a monitor of files named in nine ways | does not hold where `core.hooksPath` is the full path of a folder in the removed worktree: the plan named no hook, and the branch's `post-checkout`, `post-index-change` and `reference-transaction` ran. In the other eight ways what ran is what the plan named, and the one filter that ran was the main checkout's |
+| The same, with the path written as an install script in the worktree writes it, `git config core.hooksPath "$(git rev-parse --show-toplevel)/.githooks"` | the same | the same probe | does not hold: the plan named no hook, and the branch's `post-checkout` ran in the new worktree |
+| The same, where a hook file of the main checkout's `.git/hooks` is a link into the removed worktree | the same | the same probe | does not hold: the plan named no hook, and the branch's file ran |
+| An archive runs nothing of the worktree | `trail/phases/phase-4.md` | the first probe, in its nine ways | holds: nothing ran at an archive or at a plan |
+| The list of the hooks of a making has a case | `trail/phases/phase-4.md` | `M D/git-hooks.ts`, `post-index-change` taken out of `MAKING_HOOKS`, `T worktree-archive.test.ts -t "each hook that runs"` | holds: red |
+| A hook of a making starts without the settings Owlery hands git, so an installer does not call itself | `trail/rounds/round-62.md` finding 1 | `M D/git-programs.ts`, the step taken out of the scripts, `T worktree-making.test.ts -t "run once at a creation"` | holds: red |
+| A change the index hides is named and kept | `trail/phases/phase-4.md` | `M D/index-copy.ts`, 2 breaks, `T index-copy.test.ts -t "index has git pass over"` | holds: 2 red |
+| The same in a checkout of a part of the tree, with a sparse index and without one | `changelog.md` on #2086 | a probe through `readLoss`, an archive and a restore, with a flagged file and a file outside the part, both changed | holds: both were named and both came back |
+| A fold, a block of one matter with another, a name with a capital and the sections under a heading give way | `trail/phases/phase-10.md`, `trail/rounds/round-58.md` and `round-59.md` | `M D/withheld-findings.ts`, 4 breaks, `T withheld-findings.test.ts` | holds: 4 red |
+| The changelog and the record of decisions reach a public text told | `trail/rounds/round-59.md` finding 1 | `M D/public-records.ts`, 2 breaks, `T public-records.test.ts` | holds: 2 red |
+| Both prompts ask for grounds that name neither what a finding exposes nor how | `trail/phases/phase-10.md` | `M` on `D/chain/settlement.ts` and `D/chain/should-weighing.ts`, the clause taken out, `T` with `chain-settlement.test.ts` and `should-weighing.test.ts` | holds: 2 red |
+| The fixes of round 60 are taken out whole | `trail/rounds/round-64.md` | `git diff 14274ba8a^ 477578c8f` | holds: it prints nothing |
 
 ## The change against the issue
 
 | Item of the issue | Read against | Result |
 |---|---|---|
-| #2163 *Done when* 1: no path under the home, a worktree or Owlery's own folders reaches a commit of the records Owlery makes | `D/machine-paths.ts`, `D/respelled-records.ts`, `D/stage-commit.ts` `commitSwept`, `D/worktree-stands.ts` `commitPaths`, `D/release-settle-worktree.ts` and each other place of `D` that commits a record | holds for the commits Owlery makes. What a crafter commits itself is phase 9's, and the pull request says `Part of #2163`. The spellings that stay are named in `changelog.md:76` to `changelog.md:85` and `gaps.md` |
-| #2163 *Done when* 2: no reader of a record and no binding of the inspection reads another thing | `apps/desktop/test/machine-paths-readers.test.ts` and `apps/desktop/test/machine-paths-commit.test.ts`, and the order of writing, hashing and committing in `D` | holds |
-| #2075 *Done when* 1: a sign with the code at each such character in both tabs, and a copy is the file's text | `R/unseen-signs.ts`, `R/diff-editor.ts`, `R/diff-view.ts` and `R/file-tree.ts` | holds: the sign is drawn over the character and the text of the editor stays the file's |
-| #2075 *Done when* 2: emoji and scripts that join letters stay readable, by #2044's rule | `apps/desktop/src/shared/unseen-text.ts`, which the dialogs and the two tabs share | holds |
-| #2075 *Done when* 3: a case in the built app, red without the change | `apps/desktop/test/unseen-signs.test.ts` | holds |
-| The release note | `changelog.md:62` to `changelog.md:100`, against HEAD and both issues | holds. The sections before them are as they were |
-| The documents | both editions of `docs/architecture.md` (lines 476 and 482 to 484), `docs/design.md` (lines 512, 513 and 729 to 731), `docs/aicd.md` (line 107) and `docs/product.md` (line 78), and the three texts of `apps/desktop/role-bundle` | holds: each says what the code does, and the two editions agree |
-| The merges of the base and of phase 11 | ef8d1a1fc, 73efe50bb, 1a070ab0e and 38ce6e284 | holds: the resolutions touch two imports of `D/release-settle-worktree.ts` and records, and both sides' changes stand |
-| The commit after the broad run | 719bedf66 | holds: it changes `changelog.md`, `gaps.md` and `trail/gate.md` alone, and its sentence on a word that ends in a digit is what the rule does |
+| #2086 *Done when* 1, at a restore: no program a stage wrote runs before it was read, or the person is told by name what is about to run | `D/git-hooks.ts#hooksOf`, `D/hook-stands.ts#hooksNamed` and `D/worktree-archive.ts#planRestore` | does not hold: a hooks folder in the removed worktree does not stand when the plan is read, so the dialog names nothing, and it stands once git wrote the branch's files, so its hooks run |
+| #2086 *Done when* 1, at an archive and a deletion | `D/worktree-archive.ts#contentOf`, `D/worktree-loss.ts` and `D/index-copy.ts` | holds. The person's own commit, save and push are later phases', and the pull request says `Part of #2086` |
+| #2086 *Done when* 2: the person's own hooks still check the commit and the push they make | `D/git-hooks.ts#withHooksOf`, which the making alone asks | holds: the change touches no commit and no push |
+| #2086 *Done when* 3: a case holds each act | `apps/desktop/test/worktree-archive.test.ts`, `submodule-loss.test.ts`, `worktree-making.test.ts` and `archive-dialogs.test.ts` | holds for the acts of this part, but for the form of the first row, which has no case |
+| #2088 *Done when* 1: the body names such a finding without what it exposes or how, and the person reads it whole in Owlery | `D/withheld-findings.ts`, `D/public-records.ts`, `D/github.ts#bodyRecords`, `D/path-section.ts` and `D/settle.ts` | holds where a text names the finding as its records do. The comment on the issue and `gaps.md` name the spellings that pass, and the issue stays open |
+| #2088 *Done when* 2: the orchestrator is told so where it writes the grounds | `D/chain/put-off-costs.ts#GROUNDS_KEEP`, both prompts and `apps/desktop/role-bundle/agents/orchestrator.md` | holds |
+| #2088 *Done when* 3: a case holds each of the two | `apps/desktop/test/public-records.test.ts`, `chain-settlement.test.ts` and `should-weighing.test.ts` | holds |
+| The release note | `changelog.md`, against HEAD and the issues | does not hold in two sections. That on #2086 says that the dialog names the hooks git runs and that git runs the main checkout's hooks and no others. That on #2107 tells of the worktree, the stashes and the filter that #2301 replaced |
+| The documents | both editions of `docs/architecture.md` and of `docs/design.md`, `scripts/suite-reads.mjs` | does not hold in `docs/architecture.md:173` and its twin: "The dialog of an archive's restore names each hook that runs". The other sentences hold |
 
 ## Notes
 
 | Record | What HEAD or the issue gives |
 |---|---|
-| `routing.md` *Why this way*, which reads the mode for release 0.25.0 | #2163 and #2075 stand in the milestone of release 0.24.1 |
+| `user-flow.md`, "Git makes the folder and runs the hooks the dialog named" | In the form of the first row above git runs hooks the dialog did not name |
 
 ```aicd
 target: 489b85d9bce6c4cf6aee9f7e91cbf87ec620c12f against ab20ec7acd3c0b319c106ef379356972eb0c2492
@@ -69,4 +67,9 @@ Verdict: cleared
 ```aicd
 target: 719bedf6666921c2839d33cdb1524d6a317db71f against f1585f8ac1df4d6430625aa66f82891793cf93e6
 Verdict: cleared
+```
+
+```aicd
+target: 9d75e8cce2bb2f478993afeeb2dec2eb12c01a19 against dc6928846fe08b77302ff4f584cd4e1cb9d5625b
+Verdict: withheld reason: no broad run at HEAD, since no gate passed at 9d75e8cce and the newest run of trail/gate.md names 38ce6e284, which HEAD does not descend from; #2086 Done when 1 is not met at a restore, where core.hooksPath holds the full path of a folder in the removed worktree: hook-stands.ts#hooksNamed finds no file and the dialog names no hook, git-hooks.ts#hooksOf hands git that folder, and the branch's hooks in it run, which contradicts docs/architecture.md:173 and its Korean twin and the two bullets of changelog.md on #2086 that say the dialog names the hooks git runs and that git runs the main checkout's hooks and no others; the same happens, more rarely, where a hook file of the main checkout's .git/hooks is a link into the removed worktree, which gaps.md does not name; changelog.md:32 to changelog.md:42, the section on #2107, says that the agent works in a worktree, can read the stashes and gets a filter's filled file, and commit-repository.ts of #2301 gives it a repository of one commit with no stash and no filter run
 ```
