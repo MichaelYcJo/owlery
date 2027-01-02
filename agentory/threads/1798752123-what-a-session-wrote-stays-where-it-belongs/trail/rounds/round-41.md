@@ -87,6 +87,12 @@ const ONE_CHARACTER = new Map<Command | undefined, Command>([
 export const keysAtSigns: KeyBinding[] = standardKeymap.filter(({ run }) => ONE_CHARACTER.has(run)).map(({ key, mac, run, shift }) => ({ key, mac, run: ONE_CHARACTER.get(run), shift: ONE_CHARACTER.get(shift) }));
 ```
 
+```aicd
+verdict: fixed 9ba205ca8
+answer: The snippet was not taken: it mends the keys it lists, and findings 2 and 3 each add to the list. One handler of the page's `beforeinput` now decides every edit at a sign, by what the edit does and not by its key, so a menu's edit meets it too. `deletedTo` gives the end of a deletion, `editsAtSigns` holds the handler and the steps of the caret, and a character at a sign is the sign alone. The fix stands in `e0b7e9daa` to `9435ce004`. What the replaced `keysAtSigns` handled: a step by one character over a sign, with the arrows, Control and B or F, and with Shift, is kept and held by the cases "passes and deletes the sign alone" and "passes a sign between letters that run from right to left" of `apps/desktop/test/unseen-edits.test.ts`; Backspace and Delete, with Shift and with Control and H or D, are kept through `beforeinput`, held by "passes and deletes the sign alone" for the two keys, and Control and H or D were read and not pressed; a selection let go by an arrow, and one deleted at a sign, are kept, held by the same case and by "puts what is typed or composed over a selection". Dropped: the editor's own step where a sign stands on the far side of the caret only, since the page steps right there, as the 1080 and 430 presses of the round's probe `keys` showed. The same probes over the fix leave no failure of this finding, and the Hebrew one is gone. What they still print where the form differs from the probe's wish: Option and Delete at a sign before an emoji takes the sign alone, and Option and the right arrow at a line's end goes on past the break, as the page does. Each key reads the part of the line that is drawn, which ends what a key cost in a line of a megabyte: `unseenRuns` takes a part of a text, held by two cases of `apps/desktop/test/unseen-text.test.ts`, which count the length read, and by the case of a line drawn in parts of `apps/desktop/test/unseen-signs.test.ts`. Mutants that survived and their end: of the edits, `insertLineBreak` taken out is red on "starts a line at Enter", Control, Option and B on "goes on past a sign by the keys that take a word", the key of the map of signs on "keeps two signs that a deletion brings together", and a word's rule that reached a whole line on the deletion to a line's end, each in a later run; the code of `insertParagraph`, `isComposing`, a handler of `compositionstart`, the direction of the line, Control, Option and F, Option and the right arrow and a guard against a second sign survived because nothing needed it, and is gone; of `unseenRuns`, the skin tone is red on the case of random parts, a reading of whole pairs of surrogates is gone, and `step *= 2` as `step += 0` is equivalent, since the same runs come out and only slower. Cases that drive another program: `apps/desktop/test/unseen-edits.test.ts` "passes and deletes the sign alone": the keys at `:119` to `:140` stand on the file taking typing and on the text the keys before them left, shown reached by the waits of `edits` at `:86` and `:87` and of `holds` from `:120` to `:141`; the next round's write of the file stands on the save answered, by the wait of `saved` at `:94`; `apps/desktop/test/unseen-edits.test.ts` "passes a sign between letters that run from right to left": the keys stand on the same, shown reached by `:87`, `:149` and `:151`; none in `apps/desktop/test/unseen-text.test.ts`: it calls the functions alone
+location: `apps/desktop/src/renderer/unseen-signs.ts`, `apps/desktop/src/shared/unseen-text.ts`, `apps/desktop/src/renderer/diff-editor.ts`, `apps/desktop/test/unseen-edits.test.ts`, `apps/desktop/test/unseen-text.test.ts`, `apps/desktop/test/unseen-signs.test.ts`, `docs/design.md`, `docs/design.ko.md`
+```
+
 ### 2. In a file being edited, Option+Left and Option+Backspace after some signs do nothing however often they are pressed, and Ctrl+K stops at a sign
 
 ```aicd
@@ -134,6 +140,12 @@ export const keysAtSigns: KeyBinding[] = [
   { mac: "Alt-Delete", run: atSign(deleteGroupForward, "starts") },
   { mac: "Ctrl-k", run: toLineEnd },
 ];
+```
+
+```aicd
+verdict: fixed 9ba205ca8
+answer: The same handler takes a deletion by a word and to either end of a line, whichever key asks for it, and the steps hold Option and the left arrow and Control, Option and B, with Shift too. The snippet hands those keys to the editor's commands, which take a word together with its sign. Here a word at a sign is the sign alone, as the page has it for a mark of punctuation, and a deletion to a line's end takes the signs in its way. By a word to the right the page passes a sign itself, which the case "goes on past a sign by the keys that take a word or the rest of a line" of `apps/desktop/test/unseen-edits.test.ts` holds, so those keys have no rule. The probe `join and stuck` over the fix: Option and the left arrow goes 10, 6, 0, and Control and K leaves an empty line. What survived a mutation is under finding 1. Two sentences of `trail/phases/phase-11.md` were false of their own commit, as the nits say, and were mended in `0caf5263a` with the changelog. Cases that drive another program: `apps/desktop/test/unseen-edits.test.ts` "goes on past a sign by the keys": the keys at `:158` to `:178` stand on the file taking typing and on the text before them, shown reached by `:87` and by the waits of `holds` from `:159` to `:179`
+location: `apps/desktop/src/renderer/unseen-signs.ts`, `apps/desktop/test/unseen-edits.test.ts`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/trail/phases/phase-11.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/changelog.md`
 ```
 
 ### 3. Typing over a selection that ends before a sign puts the letters on both sides of the sign, and Korean composed between two signs doubles a letter
@@ -194,6 +206,12 @@ export const typedAtSigns = EditorView.domEventHandlers({
 });
 ```
 
+```aicd
+verdict: fixed 9ba205ca8
+answer: Where a selection holds or touches a sign, the editor replaces it, for typing, Enter and each deletion, and the page does not. Two runs that an edit brought together stay two signs while the caret stands between them, as the snippet has it, so a composition starts at the caret, and the signs are drawn again once the caret leaves. The snippet's own handler of a composition's start was written and taken out again, since each row of the probe came out right without it. One thing beyond the finding: Enter, with Shift or without, over a selection that ends before a sign put the next letter past the sign, and is mended by the same rule, held by "starts a line at Enter over a selection". Over the fix each of the twelve rows with a sign of the probe `typed over a selection` holds the text in its place, `typing` ran 396 insertions with no failure, and `selections` ran 880 edits and leaves six, which are the empty line the base adds at the end of a file where the selection touches no sign. Cases that drive another program: `apps/desktop/test/unseen-edits.test.ts` "keeps two signs that a deletion brings together": the keys stand on the file taking typing, the joined line and its signs, shown reached by `:87`, `:188`, `:189` and `:191`; `apps/desktop/test/unseen-edits.test.ts` "starts a line at Enter over a selection": the keys stand on the file taking typing, shown reached by `:87`, and the next round on the save, by `:199` and `:94`; `apps/desktop/test/unseen-edits.test.ts` "puts what is typed or composed over a selection": the keys stand on the text before them, shown reached by `:87`, `:208`, `:218`, `:224` and `:229`; the composition at `:214` on the editor having read the page's selection, by `:213`; the read of the disk at `:230` on the save answered, by `:94`
+location: `apps/desktop/src/renderer/unseen-signs.ts`, `apps/desktop/src/renderer/diff-editor.ts`, `apps/desktop/test/unseen-edits.test.ts`
+```
+
 ### 4. A refusal under the commit bar or in the comment field names a file without its sign
 
 ```aicd
@@ -223,6 +241,12 @@ With the code as in the snippet, both sentences drew one sign, and the document 
     if (editing.refusal !== null) editing.element.append(withSigns(withCode("line-comment-refused", editing.refusal, "p")));
 ```
 
+```aicd
+verdict: fixed cec3a109f
+answer: The five lines are as in the snippet. Each was seen red with its call taken out: the refusal of a commit and of a comment as the daemon gives them, in the case "shows the sign in the refusal of a commit and of a comment", and the answers to a sending, to a read of the comments and to an edit, in "shows the sign in each answer of the daemon", both of `apps/desktop/test/unseen-signs.test.ts`. That file's statement is under finding 5.
+location: `apps/desktop/src/renderer/commit-bar.ts`, `apps/desktop/src/renderer/line-comments.ts`, `apps/desktop/test/unseen-signs.test.ts`
+```
+
 ### 5. No case fails when the signs are taken out of a finding's file name, the list of pending comments or the tabs' refusals
 
 ```aicd
@@ -241,6 +265,12 @@ In apps/desktop/test/unseen-signs.test.ts, beside the case "shows the sign in a 
 1. A finding located at the file HIDDEN, opened from the sheet: `.finding-says` reads the name with its sign, and the title of its button "Open ... in the Files tab" holds `HIDDEN_READS`.
 2. A pending comment on a line of HIDDEN: its row in the list reads `HIDDEN_READS`, and a press on it opens that file.
 3. A refusal that names HIDDEN, under the commit bar (finding 4) and at a file's stage control: each draws one `.unseen`.
+```
+
+```aicd
+verdict: fixed cec3a109f
+answer: Each of the eight modules has a case that is red where its call is taken out, each call alone, 24 calls in all with those of finding 4: `finding-view.ts` six, `line-comments.ts` five, `commit-bar.ts` one, `stage-controls.ts` one, `workflow-edit.ts` one, `file-tree.ts` one, `files-view.ts` one, `file-edit.ts` three and `diff-view.ts` five. Three cases of `apps/desktop/test/unseen-signs.test.ts` hold them. Where the daemon gives such a sentence only in a rare state, the page's socket answers the one ask itself. Two calls of the same kind have no case, and were read: `apps/desktop/src/renderer/diff-view.ts:296`, the sentence on the place of a pull request's comment, and `apps/desktop/src/renderer/finding-view.ts:98`, the sentence on an editor that did not open. The round's item 2 asks that a press on a comment's row opens the file, which no row does today, so the case reads the name alone. Cases that drive another program: `apps/desktop/test/unseen-signs.test.ts` "shows the sign in the refusal of a commit and of a comment": the read at `:256` stands on the commit refused, shown reached by `:255`; the presses on the comment's list on the comment drawn, by `:260`, `:262` and `:265`; the read at `:269` on the comment refused, by `:268`; the case's end on the composer closed, by `:271`; `apps/desktop/test/unseen-signs.test.ts` "shows the sign in the name of the file a finding stands at": the reads stand on the finding's file and its fix, shown reached by `:277` and `:281`; the edit on the file drawn, by `opens` at `:122`; the write to the disk on the edit taken, by `:289`; the reads after the save on its refusal, by `:294`; the case's end on the file drawn again, by `:299`; `apps/desktop/test/unseen-signs.test.ts` "shows the sign in each answer of the daemon": each read stands on its answer drawn, shown reached by the wait of `shown` at `:317`; the presses on a comment on its card, by `:327` and `:336`; the comment's line on the file's lines drawn, by `:114` and `:116`; `apps/desktop/test/unseen-signs.test.ts` "draws the signs of a line the editor draws in parts": the reads stand on the line drawn, shown reached by `:400`, `:407`, `:410` and `:416`
+location: `apps/desktop/test/unseen-signs.test.ts`
 ```
 
 ## Confirmations
