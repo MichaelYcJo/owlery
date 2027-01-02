@@ -102,6 +102,7 @@ describe("a text by the rule", () => {
   it("writes Owlery's own two from the home where they stand in it", () => {
     const own = respelling({ ...FOLDERS, worktrees: `${HOME}/.owlery/trees`, run: `${HOME}/.owlery/run` });
     expect(own(`${HOME}/.owlery/trees/a ${HOME}/.owlery/run/log`)).toBe("~/.owlery/trees/a ~/.owlery/run/log");
+    expect(respelling({ ...FOLDERS, run: "/Users/account/run" })("/Users/account/run/log")).toBe("~/run/log");
   });
 
   it("meets a home at the disk's top, and a program's option like its project's name never", () => {
