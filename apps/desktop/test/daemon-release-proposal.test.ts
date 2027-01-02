@@ -18,7 +18,7 @@
 // `release-proposal.test.ts`; the session of no work item is the role
 // sessions' (`daemon-role-sessions-repository.test.ts`).
 import { EventEmitter } from "node:events";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { RoleAdapter } from "../src/daemon/adapters/adapter";
@@ -27,7 +27,7 @@ import { ORCHESTRATOR } from "../src/daemon/chain/judgments";
 import type { DaemonOptions } from "../src/daemon/daemon";
 import { ReleaseProposalSubject } from "../src/daemon/daemon-release-proposal";
 import { PROPOSAL_SAYS, PROPOSAL_STOPS } from "../src/daemon/release-proposal";
-import { JUDGMENT } from "../src/daemon/judgment-worktree";
+import { JUDGMENT_PREFIX } from "../src/daemon/judgment-worktree";
 import { LEDGER_FILE } from "../src/daemon/ledger";
 import { RELEASES_FILE } from "../src/daemon/releases";
 import type { StoredRepository } from "../src/daemon/repositories";
@@ -168,9 +168,9 @@ describe("a window's ask for a release's proposal", () => {
     expect(session).toMatchObject({ workItemId: NO_WORK_ITEM, role: ORCHESTRATOR });
     const at = (find: (m: (typeof c.messages)[number]) => boolean): number => c.messages.findIndex(find);
     expect(at((m) => m.type === "headless" && m.headless.id === proposed.session && m.headless.state === "finished")).toBeLessThan(at((m) => m.type === "releaseProposal"));
-    // The session works in a worktree of its own, which its prompt names, and not in the main checkout (#2107's S23).
+    // The session works in a folder of its own, which its prompt names, and not in the main checkout (#2107's S23).
     const cwd = adapter.starts[0]?.cwd ?? "";
-    expect([dirname(cwd), basename(cwd).startsWith(JUDGMENT.prefix)]).toEqual([join(root, basename(repo)), true]);
+    expect([dirname(cwd), basename(cwd).startsWith(JUDGMENT_PREFIX)]).toEqual([join(root, basename(repo)), true]);
     expect(prompts[0]?.split("\n")[0]).toContain(`\`${cwd}\``);
     expect(prompts[0]).toContain("- The last release's tag on the remote: `v0.7.0`.");
     expect(prompts[0]).toContain("### #7, change 1 of 2");
@@ -216,7 +216,7 @@ describe("a window's ask for a release's proposal", () => {
     expect(told(c)).toEqual([]);
   });
 
-  it("answers with one sentence a session whose worktree cannot be made, one that does not start, fails, stops at its stage's budget or its time limit, is stopped, or answers what does not read, and enters each that ran in the ledger (A7, A10)", async () => {
+  it("answers with one sentence a session whose repository cannot be made, one that does not start, fails, stops at its stage's budget or its time limit, is stopped, or answers what does not read, and enters each that ran in the ledger (A7, A10)", async () => {
     const used: Usage = { costUsd: null, converted: true, models: [{ model: "owl-1", inputTokens: 2, outputTokens: 3, cacheReadTokens: 4, cacheWriteTokens: 1, costUsd: null }] };
     const call: FakeCall = { usage: used, costUsd: 0.03 };
     const fakes = [fakeAdapter({ fail: "start" }), fakeAdapter({ fail: "result" }), fakeAdapter({ pieces: () => ["No blocks."] }), fakeAdapter({ calls: () => [call, call, call, call, call], pieces: () => [ANSWER] }), holding()];
@@ -239,7 +239,7 @@ describe("a window's ask for a release's proposal", () => {
     const held = await sessionPast(asked.c, 0, "working");
     asked.c.send({ type: "stopHeadless", requestId: 7, id: held.id });
     expect((await asked.c.message("error", (m) => m.requestId === 6)).message).toBe("The orchestrator's session was stopped before it answered, so Owlery proposes nothing.");
-    // Owlery's folder of worktrees is a file here, so no worktree is made and no session begins (#2107's S25).
+    // Owlery's folder of worktrees is a file here, so no repository is made and no session begins (#2247's S7).
     const place = join(repo, "README.md");
     const unmade = await proposing(answering, { worktreesRoot: place });
     unmade.c.send(ask(8, unmade.repo));
@@ -319,20 +319,20 @@ describe("a window's ask for a release's proposal", () => {
     expect([1, 5, 8, 10].map((requestId) => answersTo(c, requestId).length)).toEqual([1, 1, 0, 0]);
   });
 
-  it("begins no session for an ask withdrawn while git makes the session's worktree, and takes back what git made (#2107's S24)", async () => {
+  it("begins no session for an ask withdrawn while git makes the session's repository, and takes back what git made (#2247's S6)", async () => {
     const beside = temporaryRepository();
     cleanups.push(beside.remove);
-    const { hung, ended } = gitThat(cleanups, beside.base, '[ "$1 $2" = "worktree add" ]', "hang");
+    const { hung, ended } = gitThat(cleanups, beside.base, 'case " $* " in *" fetch "*) case "$TOLD" in */.owlery-judgment-*) true ;; *) false ;; esac ;; *) false ;; esac', "hang");
     const adapter = fakeAdapter();
-    const { d, c, repo } = await proposing(() => adapter);
+    const { d, c, repo, root } = await proposing(() => adapter);
     c.send(ask(1, repo));
-    await until(() => (hung().length > 0 ? true : undefined), "git's making of the worktree");
+    await until(() => (hung().length > 0 ? true : undefined), "git's making of the repository");
     c.send({ type: "withdrawProposal", requestId: 2, asked: 1 });
     expect((await c.message("error", (m) => m.requestId === 1)).message).toBe(PROPOSAL_SAYS.withdrawn);
     await ended();
     await d.close();
     expect([adapter.starts, told(c)]).toEqual([[], []]);
-    expect(git(repo, "worktree", "list", "--porcelain").trim().split("\n\n")).toHaveLength(1);
+    expect(readdirSync(join(root, basename(repo)))).toEqual([]);
   });
 });
 

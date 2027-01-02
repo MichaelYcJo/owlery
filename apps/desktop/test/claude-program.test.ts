@@ -6,16 +6,19 @@
 // manager's shim in the place of `claude`, which picks a program by a file of
 // the folder it starts in, and reads which one the session ran and how. The
 // names the session finds on its `PATH` are `session-path.test.ts`'s.
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RoleAdapter, RoleEvent } from "../src/daemon/adapters/adapter";
 import { claudeAdapter, claudeArgs, INITIALIZE_LINE, opened } from "../src/daemon/adapters/claude";
 import { claudeFile, isClaudeCode, type Look, lookedFrom, type Process, processOf, programFor, programIn, takeSignature } from "../src/daemon/claude-program";
+import { makeCommitRepository, removeCommitRepository } from "../src/daemon/commit-repository";
 import { namesIn } from "../src/daemon/session-path";
 import { cleanups, scratchBundle, script } from "./claude-adapter-cases";
 import { claudeProgram, nodeFolder, nodeSignature, startsIn } from "./claude-look-cases";
 import { commitFile, git, runs, temporaryRepository } from "./repositories";
+import { standInAsStarted } from "./stand-ins";
 import { STATE_MS, until } from "./waits";
 
 /** The programs of the system that give the daemon no answer, as one that does not end in its time. */
@@ -142,6 +145,28 @@ describe("the claude of a session in a linked worktree", () => {
     // So is each file an argument of the shim names, in an option's value too, and what names none stays as it is.
     const { args } = startsIn(log).at(-1)!;
     expect([args.slice(1, 3), args.slice(-2)]).toEqual([[`--settings=${join(repo, ".picked")}`, "--named=nothing"], ["--last", join(repo, ".picked")]]);
+  });
+
+  it("is the main checkout's pick in a repository that Owlery made from it, whose folder a shim does not know, and so is the session's git (#2247's S12)", async () => {
+    const { base, repo, log, versions } = picked();
+    git(repo, "rm", "--quiet", "--cached", ".picked");
+    commitFile(repo, "b.txt");
+    const made = join(base, "made");
+    await makeCommitRepository(repo, made, { env: { PATH: process.env.PATH ?? "", HOME: base } });
+    cleanups.push(() => void removeCommitRepository(made));
+    const shims = join(base, "shims");
+    mkdirSync(shims);
+    standInAsStarted(join(shims, "git"), `[ -e .picked ] || exit 126; echo "$(pwd -P)" >> '${join(base, "gits")}'; exec /usr/bin/git "$@"`);
+    const events = await session(base, made, script(base, "claude", `[ -e .picked ] || { echo "no version is set" >&2; exit 126; }; exec '${versions}'/"$(cat .picked)"/claude "$@"`), `${shims}:${PATH}`);
+    expect(events.map(({ type }) => type)).toEqual(["result", "exit"]);
+    expect(startsIn(log).map(({ cwd, turn, args }) => [cwd, turn, args[0]])).toEqual([
+      [repo, false, "one"],
+      [made, false, "one"],
+      [made, true, "one"],
+    ]);
+    const { PATH: found } = startsIn(log).at(-1)!.env;
+    expect(execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: made, env: { PATH: found, HOME: base }, encoding: "utf8" }).trim()).toBe(made);
+    expect(readFileSync(join(base, "gits"), "utf8").trim()).toBe(repo);
   });
 
   it("starts with no look where the session stands in no linked worktree", async () => {

@@ -35,7 +35,7 @@ import { ReleaseNumberSubject, type ReleaseNumberUses, WORD_STOPS } from "../src
 import type { HeadlessSession } from "../src/daemon/daemon-role-sessions";
 import type { GitHubCli } from "../src/daemon/github";
 import type { ReleaseGit } from "../src/daemon/release-close-github";
-import { JUDGMENT } from "../src/daemon/judgment-worktree";
+import { JUDGMENT_PREFIX } from "../src/daemon/judgment-worktree";
 import { NUMBER_SAYS, WORD_REFUSED } from "../src/daemon/release-number";
 import { RELEASES_FILE, ReleaseStore } from "../src/daemon/releases";
 import { settleBranch, settleSays, settleTitle } from "../src/daemon/release-settle";
@@ -89,11 +89,11 @@ describe("the number a release takes at its close", () => {
     const closed = await run.release((release) => release.state === "closed");
     expect(closed).toMatchObject({ version: "0.9.0", numberTaken: { planned: "0.8.0", grounds: GROUNDS, says: null, at: NOW } });
     expect(run.said()[0]).toBe(NUMBER_SAYS.proposing("0.8.0"));
-    // One session, of the orchestrator at its judgment, begun before any settle's branch stood, in a worktree of its own and not the main checkout (#2107's S23), given the set and the planned number.
+    // One session, of the orchestrator at its judgment, begun before any settle's branch stood, in a folder of its own and not the main checkout (#2107's S23), given the set and the planned number.
     expect(adapter.starts.map(({ role }) => role)).toEqual([{ role: "orchestrator", stage: "judgment" }]);
     expect(settlesBefore).toEqual([""]);
     const [start] = adapter.starts;
-    expect([basename(start?.cwd ?? "").startsWith(JUDGMENT.prefix), start?.prompt.split("\n")[0]?.includes(`\`${start.cwd}\``)]).toEqual([true, true]);
+    expect([basename(start?.cwd ?? "").startsWith(JUDGMENT_PREFIX), start?.prompt.split("\n")[0]?.includes(`\`${start.cwd}\``)]).toEqual([true, true]);
     expect(start?.prompt).toContain("- The number the release was planned to take, given at its opening: `0.8.0`.");
     expect(start?.prompt).toContain("- The last release's tag: none.");
     expect(start?.prompt).toContain("### #1001, change 1 of 1");
@@ -146,17 +146,17 @@ describe("the number a release takes at its close", () => {
     expect(git(w.remote, "show", "refs/tags/v0.9.0:VERSION")).toBe("0.9.0\n");
   });
 
-  it("keeps the planned number with its sentence and goes on with the close in the same read where the set holds no change, the session's worktree cannot be made or the role sessions refuse to begin the session, which begins no session, to the person's word, which changes nothing but the word where it repeats the number and lets the close go on to the settle (N9, W1, W3)", async () => {
+  it("keeps the planned number with its sentence and goes on with the close in the same read where the set holds no change, the session's repository cannot be made or the role sessions refuse to begin the session, which begins no session, to the person's word, which changes nothing but the word where it repeats the number and lets the close go on to the settle (N9, W1, W3)", async () => {
     for (const [given, says] of [
       ["no change", NUMBER_SAYS.noChange("0.8.0")],
-      // Owlery's folder of worktrees is a file here (#2107's S25).
-      ["no worktree", "The orchestrator's session did not start, so the release keeps its planned number 0.8.0: ENOTDIR: not a directory, mkdir "],
+      // Owlery's folder of worktrees is a file here, so no repository is made in it (#2247's S7).
+      ["no repository", "The orchestrator's session did not start, so the release keeps its planned number 0.8.0: ENOTDIR: not a directory, mkdir "],
       ["refused", "The orchestrator's session did not start, so the release keeps its planned number 0.8.0: the fake adapter cannot launch a role: it does not declare role-tools"],
     ] as const) {
       const w = await settling();
       if (given === "no change") w.set(PULLS, "");
       const adapter = given === "refused" ? fakeAdapter({ features: [] }) : answering();
-      const run = await w.start({ roleAdapter: adapter, releaseNumber: true, ...(given === "no worktree" ? { worktreesRoot: join(w.repo, "README.md") } : {}) });
+      const run = await w.start({ roleAdapter: adapter, releaseNumber: true, ...(given === "no repository" ? { worktreesRoot: join(w.repo, "README.md") } : {}) });
       const waits = await run.release((release) => release.close?.says === WAITS_FOR_WORD("0.8.0"));
       expect(waits.numberTaken, given).toMatchObject({ planned: "0.8.0", proposed: null, grounds: null, word: null, at: NOW });
       expect(waits.numberTaken?.says?.startsWith(says), `${given}: ${String(waits.numberTaken?.says)}`).toBe(true);
@@ -690,12 +690,12 @@ describe("the person's word on a release's number", () => {
     await a.subject.close();
   });
 
-  it("begins no session where the person's word was taken while the step read what its judgment is given or while the session's worktree was made, and gives null so the close goes on, called on its own (W4)", async () => {
+  it("begins no session where the person's word was taken while the step read what its judgment is given or while the session's repository was made, and gives null so the close goes on, called on its own (W4)", async () => {
     const store = new ReleaseStore(undefined, () => NOW);
     store.add({ repositoryId: 1, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers: RELEASE.answers, proposal: null });
     store.set(1, { state: "open" });
     let begun = 0;
-    // The making of the worktree, during which a word comes where the case gives one, and then the session where the judgment is still owed.
+    // The making of the repository, during which a word comes where the case gives one, and then the session where the judgment is still owed.
     let making = (): void => undefined;
     const judgments: ReleaseNumberUses["judgments"] = {
       begin: (_repository, judged) => {
@@ -730,7 +730,7 @@ describe("the person's word on a release's number", () => {
     await subject.close();
   });
 
-  it("keeps nothing where the daemon's close ended the making of the session's worktree, so the next daemon judges the release, called on its own (N11)", async () => {
+  it("keeps nothing where the daemon's close ended the making of the session's repository, so the next daemon judges the release, called on its own (N11)", async () => {
     const store = new ReleaseStore(undefined, () => NOW);
     store.add({ repositoryId: 1, version: "0.8.0", remote: "origin", defaultBranch: "main", issues: [7], versionMove: 7, order: "", answers: RELEASE.answers, proposal: null });
     store.set(1, { state: "open" });
@@ -747,7 +747,7 @@ describe("the person's word on a release's number", () => {
     const repoGit: ReleaseGit = (args) => Promise.resolve(args[0] === "rev-parse" ? "a".repeat(40) : "");
     const facts = { workItems: [{ issue: 7, branch: "feat/work", archived: false, pullRequest: { number: 1001, state: "merged" as const } }], openPullRequests: [], merged: [{ number: 1001, title: "feat: the work", body: "", mergeCommit: null }], tip: "b".repeat(40) };
     const step = subject.step(1, { folder: "/nowhere", cli: {} as GitHubCli, git: repoGit }, facts).catch((error: Error) => error.message);
-    await until(() => (making ? true : undefined), "the making of the worktree");
+    await until(() => (making ? true : undefined), "the making of the repository");
     await subject.close();
     expect([await step, store.release(1)?.version, store.release(1)?.numberTaken]).toEqual(["the making was ended", "0.8.0", null]);
   });

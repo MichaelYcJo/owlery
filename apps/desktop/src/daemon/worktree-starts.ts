@@ -21,7 +21,8 @@
 //   which is a link into a linked worktree, with every other program in it.
 //   This holds at each start, also for a main checkout.
 // - For a folder in no linked worktree `git-hooks.ts#gitStart` gives the folder
-//   itself.
+//   itself, but for a repository Owlery made for a judgment (`made-from.ts`):
+//   a `git` for it starts in the main checkout that repository was made from.
 //
 // A session can put in its worktree a link that leads out, or a linked worktree
 // of a repository it made elsewhere, whose main checkout it writes. So where a

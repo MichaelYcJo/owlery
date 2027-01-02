@@ -19,8 +19,10 @@
 // processes shows that. So a program is no Claude Code for what it holds or
 // answers, and each other one is refused.
 //
-// A session in no linked worktree starts the file itself, since no session
-// writes there (`worktree-starts.ts`).
+// The same holds for a session in a repository that Owlery made from a main
+// checkout, whose folder a shim does not know (`made-from.ts`). Any other
+// session starts the file itself, since no session writes there
+// (`worktree-starts.ts`).
 import { execFile, spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
@@ -247,7 +249,7 @@ export async function isClaudeCode(file: string, signature = OWN_SIGNATURE): Pro
 /** What a person is told of a `claude` Owlery starts only as Claude Code's own file, and of how they give it one. */
 const WAY_ON = "Owlery starts a claude that is Claude Code's own file, or a link to it, as it stands: put one into a folder of the login shell's PATH before it, or, where that shell has an alias named claude, give the alias the path of one";
 
-/** The folder a look starts in for a session in `cwd`: the main checkout of its repository, the person's home where Owlery knows none, or null where `cwd` stands in no linked worktree and the session needs no look. */
+/** The folder a look starts in for a session in `cwd`: the main checkout of its repository, the person's home where Owlery knows none, or null where `cwd` stands in no linked worktree and in no repository that Owlery made from a main checkout, and the session needs no look. */
 export async function lookedFrom(cwd: string, env: NodeJS.ProcessEnv): Promise<string | null> {
   const start = await startOf(cwd);
   if (start.first.length === 0) return null;

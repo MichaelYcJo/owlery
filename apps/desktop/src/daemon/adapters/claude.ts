@@ -22,7 +22,7 @@ import { claudeFile, lookedFrom, programFor } from "../claude-program";
 import { homeFolder, homeOf, movedPlaces } from "../credential-places";
 import { pathAt } from "../git-hooks";
 import { signingOff } from "../role-signing";
-import { namesIn } from "../session-path";
+import { namesFor } from "../session-path";
 import { agentOf, rulesDigest, rulesText, sessionRulesFileName, toolsOf } from "./claude-roles";
 import { type ProcessEnd, childEnd } from "../process-ends";
 import { usageLess } from "../usage-sums";
@@ -100,7 +100,9 @@ function firstOf(text: string): string {
  * token of the daemon that listens on the loopback, no file of the
  * places where the person's credentials stand, and no `.env` file of the
  * home or of a folder Owlery keeps but the session's own and an example,
- * as `.env.example` (`../credential-places.ts#envReads`); and they reach no
+ * as `.env.example` (`../credential-places.ts#envReads`), or, at a judgment
+ * for a repository, no file of those folders but the session's own and the
+ * bundle's (`../unread-checkouts.ts`); and they reach no
  * host but the loopback. The runs of `pnpm run role:refusal` against Claude Code
  * 2.1.332 showed the default to hold its own temporary folder
  * `/tmp/claude-<uid>`, the session's folder, and the git folder of the
@@ -179,9 +181,10 @@ function sandboxOf(places: RoleLaunch["sandbox"], scratch: string | null): unkno
     autoAllowBashIfSandboxed: false,
     // A command reads no file of `denyRead`: the daemon's run folder, whose `daemon.json` names the port and the token a client reaches the
     // daemon with on the loopback and has it act outside the sandbox, the places where the person's credentials stand, and the `.env` files
-    // of the home and of the folders Owlery keeps but the session's own. `allowRead` wins over it, and gives back the session's scratch
-    // folder, its own `.env` files and each example of one, the shell snapshots each command starts from, and the session's worktree and git
-    // folder where a refused place holds them.
+    // of the home and of the folders Owlery keeps but the session's own, or those folders whole for a judgment for a repository
+    // (`../unread-checkouts.ts`). `allowRead` wins over it, and gives back the session's scratch folder, its own `.env` files and, where
+    // the folders are not refused whole, each example of one, the shell snapshots each command starts from, the folder of the names it finds
+    // first, and, where a refused place holds them, the session's worktree, its git folder and a judgment's role bundle.
     filesystem: { allowWrite: places.allowWrite, denyWrite: places.denyWrite, denyRead: places.denyRead, allowRead: places.allowRead },
     // No domain is allowed, and a host is refused with no request; a local server a test starts is reached on the loopback. A command
     // binds and reaches a Unix socket in the session's scratch folder alone, so the daemon's `hooks.sock` and `turns.sock` in the run
@@ -204,7 +207,8 @@ const NO_GIT_STATUS = { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "1" };
  * where one is given, and nothing else of the daemon's, so no plugin, setting
  * or token comes in through a variable. `path` is the PATH of the user's
  * login shell, in which `start` names a relative folder as the main checkout's,
- * after the folder of names a session of a linked worktree is given.
+ * after the folder of names a session of a linked worktree, or of a
+ * repository made from a main checkout, is given.
  * `configDir` is the folder of the session's account, or under
  * System default the one the user's login shell names, so a pane and a role
  * session of one work item run under one login; with neither the CLI keeps
@@ -662,12 +666,13 @@ export function claudeAdapter(env: NodeJS.ProcessEnv, options: { lookupTimeoutMs
       const folder = accountDir ?? configDir;
       // A role's commands are refused the places the login shell moves a login to, which the daemon's environment need not hold, and Claude Code's own, its login's among them; no caller names either.
       const home = homeOf(env);
-      // In a linked worktree the session's `git` and `claude` are those of the main checkout (`session-path.ts`, `claude-program.ts`), and its commands read the folder of names, which stands in the run folder.
+      // In a linked worktree, and in a repository made from a main checkout, the session's `git` and `claude` are those of the main checkout (`session-path.ts`, `claude-program.ts`), and its commands read the folder of names, which stands in the run folder.
       const main = await lookedFrom(cwd, env);
-      const own = main === null || !options.rulesDir ? [] : [namesIn(join(options.rulesDir, "programs"), main)];
-      const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads({ ...made.sandbox, allowRead: [...made.sandbox.allowRead, ...own], denyRead: [...made.sandbox.denyRead, ...movedPlaces(home, names)] }, home, [configDir, folder], commands?.own ?? []) } };
       // A folder the shell's `PATH` names relatively is the main checkout's or the home's (`git-programs.ts#leadingNowhere`), and one in a linked worktree is as `worktree-starts.ts#outsideWorktrees` gives it, since Claude Code finds its own git by it, outside the sandbox.
-      const paths = [...own, pathAt(cwd, { HOME: home, PATH: path }) ?? path];
+      const shells = pathAt(cwd, { HOME: home, PATH: path }) ?? path;
+      const own = main === null || !options.rulesDir ? [] : [await namesFor(join(options.rulesDir, "programs"), cwd, main, claudeEnv(env, shells, folder), commands?.unread ?? [])];
+      const launch = made === "refresh" ? made : { ...made, sandbox: { ...made.sandbox, ...commandReads({ ...made.sandbox, allowRead: [...made.sandbox.allowRead, ...own], denyRead: [...made.sandbox.denyRead, ...movedPlaces(home, names)] }, home, [configDir, folder], commands?.own ?? []) } };
+      const paths = [...own, shells];
       const given = { ...claudeEnv(env, paths.join(":"), folder), ...(launch === "refresh" ? {} : { ...signingOff(), ...NO_GIT_STATUS }) };
       const program = await programFor(cli, main, { args: claudeArgs(main ?? cwd, "refresh"), env: given, opens: INITIALIZE_LINE, answers: opened }, { signature: options.signature }).catch((error: unknown) => {
         // The reason names a way on, which is another `claude` in the login shell, so the next start asks the shell again.

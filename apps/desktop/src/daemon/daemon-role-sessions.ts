@@ -45,6 +45,7 @@ import { type LimitValue, stageWindows } from "./stage-windows";
 import { type Stage, type Workflow, stageFor } from "./workflow";
 import { type WorkflowReader, bundleWorkflow } from "./workflow-choice";
 import { gitDirectoryOf, gitFolderOf, worktreeHead } from "./commit-reads";
+import { type CheckoutReads, checkoutReads } from "./unread-checkouts";
 import { worktreesRoot } from "./worktrees";
 
 /** Why a session of a role that writes the frame does not start: its file tools would have no folder to write in. A clause with no capital and no full stop, as a chain's stop and a refused start both take one. */
@@ -299,7 +300,7 @@ export class RoleSessionsSubject {
     checkRoleStart(prompt, this.options.roleAdapter, ROLE_FEATURES);
     // The session's own account, where it names one, System default among them.
     const own = this.accountsSubject.accountSetting(accountId) ?? null;
-    // A session of a work item runs in its worktree and nowhere else, as one of no work item runs in the worktree made for it (`beginForRepository`): in the daemon's own folder it would read whatever instructions that folder holds.
+    // A session of a work item runs in its worktree and nowhere else, as one of no work item runs in the folder made for it (`beginForRepository`): in the daemon's own folder it would read whatever instructions that folder holds.
     const gone = this.whyNoRun(workItemId);
     if (gone !== null) throw new Error(gone);
     const found = this.store.workItem(workItemId);
@@ -324,11 +325,12 @@ export class RoleSessionsSubject {
 
   /**
    * Begins a headless session of the role `at.role` for the repository
-   * `repoId` and no work item, in the folder `at.folder`, a worktree of the
-   * repository that was made for the session alone, never its main checkout:
-   * the orchestrator at its judgment, as a release's proposal and a release's
-   * number ask one (`judgment-worktree.ts`), and the settler, as a release's
-   * settle asks one (#1633's `frame/design.md` *Scope* item 5). The
+   * `repoId` and no work item, in the folder `at.folder`, which was made for
+   * the session alone and is never its main checkout: a git repository of its
+   * own for the orchestrator at its judgment, as a release's proposal and a
+   * release's number ask one (`judgment-worktree.ts`), and a worktree of the
+   * repository for the settler, as a release's settle asks one (#1633's
+   * `frame/design.md` *Scope* item 5). The
    * orchestrator reads the repository's `CLAUDE.md` and documents there. Its
    * grant writes nowhere and refuses each command that asks
    * (`role-grants.ts`), while a command that Claude Code runs without asking
@@ -441,7 +443,10 @@ export class RoleSessionsSubject {
    * scratch folder and each example of one (`credential-places.ts#envReads`), its
    * worktree and git folder (`own`) where such a place holds them, and
    * what the adapter gives back for its agent's own start of each command
-   * (`RoleAdapter.start`). The run folder's `daemon.json` names
+   * (`RoleAdapter.start`). The orchestrator's at a judgment for a repository,
+   * which works in a repository of its own, read nothing at all in those
+   * folders but in its own and in the role bundle, and no example of a
+   * `.env` file but its own folder's (`unread-checkouts.ts`). The run folder's `daemon.json` names
    * the port and the token with which a client on the loopback, which the
    * sandbox lets a command reach, has the daemon act outside the sandbox as
    * a window would, and what a command prints of a credential reaches the
@@ -452,11 +457,15 @@ export class RoleSessionsSubject {
     const worktree = realpathSync.native(cwd);
     const home = this.options.homeFolder ?? homeOf(process.env);
     const places = [...(this.options.runDir === undefined ? [] : [realpathSync.native(this.options.runDir)]), ...credentialPlaces(home, process.env), ...this.accounts.accounts().map(({ folder }) => realPlace(folder))];
+    const checkouts = this.store.repositories().map(({ folder }) => folder);
+    const others = [this.options.worktreesRoot ?? worktreesRoot(process.env), ...this.store.repositories().flatMap(({ workItems }) => workItems.map((item) => item.worktree))];
     let gitFolder: string;
     let gitDirectory: string;
+    let whole: CheckoutReads | null;
     try {
       gitFolder = await gitFolderOf(cwd);
       gitDirectory = await gitDirectoryOf(cwd);
+      whole = await checkoutReads(cwd, home, checkouts, others, this.options.bundleDir === undefined ? [] : [this.options.bundleDir]);
     } catch (error) {
       throw new Error(noGitFolderSays(session.role, error));
     }
@@ -464,9 +473,8 @@ export class RoleSessionsSubject {
     const configured = grantOf(session.role).commands === "worktree" ? await configurationSources(cwd, process.env, { limitMs: gitLimitMs() }) : [];
     // The scratch folder is made only for a grant that names one (`role-grants.ts#commandPlaces`).
     const { commands, scratch } = commandPlaces(session.role, { worktree, gitFolder, gitDirectory, unread: places, configured }, () => (session.scratch = this.scratchFolders.make(session.info.id)));
-    const kept = [this.options.worktreesRoot ?? worktreesRoot(process.env), ...this.store.repositories().flatMap(({ folder, workItems }) => [folder, ...workItems.map((item) => item.worktree)])];
-    const { unread, again } = envReads(home, kept, { worktree, gitFolder, scratch });
-    return { commands: { ...commands, unread: [...commands.unread, ...unread], again, own: [worktree, gitFolder] }, scratch };
+    const { unread, again } = envReads(home, [...others, ...checkouts], { worktree, gitFolder, scratch }, whole === null);
+    return { commands: { ...commands, unread: [...commands.unread, ...(whole?.unread ?? []), ...unread], again: [...again, ...(whole?.again ?? [])], own: [worktree, gitFolder] }, scratch };
   }
 
   /** Settles the session's `over`, and removes its scratch folder, once, where it has one: the session's process has ended, or never started. A look for the folders an earlier daemon left follows, which nothing waits for. */
@@ -603,7 +611,7 @@ export class RoleSessionsSubject {
    * Begins a headless session in `worktree`: lists it, starts its time
    * limit, tells every client of it and starts its run through the adapter.
    * A stage of a chain and `startRoleSession` begin here in a work item's
-   * worktree, and `beginForRepository` in a worktree made for it with
+   * worktree, and `beginForRepository` in a folder made for it with
    * `item` null, so the limit, the stop, the bound of the ended sessions and
    * the answers by the role's grant are one for all three. A session whose
    * `item` is null is listed with `protocol-sessions.ts#NO_WORK_ITEM` as its
