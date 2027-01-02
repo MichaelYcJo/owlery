@@ -17,6 +17,7 @@ import { sourceFiles } from "../src/daemon/diff-reads";
 import { gitStart, hookEnvironment, pathAt, startOf, startWithoutHooks } from "../src/daemon/git-hooks";
 import { createPullRequest, editPullRequest, mergePullRequest, openPullRequests, pushCommit, remoteBranchHead, repositoryFacts, runProcess, viewPullRequest } from "../src/daemon/github";
 import { PullRequestSubject } from "../src/daemon/daemon-pull-request";
+import { ShellPath } from "../src/daemon/login-shell";
 import { filesUnderThreads } from "../src/daemon/record-at-commit";
 import { SourceReads } from "../src/daemon/source-reads";
 import { commitRecords } from "../src/daemon/stage-commit";
@@ -369,11 +370,11 @@ describe("a folder of `PATH` in a linked worktree", () => {
     expect(pathAt(on.worktree, env)).toBe(env.PATH);
   });
 
-  it("is named with its `gh`, and with why that one does not start, where it is left out and no other holds one", () => {
+  it("is named with its `gh`, and with why that one does not start, where it is left out and no other holds one, also where the login shell gave no PATH", async () => {
     const on = tooled("gh");
-    const says = (folder: string, cwd = on.worktree): unknown => {
+    const says = (folder: string, cwd = on.worktree, shellPath = new ShellPath({})): unknown => {
       try {
-        return PullRequestSubject.prototype.githubCli.call({ options: {} } as never, { PATH: `${folder}:/usr/bin:/bin` }, cwd, "read the pull request").gh;
+        return PullRequestSubject.prototype.githubCli.call({ options: {}, shellPath } as never, { PATH: `${folder}:/usr/bin:/bin` }, cwd, "read the pull request").gh;
       } catch (error) {
         return (error as Error).message;
       }
@@ -383,6 +384,9 @@ describe("a folder of `PATH` in a linked worktree", () => {
     mkdirSync(bin);
     symlinkSync(join(on.tools, "gh"), join(bin, "gh"));
     expect(says(bin)).toBe(passed(join(bin, "gh")));
+    const silent = new ShellPath({ SHELL: standIn(join(on.base, "zsh"), "exit 1") });
+    expect(await silent.read()).toBeNull();
+    expect(says(bin, on.worktree, silent)).toBe(`the login shell (${on.base}/zsh) gave Owlery no PATH, and ${passed(join(bin, "gh")).replace("the PATH of the login shell", "the PATH Owlery was started with")}`);
     // A folder of the home that leads into a worktree of a bare repository, which has no main checkout.
     const bare = join(on.base, "settings.git");
     const settings = join(on.base, "settings");

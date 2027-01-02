@@ -295,6 +295,26 @@ describe("a work item made from an issue", () => {
     expect((await c.message("error", (m) => m.requestId === 1)).message).toBe("no gh stands on the PATH of the login shell, so Owlery cannot list the issues; GitHub's CLI is at https://cli.github.com");
   });
 
+  it("says that the login shell gave no PATH where it gave none and no gh is found, and not that gh is missing (S7 of #2099)", async () => {
+    const made = temporaryRepository();
+    cleanups.push(made.remove);
+    const was = { SHELL: process.env.SHELL, PATH: process.env.PATH };
+    cleanups.push(() => {
+      for (const [name, value] of Object.entries(was)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    });
+    // The daemon asks the shell its own process names, and stands on its own PATH where that shell gives none; no gh stands on this one.
+    const shell = standIn(join(made.base, "zsh"), "exit 1");
+    Object.assign(process.env, { SHELL: shell, PATH: "/usr/bin:/bin" });
+    const { url } = await daemon({ worktreesRoot: made.root, gh: undefined, gateEnv: undefined });
+    const c = await client(url);
+    await c.message("ready");
+    c.send({ type: "listIssues", requestId: 1, repo: made.repo });
+    expect((await c.message("error", (m) => m.requestId === 1)).message).toBe(`the login shell (${shell}) gave Owlery no PATH, and no gh stands on the PATH Owlery was started with, so Owlery cannot list the issues`);
+  });
+
   it("refuses a creation from an issue where the base holds no records place, saying so, and leaves no worktree, no branch and no work item", async () => {
     const { repo, root, c, url } = await picking(false);
     c.send(create(repo, 1));

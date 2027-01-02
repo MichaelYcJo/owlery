@@ -1,4 +1,4 @@
-# Changelog: what a review writes and a mistyped pattern of branches are read as they were meant
+# Changelog: what a login shell answers, what a review writes and a mistyped pattern of branches are read as they were meant
 
 ## Fewer reviews and inspections are refused for HTML, a comment or quoted code in their text
 
@@ -36,3 +36,16 @@ Issue #2080. In a repository's settings, "Branches you merge" holds patterns for
 **What to know:** Owlery compares the patterns with the branches your clone holds, and does not ask GitHub. A pattern for a branch that GitHub holds and your clone has not fetched is named too, although it is right. It already does its work for that branch, and the text says to leave it.
 
 In a clone whose remote has a slash in its name, such as `team/origin`, Owlery reads the remote's branches under a wrong name. There the settings can name a pattern that works, and say nothing of one that does not. For a branch `hotfix/1` of that remote, `hotfix/*` is the pattern that keeps Owlery's merges out, although the settings name it, and `origin/hotfix/*` does not. GitHub's own name for the branch is the one to write the pattern for.
+
+## Owlery starts your agents where your login shell is fish, tcsh, csh or nushell, and takes the claude that an alias names
+
+Issues #2099 and #2236: Owlery asks your login shell where `claude` is, and starts your Claude Code panes and a repository's setup command through that shell. It asked in the words of zsh and bash alone. Where your login shell was fish, tcsh, csh or nushell, no stage of the owl chain started, and Owlery said that claude was not found although it ran in your terminal.
+
+- **Stages, Claude Code panes and setup commands now start with these shells too.** Your shell reads its own configuration first, and `/bin/sh` then runs Owlery's line with what that configuration exports, such as `PATH`.
+- **With these shells, a repository's setup command is a line for `/bin/sh`.** fish and nushell read it themselves before, so a setup command in the words of one of them has to be written anew. The settings now say this beside "Your setup command".
+- **An alias named `claude` that holds the path of a file and nothing else is taken as that file**, also where `PATH` holds another `claude`. The path may open with `~/`, and holds no space. This works in zsh, bash, sh, ksh, dash, fish, tcsh, csh and nushell. Where you have such an alias and Owlery asks you to put Claude Code's own program on your `PATH`, give that program's path to the alias instead, since the alias counts first.
+- **An alias that holds more than a path, or a function named `claude`, is not run.** No stage starts with it, and the message says which of the two your shell answered, how to see it, and what to change. It shows no text of such an alias, which may hold a key.
+- **Where your shell cannot run what Owlery asks, the message says so**, with a command that shows you why in a terminal and what to do. Where the command shows nothing wrong, the message has you look for a line of your shell's files that runs only because a variable your terminal sets is missing, such as one that opens tmux. In zsh and bash it also shows how to keep such a line. It no longer says that claude was not found.
+- **Where a line of your shell's files never ends, Owlery stops waiting after ten seconds** and ends the shell with the program that line waits for. Before, a zsh or bash that hung this way was waited for without end.
+- **Where a file of your shell reads a disk or a network folder that does not answer, a stage no longer waits until it does.** The message says that your shell could not be ended, that such a folder may be why, and to eject or disconnect it. While that shell stands Owlery starts no other to ask, and a stage started after its end asks again. A Claude Code pane and a setup still wait in such a shell, as a terminal does.
+- **Where your shell gives Owlery no `PATH` and GitHub's CLI is not found, the message says that** in place of saying that `gh` is missing from your shell's `PATH`. Owlery asks your shell again after a minute. Before, that answer held until Owlery's background process ended.

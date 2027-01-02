@@ -220,7 +220,7 @@ describe("the built app's role bundle", () => {
     expect(existsSync(join(made.base, "sessions"))).toBe(false);
   });
 
-  it("is what the built daemon launches a Claude Code pane on the Owl Chain with: the bundle beside its script, the head it writes into its run folder, and a launcher there that runs the built chain command in the pane's own environment; under the person's own status line, the settings that name Owlery's status line command with the person's command and the pane's account in its environment; and the built daemon keeps the limit values the pane hands its hook socket as Owlery's status line command does (#1096)", async () => {
+  it("is what the built daemon launches a Claude Code pane on the Owl Chain with: the bundle beside its script, the head it writes into its run folder, and a launcher there that runs the built chain command in the pane's own environment; the file the login shell's alias of claude names, in place of the name (S34 of #2099); under the person's own status line, the settings that name Owlery's status line command with the person's command and the pane's account in its environment; and the built daemon keeps the limit values the pane hands its hook socket as Owlery's status line command does (#1096)", async () => {
     const made = temporaryRepository();
     cleanups.push(made.remove);
     // A repository on the Owl Chain, with a place for work records.
@@ -242,10 +242,10 @@ describe("the built app's role bundle", () => {
     const STATUS_JSON = JSON.stringify({ rate_limits: { five_hour: { used_percentage: 23, resets_at: 1_797_647_101 } } });
     const shell = script(
       made,
-      "shell",
+      "zsh",
       [
-        `if [ "$3" = -c ] && [ "\${4#exec claude }" != "$4" ]; then { printf '%s\\n' "$4"; printf 'chain=%s base=%s node=%s status=%s account=%s\\n' "$OWLERY_CHAIN" "$OWLERY_BASE" "\${ELECTRON_RUN_AS_NODE-unset}" "\${OWLERY_STATUS_LINE-unset}" "\${OWLERY_STATUS_LINE_ACCOUNT-unset}"; "$OWLERY_CHAIN" owed; printf 'exit=%s\\n' "$?"; } > '${out}.partial' 2>&1; { printf '${STATUS_LINE_MARK} %s %s\\n' "$OWLERY_PANE_ID" "\${OWLERY_STATUS_LINE_ACCOUNT-}"; printf '%s' '${STATUS_JSON}'; } | { cd "\${OWLERY_HOOK_SOCKET%/*}" && /usr/bin/nc -U -w 2 "\${OWLERY_HOOK_SOCKET##*/}"; }; mv '${out}.partial' '${out}'; exit 0; fi`,
-        `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' '/usr/bin/false' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`,
+        `if [ "$3" = -c ] && [ "\${4#exec }" != "$4" ]; then { printf '%s\\n' "$4"; printf 'chain=%s base=%s node=%s status=%s account=%s\\n' "$OWLERY_CHAIN" "$OWLERY_BASE" "\${ELECTRON_RUN_AS_NODE-unset}" "\${OWLERY_STATUS_LINE-unset}" "\${OWLERY_STATUS_LINE_ACCOUNT-unset}"; "$OWLERY_CHAIN" owed; printf 'exit=%s\\n' "$?"; } > '${out}.partial' 2>&1; { printf '${STATUS_LINE_MARK} %s %s\\n' "$OWLERY_PANE_ID" "\${OWLERY_STATUS_LINE_ACCOUNT-}"; printf '%s' '${STATUS_JSON}'; } | { cd "\${OWLERY_HOOK_SOCKET%/*}" && /usr/bin/nc -U -w 2 "\${OWLERY_HOOK_SOCKET##*/}"; }; mv '${out}.partial' '${out}'; exit 0; fi`,
+        `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n__owlery_config=%s\\n' 'alias claude=/usr/bin/false' '/usr/bin:/bin' "\${CLAUDE_CONFIG_DIR:-}"`,
       ].join("\n"),
     );
     // The user settings of the config folder the login shell names, under the daemon's home, name the person's own status line, and the folder keeps conversations, so the accounts name where once the adapter's lookup has found the folder.
@@ -261,7 +261,7 @@ describe("the built app's role bundle", () => {
     const built = runAppDist();
     const launcher = join(runDir, "owl-chain");
     expect(readFileSync(out, "utf8").split("\n")).toEqual([
-      `exec claude --settings '${join(runDir, "claude-hooks-status-line.json")}' --plugin-dir '${join(built, "bundle")}' --append-system-prompt-file '${join(runDir, "pane-head.md")}'`,
+      `exec '/usr/bin/false' --settings '${join(runDir, "claude-hooks-status-line.json")}' --plugin-dir '${join(built, "bundle")}' --append-system-prompt-file '${join(runDir, "pane-head.md")}'`,
       // The pane's environment holds nothing that makes Electron run as Node, and the launcher gives it to the command's process alone. It holds the person's status line command and the account the pane runs under, System default.
       `chain=${launcher} base=main node=unset status=printf person account=${String(SYSTEM_DEFAULT_ID)}`,
       // No directory of the records names the branch yet, so the built command, run by Electron's Node, owes the start.
