@@ -378,7 +378,7 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
       const ruled = stageQuestions.filter(({ at }) => at.stage === "build" && at.number === step.phase).map((each) => each.asks);
       const words = asks.map((each) => oneLine(each.asks));
       const stops = words.every((each) => ruled.includes(each)) ? `it left no phase record and asked again what has its ruling already: ${words.map((each) => `"${each}"`).join(" and ")}. The rulings stand in ${relative(worktree, join(directory, RECORD_FILE))}. Before you start the chain again, press "Reverse" on a decision that does not fit, take a step left for you and press "Mark taken", or commit what the build lacks to the branch` : null;
-      await commitRecords(place, [join(directory, RECORD_FILE)], STAGE_QUESTIONS_SUBJECT, { stops, owed: true }, inTurn);
+      await commitRecords(place, [join(directory, RECORD_FILE)], STAGE_QUESTIONS_SUBJECT, { stops, owed: true, swept: true }, inTurn);
       if (stops !== null) throw new ChainStop(stops);
     }
     return { asks };
@@ -393,7 +393,7 @@ export async function recordBuild(place: Place, standing: Standing, step: Extrac
   if (!lines.some((line, index) => kinds[index] === "live" && stripped(line) === PHASE_FOUND)) throw new ChainStop(`${recordPath} holds no heading \`${PHASE_FOUND}\``);
   const plan = join(directory, FRAME_FOLDER, PLAN_FILE);
   const files = [plan, ...loose.map((path) => join(worktree, path)).filter((file) => file !== plan)] as [string, ...string[]];
-  await commitRecords(place, files, buildSubject(step.phase), { cell: { plan, phase: step.phase }, refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: { held: [standing.head, fork], started: standing.head } }, inTurn);
+  await commitRecords(place, files, buildSubject(step.phase), { swept: true, cell: { plan, phase: step.phase }, refused: given.refused, trailers: [`${BUILT_BY_TRAILER}: ${given.builtBy}`], memo: { held: [standing.head, fork], started: standing.head } }, inTurn);
   return { asks };
 }
 
@@ -660,7 +660,7 @@ export async function recordFixPass(
   const path = relative(worktree, file);
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], fixPassSubject(step.round), { texts: [[file, text]], ...reversed, owed: open.length > 0 || answered.some(({ became }) => became === "reversed"), stops: given.fails?.(open, asks) ?? null, refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, target], started: place.started ?? standing.head } });
+      await commitRecords(place, [file], fixPassSubject(step.round), { texts: [[file, text]], ...reversed, owed: open.length > 0 || answered.some(({ became }) => became === "reversed"), stops: given.fails?.(open, asks) ?? null, refused: given.refused, trailers, corrected: true, swept: true, memo: { held: [standing.head, target], started: place.started ?? standing.head } });
     } catch (error) {
       // A commit the daemon keeps is made again by the chain's next start, from the text as it stands.
       if (!(error instanceof ChainStop) || error instanceof CommitKept) throw error;

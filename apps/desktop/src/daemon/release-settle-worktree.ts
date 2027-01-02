@@ -19,6 +19,7 @@ import { plantedIn } from "./planted-gitlinks";
 import { releaseGit } from "./release-close-github";
 import { type ReleaseDirectory, judgmentPaths, judgmentSubject } from "./release-settle-judgment";
 import type { SettleReach } from "./release-settle-github";
+import { respellNamed } from "./respelled-records";
 import { SETTLE_TRAILER } from "./settle-removal";
 import { treeCommit } from "./signed-tree-commit";
 import { pathSaid } from "./taken-back-copies";
@@ -125,12 +126,13 @@ export interface JudgmentMade {
  * takes the paths `judgmentPaths` takes for the policy root and the
  * release's directories at the tip, each as the worktree holds it: git reads
  * the tip's tree into a second index of its own and adds those paths alone,
- * each as itself and no pattern. The commit's one parent is `tip`, its
+ * each as itself and no pattern, a record among them without the folders of the
+ * person's machine the session wrote there (`respelled-records.ts#respellNamed`). The commit's one parent is `tip`, its
  * subject `judgmentSubject(version)` and its one trailer `SETTLE_TRAILER`.
  * It is unsigned whatever the person's settings say, since the settle makes
  * it again with a signature as it is about to push it
  * (`signed-tree-commit.ts`). No commit is made where it takes no path. It
- * writes no ref, and changes no file of the worktree and no index of the
+ * writes no ref, and changes no other file of the worktree and no index of the
  * repository's own.
  * Before any of it, it throws where a repository stands inside the worktree:
  * git made the worktree with none, so the session left it, and the adding of
@@ -148,6 +150,7 @@ export async function judgmentCommit(reach: SettleReach, given: { worktree: stri
     const changed = (await every(["diff", "--cached", "--name-only", "-z", given.tip])).split("\0").filter((path) => path !== "");
     const { takes, leaves } = judgmentPaths({ changed, policyRoot: given.policyRoot, directories: given.directories });
     if (takes.length === 0) return { commit: null, takes, leaves };
+    await respellNamed(given.worktree, takes, given.tip);
     const taken = indexed("taken");
     await taken(["read-tree", given.tip]);
     for (let at = 0; at < takes.length; at += PATHS_A_CALL) await taken(["add", "--all", "--", ...takes.slice(at, at + PATHS_A_CALL).map((path) => `:(literal)${path}`)]);

@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type CommitBounds, commitRunner } from "./bounded-git";
 import { type GivenBack, indexWrite } from "./given-back";
+import { respellNamed } from "./respelled-records";
 import { git, gitIn } from "./worktree-git";
 
 /** What git keeps in a worktree's git folder while each of these is under way there, with the words a refusal names it by. */
@@ -145,6 +146,12 @@ export async function noCommitFrom(worktree: string, branch: string, stands: Sta
  * for a path that names no file as well, and every path is first taken out
  * of the index again, so each file stands written and not staged.
  *
+ * Before the `git add`, each record among the paths is written again in the
+ * worktree without the folders of the person's machine its text names, but
+ * for the lines the branch's newest commit holds already
+ * (`respelled-records.ts#respellNamed`), so a caller that compares the file
+ * with the text it wrote gives one the rule leaves as it is.
+ *
  * The `git add` and the `git commit` run under `bounds`, as
  * `bounded-git.ts#commitRunner` states: together they have `limitMs`,
  * `COMMIT_LIMIT_MS` where none is given, and `ended` ends the one under way, or starts neither where it
@@ -173,6 +180,7 @@ export async function commitPaths(worktree: string, branch: string, named: reado
   const run = (args: string[]) => gitIn(worktree, args);
   const why = await whyNoCommit(worktree, branch);
   if (why !== null) throw new Error(why);
+  await respellNamed(worktree, named);
   const bounded = commitRunner(bounds);
   // The runner of the git that reads an index of the commit's own, whose limit runs from here as the other's does.
   const folder = join(tmpdir(), `owlery-index-${randomUUID()}`);

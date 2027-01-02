@@ -145,7 +145,7 @@ describe("the settle's worktree", () => {
 });
 
 describe("the judgment's commit", () => {
-  it("takes on the tip only the paths under the policy root and the memos of the release's directories, each as the worktree holds it, and the paths it leaves out, with no ref written and no file of the worktree changed (H3, A9)", async () => {
+  it("takes on the tip only the paths under the policy root and the memos of the release's directories, each as the worktree holds it, and the paths it leaves out, with no ref written, no file of the worktree added or removed, and the worktree's folder out of the memo (H3, A9)", async () => {
     const w = await copied();
     const folder = await makeSettleWorktree(w.reach, w.root, w.tip);
     cleanups.push(() => removeSettleWorktree(w.reach, folder));
@@ -154,7 +154,7 @@ describe("the judgment's commit", () => {
     rmSync(join(folder, "docs/old.md"));
     renameSync(join(folder, "docs/moved.md"), join(folder, "docs/there.md"));
     write(folder, "docs/run.log", "ignored\n");
-    write(folder, `${T}/1-a/gaps.md`, "# Closing memo: 1-a\n\nrewritten\n");
+    write(folder, `${T}/1-a/gaps.md`, `# Closing memo: 1-a\n\nrewritten in ${folder}/docs\n`);
     write(folder, `${T}/1-a/frame/design.md`, "# Design, changed\n");
     write(folder, "work.txt", "changed\n");
     const status = git(folder, "status", "--porcelain=v1", "--untracked-files=all");
@@ -166,6 +166,8 @@ describe("the judgment's commit", () => {
     expect(git(w.repo, "rev-list", "--parents", "-n", "1", commit).trim()).toBe(`${commit} ${w.tip}`);
     expect(git(w.repo, "diff", "--name-status", "--no-renames", w.tip, commit).trim().split("\n")).toEqual([`M\t${T}/1-a/gaps.md`, "M\tdocs/a.md", "D\tdocs/moved.md", "A\tdocs/new.md", "D\tdocs/old.md", "A\tdocs/there.md"]);
     expect(git(w.repo, "show", `${commit}:docs/a.md`)).toBe("# A\n\nA rule.\n");
+    // The record names no folder of the person's machine (#2163).
+    expect(git(w.repo, "show", `${commit}:${T}/1-a/gaps.md`)).toBe("# Closing memo: 1-a\n\nrewritten in docs\n");
     expect(git(w.repo, "log", "-1", "--format=%s%n%(trailers:key=AICD-Routing,valueonly)", commit).trim()).toBe("docs: settle the rule changes and the open rows of release 0.15.0\nno work item");
     expect(w.clone()).toEqual(before);
     expect(git(folder, "status", "--porcelain=v1", "--untracked-files=all")).toBe(status);

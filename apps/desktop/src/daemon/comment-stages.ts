@@ -145,7 +145,7 @@ export async function recordComments(place: Place, standing: Standing, step: Ext
   const path = relative(worktree, file);
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], commentsPassSubject(step.batch), { texts: [[file, text]], refused: given.refused, trailers, corrected: true, memo: { held: [standing.head, before], started: place.started ?? standing.head } });
+      await commitRecords(place, [file], commentsPassSubject(step.batch), { texts: [[file, text]], refused: given.refused, trailers, corrected: true, swept: true, memo: { held: [standing.head, before], started: place.started ?? standing.head } });
     } catch (error) {
       // A commit the daemon keeps is made again by the chain's next start, from the text as it stands.
       if (!(error instanceof ChainStop) || error instanceof CommitKept) throw error;

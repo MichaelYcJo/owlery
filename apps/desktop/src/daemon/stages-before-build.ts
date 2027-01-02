@@ -776,5 +776,5 @@ export async function recordFrame(place: Place, standing: Standing, refused?: St
       throw new Error(`${frame}/${FRAME_FILES[2] ?? ""} does not give the batch its questions: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
-  await commitRecords(place, [first, ...more], after === null ? FRAME_SUBJECT : reframeSubject(after), { refused, ...(batched ? { change: batch } : {}) }, inTurn);
+  await commitRecords(place, [first, ...more], after === null ? FRAME_SUBJECT : reframeSubject(after), { refused, swept: true, ...(batched ? { change: batch } : {}) }, inTurn);
 }
