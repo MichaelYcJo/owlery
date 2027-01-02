@@ -640,21 +640,21 @@ function under(directory: string, path: string): string {
  */
 export async function bodyRecords(worktree: string, head: string, directory: string, waits: (decision: { id: number; decided: string; heavy: string }) => boolean = () => false): Promise<BodyRecords & { told: PublicRecords }> {
   const told = await PublicRecords.read(worktree, directory, head);
-  const inspection = await told.lines("inspection.md");
-  const { verdicts, refusals: [refused] } = readInspection(inspection.join("\n"));
-  if (refused !== undefined) throw new Error(`${under(directory, "inspection.md")} holds a line Owlery cannot read at the head commit, line ${String(refused.line)}: ${refused.why}`);
-  const verdict = verdicts.at(-1);
-  if (verdict === undefined) throw new Error(`${under(directory, "inspection.md")} holds no verdict block at the head commit`);
-  const gate = await told.lines("trail/gate.md");
+  const block = await told.block("inspection.md", (text) => {
+    const { verdicts, refusals: [refused] } = readInspection(text);
+    if (refused !== undefined) throw new Error(`${under(directory, "inspection.md")} holds a line Owlery cannot read at the head commit, line ${String(refused.line)}: ${refused.why}`);
+    return verdicts.at(-1);
+  });
+  if (block === null) throw new Error(`${under(directory, "inspection.md")} holds no verdict block at the head commit`);
   // The body carries the broad gate's newest run, the newest block with no `check:` line, whichever check ran last.
-  const run = newestRunOf(readGate(gate.join("\n")).runs, null);
+  const gate = await told.block("trail/gate.md", (text) => newestRunOf(readGate(text).runs, null));
   const { decisions, steps } = told.record;
   const waiting = told.decisionsWhere(({ id, decided, heavy, state }) => state.is === "decided" && heavy !== null && waits({ id, decided, heavy }));
   return {
     directory,
-    block: inspection.slice(verdict.line - 1, verdict.end),
+    block,
     changelog: await told.text("changelog.md"),
-    gate: run === undefined ? null : gate.slice(run.line - 1, run.end),
+    gate,
     decisions: decisions.map(({ decided, grounds, state }) => ({ decided, grounds, state: state.is })),
     heavy: decisions.flatMap(({ id, decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ id, decided, heavy, grounds, ...(waiting.has(id) ? { waits: true as const } : {}) }] : [])),
     steps: steps.flatMap((step) => (step.state === "left" && !isFindingStep(step) ? [{ does: step.does, how: step.how, grounds: step.grounds }] : [])),

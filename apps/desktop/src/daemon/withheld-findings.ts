@@ -256,9 +256,12 @@ export function valueTold<T>(value: T, withheld: Withheld): T {
   return told(value) as T;
 }
 
-/** The lines of a record's block as a public text copies them, as many as they were, the key of a line that gives way kept, so that a reader of the block still reads it. */
+/** A line of a block that holds a finding's name and no word on it, as a verdict's `confirms:` line does. */
+const BARE = /^[A-Za-z][a-z -]*: round-[1-9][0-9]*#[1-9][0-9]*$/u;
+
+/** The lines of a record's block as a public text copies them, as many as they were, the key of a line that gives way kept. A line that holds the name alone stays. */
 export function linesTold(lines: readonly string[], withheld: Withheld): string[] {
-  return lines.map((line) => (tells(line, withheld) ? `${/^[a-z][a-z -]*: /u.exec(line)?.[0] ?? ""}${LINE_GONE}` : line));
+  return lines.map((line) => (tells(line, withheld) && !BARE.test(line) ? `${/^[A-Za-z][a-z -]*: /u.exec(line)?.[0] ?? ""}${LINE_GONE}` : line));
 }
 
 /** Whether a row of the frame's table of questions tells of a withheld finding: one of its cells names it. */

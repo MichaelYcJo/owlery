@@ -29,6 +29,10 @@ const GIVES: Record<string, { composers: string[] } | { why: string }> = {
 
 /** The readers that give a record with every word it holds. */
 const RAW = ["readDecisionRecord", "readRoundRecord", "readWorkPath", "backRecords", "readPath", "decisionsIn", "withheldAt"];
+/** The readers of any file, by which a composer could read a record itself. */
+const ANY_FILE = ["fileAt", "fileReadAt", "blobAt", "readFileSync", "readFile"];
+/** The composers that read a file for another end, each with its readers: `routing.md` for what the merge waits on, and the files the chain command is given. */
+const OTHER_READS: Record<string, string[]> = { "pull-request-send.ts": ["fileAt"], "chain-command-stages.ts": ["readFileSync", "fileReadAt"] };
 
 describe("the composers of the texts that can be public", () => {
   const folder = join(ownPath("apps/desktop/src", __filename), "daemon");
@@ -41,7 +45,7 @@ describe("the composers of the texts that can be public", () => {
     const composers = Object.values(GIVES).flatMap((each) => ("composers" in each ? each.composers : []));
     for (const composer of composers) {
       const imported = [...textOf(composer).matchAll(/^import (?:type )?\{([^}]*)\}/gmu)].flatMap(([, names = ""]) => names.split(",").map((name) => name.trim()));
-      expect(imported.filter((name) => RAW.includes(name)), composer).toEqual([]);
+      expect(imported.filter((name) => RAW.includes(name) || ANY_FILE.includes(name)), composer).toEqual(OTHER_READS[composer] ?? []);
     }
   });
 });

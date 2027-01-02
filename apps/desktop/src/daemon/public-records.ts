@@ -65,9 +65,11 @@ export class PublicRecords {
     return text === null ? null : textTold(text, this.withheld);
   }
 
-  /** The lines of a record of blocks at `path`, as many as the record's own, so that its reader finds each block where it stands. None where the commit holds no such file. */
-  async lines(path: string): Promise<string[]> {
-    return linesTold(gfmLines((await this.at(path)) ?? ""), this.withheld);
+  /** The lines of the block `find` gives of the record of blocks at `path`, from its opening fence to its closing fence, or null where it gives none. It is asked with the record's own text, which a block's reader reads whole or refuses, so a line above the block that tells of a withheld finding hinders nothing. */
+  async block(path: string, find: (text: string) => { line: number; end: number } | undefined): Promise<string[] | null> {
+    const lines = gfmLines((await this.at(path)) ?? "");
+    const found = find(lines.join("\n"));
+    return found === undefined ? null : linesTold(lines.slice(found.line - 1, found.end), this.withheld);
   }
 
   /** What the inspection sheet is composed from, with no inspection named, since a commit that lapses one is no part of what such a text carries. */

@@ -4,8 +4,8 @@
 // one work item in which a role or a person tells of the finding in every
 // record they write (`put-off-findings.ts#commitToldEverywhere`), and each text
 // made of it. That no composer of such a text reads a record past the one place
-// that withholds stands in `public-text-composers.test.ts`, and what each single record gives in the place of such
-// words stands in `withheld-findings.test.ts`. No case starts an agent.
+// that withholds stands in `public-text-composers.test.ts`, and what each single
+// record gives in the place of such words in `withheld-findings.test.ts`. No case starts an agent.
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { pullRequestBody, withSections } from "../src/daemon/github";
@@ -22,7 +22,7 @@ import { DIRECTORY, cleanups, read } from "./chain-command-cases";
 import { commandOn, commandWorld } from "./chain-command-run";
 import { clean, givenInspection, givenRound, runSection } from "./chain-roles";
 import { head } from "./chain-work-item";
-import { PLANTED, commitReversedWeighing, commitToldEverywhere } from "./put-off-findings";
+import { PLANTED, commitReversedWeighing, commitToldBlocks, commitToldEverywhere } from "./put-off-findings";
 import { git } from "./repositories";
 import { world } from "./worlds";
 
@@ -64,6 +64,10 @@ describe("a work item whose put-off finding is told of in every record a role or
     commitReversedWeighing(on.repo, DIRECTORY);
     texts.settleReversed = await settle();
     texts.listReversed = listMarkdown(await readSettle(on.repo));
+    commitToldBlocks(on.repo, DIRECTORY);
+    const blocks = await clearedBody(on.repo, join(on.repo, DIRECTORY), head(on.repo), { entries: [], unread: 0 }, null, null, { baseBranch: "main", baseCommit: on.main });
+    texts.blocks = pullRequestBody(blocks.records, blocks.back);
+    for (const key of ["model", "on-base"]) expect(texts.blocks).toContain(`\n${key}: This line tells of`);
     texts.account = judgedBody({ release: { version: "0.1.0", branch: "main" }, account: read(join(on.repo, DIRECTORY, "changelog.md")), left: [], policyRoot: null, removes: [], keeps: [] });
     const grounds = "planted-number grounds, since round-1#1 is open.";
     texts.number = numberParagraph({ version: "0.1.0", numberTaken: { planned: "0.1.0", proposed: "0.1.0", grounds, says: null, word: null } as never }) ?? "";

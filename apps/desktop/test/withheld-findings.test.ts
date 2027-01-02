@@ -226,9 +226,9 @@ describe("a Markdown text and a block a public text gives", () => {
     expect(textTold("round-9#9 is mended.\n", ANY_FINDING)).toBe(`${PART}\n`);
   });
 
-  it("keep as many lines as the block held, each with its key", () => {
+  it("keep as many lines as the block held, each with its key, and whole one that holds the name alone", () => {
     const LINE = "This line tells of a finding that the person reads in Owlery.";
-    expect(linesTold(["```aicd", "run: abc1234", "failed-at-base: round-2#1", "round-2#1 reads it.", "```"], withheld)).toEqual(["```aicd", "run: abc1234", `failed-at-base: ${LINE}`, LINE, "```"]);
+    expect(linesTold(["```aicd", "run: abc1234", "failed-at-base: round-2#1", "round-2#1 reads it.", "confirms: round-2#1", "Verdict: withheld reason: round-2#1 is open.", "```"], withheld)).toEqual(["```aicd", "run: abc1234", "failed-at-base: round-2#1", LINE, "confirms: round-2#1", `Verdict: ${LINE}`, "```"]);
   });
 });
 
