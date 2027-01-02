@@ -168,10 +168,11 @@ export async function recordFilterFor(folder: string, { node, script }: FilterPr
   return { folder: at, settings: [[`includeIf.gitdir:${directory}.path`, join(at, "config")]] };
 }
 
-/** A commit that put a folder of the person's machine into a record, and the paths of those records from the worktree's top. */
+/** A commit that put a folder of the person's machine into a record, the paths of those records from the worktree's top, and whether a remote's branch holds the commit, as after a push the person made while the session worked. */
 export interface FoldersIn {
   commit: string;
   paths: string[];
+  pushed: boolean;
 }
 
 /** The text of a file's entry, or null where the entry is no file's or the file is no text. */
@@ -184,19 +185,32 @@ const adds = (text: string, stood: readonly (string | null)[], respell: Respell)
 
 /**
  * Each commit after `from` up to `to` that put a folder of the machine into a
- * file below the records root, in git's order, with the paths of those files
- * (S44). A line counts where no file the commit changed there held it before,
- * so a record that was moved adds none. A commit that a remote's branch or the
- * branch `base` holds already came with a merge, and is none of the session's.
- * It asks git once where no commit changed a record. It throws git's words
- * where git cannot say.
+ * file below the records root, with the paths of those files (S44): those the
+ * branch went through first, then the others, each in git's order. A line
+ * counts where no file the commit changed there held it before, so a record
+ * that was moved adds none.
+ *
+ * A merge brings commits that are none of the session's, and a remote's branch
+ * or the branch `base` holds them. A remote's branch can also hold the
+ * session's own, once the person pushed them while it worked. So the commits
+ * the branch itself went through, each the first parent of the next, are read
+ * whatever remote holds them, but for those of the base, on which a rebase or a
+ * fast-forward puts the branch. Every other commit is read where no remote
+ * holds it, as one of a branch that the session made and merged.
+ *
+ * It throws git's words where git cannot say.
  */
 export async function foldersCommitted(worktree: string, from: string, to: string, base: string | null): Promise<FoldersIn[]> {
   const records = `:(literal)${ROOT}`;
-  const listed = await git(worktree, ["rev-list", "--reverse", "--full-history", `${from}..${to}`, "--not", "--remotes", "--ignore-missing", ...(base === null ? [] : [`refs/heads/${base}`]), "--", records], BRANCH_OUTPUT_BYTES);
+  const lines = (printed: string): string[] => printed.split("\n").filter((line) => line !== "");
+  // The base here, and as each remote holds it. Git passes over one that does not stand.
+  const bases = base === null ? [] : [`refs/heads/${base}`, `refs/remotes/${base}`, ...lines(await git(worktree, ["remote"])).map((remote) => `refs/remotes/${remote}/${base}`)];
+  const listed = async (...which: string[]): Promise<string[]> => lines(await git(worktree, ["rev-list", "--reverse", "--full-history", ...which, "--ignore-missing", ...bases, "--", records], BRANCH_OUTPUT_BYTES));
+  const own = await listed("--first-parent", `${from}..${to}`, "--not");
+  const unpushed = new Set(await listed(`${from}..${to}`, "--not", "--remotes"));
   const respell = recordRespelling(worktree);
   const found: FoldersIn[] = [];
-  for (const commit of listed.split("\n").filter((line) => line !== "")) {
+  for (const commit of new Set([...own, ...unpushed])) {
     const parents = (await git(worktree, ["rev-parse", `${commit}^@`])).split("\n").filter((line) => line !== "");
     const changes = await Promise.all(parents.map((parent) => treeChanges(worktree, parent, commit, ROOT)));
     // A merge made what it holds otherwise than each of its parents.
@@ -214,7 +228,7 @@ export async function foldersCommitted(worktree: string, from: string, to: strin
       }
       if (adds(text, stood, respell)) paths.push(path);
     }
-    if (paths.length > 0) found.push({ commit, paths });
+    if (paths.length > 0) found.push({ commit, paths, pushed: !unpushed.has(commit) });
   }
   return found;
 }
@@ -225,10 +239,29 @@ function plainBytes(file: string): Buffer | null {
 }
 
 /**
+ * The text a record on the disk takes where the head holds it otherwise by the
+ * rule alone: where each of its lines is the head's, or becomes the head's by
+ * the rule. Null where it holds the head's text already, and where a line is
+ * neither, which is a change no commit holds. Which lines the filter left as
+ * they stood went by git's index at each `git add`, which a merge fills from
+ * another branch or empties over a conflict, so no text but these two is read.
+ * A line that the head holds with a folder in it and the disk without is such a
+ * change too, as of a person who took it out. Git may turn the ends of the
+ * lines as it stores a file, so those of the disk stay.
+ */
+function asHeadHolds(disk: string, head: string, respell: Respell): string | null {
+  const plain = (line: string | undefined): string | undefined => line?.replace(/\r$/u, "");
+  const [lines, held] = [disk.split("\n"), head.split("\n")];
+  const gives = lines.map((line, at) => (plain(line) === plain(held[at]) ? line : respell(line)));
+  const text = gives.join("\n");
+  return text === disk || gives.length !== held.length || gives.some((line, at) => plain(line) !== plain(held[at])) ? null : text;
+}
+
+/**
  * Writes each record that the commits after `from` up to `to`, the worktree's
  * head, changed as the head holds it, where its text on the disk differs from
- * that by the rule alone (S45), so git lists no change of it once the filter is
- * gone. Any other text there is a change no commit holds, and stays.
+ * that by the rule alone (S45, `asHeadHolds`), so git lists no change of it
+ * once the filter is gone. Any other text there stays.
  *
  * Git keeps the size of the file it stored beside the record's entry of the
  * index, and lists a file of another size as changed without reading it. So
@@ -239,21 +272,16 @@ function plainBytes(file: string): Buffer | null {
 export async function diskAsCommitted(worktree: string, from: string, to: string): Promise<void> {
   const respell = recordRespelling(worktree);
   const changes: TreeChange[] = await treeChanges(worktree, from, to, ROOT);
-  for (const { path, was, now } of changes) {
+  for (const { path, now } of changes) {
     const file = join(worktree, path);
     const text = (bytes: Buffer | null): string | null => (bytes === null ? null : textOfBytes(bytes));
     const disk = text(plainBytes(file));
     if (disk === null || respell(disk) === disk) continue;
-    const [stood, head] = [await textIn(worktree, was), await textIn(worktree, now)];
-    // Git may turn the ends of the lines as it stores a file.
-    const ends = (each: string): string => each.replaceAll("\r\n", "\n");
-    const change = (each: string): string => respelledOver(each, stood, respell);
+    const head = await textIn(worktree, now);
+    if (head === null) continue;
+    const change = (each: string | null): string | null => (each === null ? null : asHeadHolds(each, head, respell));
     // Read again with the write, since git answered in a later turn of the thread.
-    const asHead = (bytes: Buffer): string | null => {
-      const stands = text(bytes);
-      return stands === null || head === null || ends(change(stands)) !== ends(head) || change(stands) === stands ? null : change(stands);
-    };
-    if (plainBytes(file) !== null) rewriteRecordFile(worktree, file, asHead, (each) => change(each ?? ""));
+    if (plainBytes(file) !== null) rewriteRecordFile(worktree, file, (bytes) => change(text(bytes)), (each) => change(each) ?? each ?? "");
   }
   if (changes.length === 0) return;
   const staged = new Set((await stagedChanges(worktree, ROOT)).map(({ path }) => path));

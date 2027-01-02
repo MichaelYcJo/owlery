@@ -95,10 +95,13 @@ export const holdsHead = (runDir: string | undefined, workItemId: number): boole
 /** The first of a list, each as `says` gives it, with how many more there are. */
 const firstOf = <T>(all: readonly T[], says: (each: T) => string): string => listedWords([...all.slice(0, NAMED).map(says), ...(all.length > NAMED ? [`${String(all.length - NAMED)} more`] : [])]);
 
-/** What the chain's stop says of such commits, `since` naming the stage they were made in or after. */
+/** What the chain's stop says of such commits, `since` naming the stage they were made in or after: of one that a remote holds already, as after a push the person made meanwhile, that it does. */
 export function foldersSays(since: string, found: readonly FoldersIn[]): string {
   const one = found.length === 1;
-  return `${one ? "A commit" : `${String(found.length)} commits`} made since ${since} began ${one ? "names" : "name"} a folder of this Mac in the work records: ${firstOf(found, ({ commit, paths }) => `${commit.slice(0, 7)} in ${firstOf(paths, pathSaid)}`)}. Once ${one ? "it is" : "they are"} pushed, no later commit takes that out of the history. Continue the chain to take ${one ? "the commit as it stands" : "the commits as they stand"}, or first rewrite ${one ? "it" : "them"} yourself.`;
+  const pushed = found.filter((each) => each.pushed);
+  const all = pushed.length === found.length;
+  const out = all ? `${one ? "It is" : "They are"} on the remote already, and no later commit takes that out of the history.` : `Once ${one ? "it is" : "they are"} pushed, no later commit takes that out of the history${pushed.length === 0 ? "" : `, and ${firstOf(pushed, ({ commit }) => commit.slice(0, 7))} ${pushed.length === 1 ? "is" : "are"} on the remote already`}.`;
+  return `${one ? "A commit" : `${String(found.length)} commits`} made since ${since} began ${one ? "names" : "name"} a folder of this Mac in the work records: ${firstOf(found, ({ commit, paths }) => `${commit.slice(0, 7)} in ${firstOf(paths, pathSaid)}`)}. ${out} Continue the chain to take ${one ? "the commit as it stands" : "the commits as they stand"}, or first rewrite ${one ? "it" : "them"} yourself${pushed.length === 0 ? "" : ", on the remote too"}.`;
 }
 
 /** What it says where git could not read the commits. */

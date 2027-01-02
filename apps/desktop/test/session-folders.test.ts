@@ -6,7 +6,7 @@
 // (S44). What that rule stores is `record-filter.test.ts`'s. The home is a
 // made-up one, every session runs on the fake adapter in a temporary
 // repository with real git, and none starts an agent.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -178,6 +178,40 @@ describe("the commits a stage's end reads", () => {
     return endsCommits(made.base, { id: 1, createdAt: 5, worktree: made.repo, branch: "work", baseBranch: "main" }, "the build of phase 1", from);
   }
 
+  it("leave the disk as the commit holds it after a merge, whose conflict the session resolved and whose record it edited, with each line that the head holds as it was (S45)", async () => {
+    const made = temporaryClone();
+    cleanups.push(made.remove);
+    const { repo } = made;
+    const old = `an earlier build ran in ${HOME}/log\n`;
+    write(repo, "agentory/both.md", old);
+    write(repo, "agentory/kept.md", old);
+    write(repo, "agentory/hand.md", old);
+    commitAll(repo, "docs: what an earlier build wrote");
+    git(repo, "switch", "--quiet", "--create", "work");
+    write(repo, "agentory/both.md", `${old}mine\n`);
+    const from = commitAll(repo, "docs: mine");
+    git(repo, "switch", "--quiet", "main");
+    write(repo, "agentory/both.md", `${old}theirs\n`);
+    write(repo, "agentory/brought.md", old);
+    commitAll(repo, "docs: theirs");
+    git(repo, "switch", "--quiet", "work");
+    const { env } = await crafterGit(join(made.base, "roles"), program, repo, HOME);
+    const session = (...args: string[]) => spawnSync("git", args, { cwd: repo, env: { ...process.env, ...env, PATH: "/usr/bin:/bin" } }).status;
+    expect(session("merge", "--quiet", "--no-edit", "main")).toBe(1);
+    write(repo, "agentory/both.md", `${old}mine\ntheirs\n`);
+    session("add", "-A");
+    session("commit", "--quiet", "--no-edit");
+    for (const file of ["brought", "kept", "hand"]) write(repo, `agentory/${file}.md`, `${old}now ${HOME}/log\n`);
+    session("add", "-A");
+    session("commit", "--quiet", "-m", "docs: more");
+    // A person takes the folder out of a line that the head still holds with it.
+    write(repo, "agentory/hand.md", "an earlier build ran in ~/log\nnow ~/log\n");
+    expect(await endsCommits(made.base, { id: 1, createdAt: 5, worktree: repo, branch: "work", baseBranch: "main" }, "the build of phase 1", from)).toBeNull();
+    const more = `${old}now ~/log\n`;
+    expect(["both", "brought", "kept", "hand"].map((file) => readFileSync(join(repo, "agentory", `${file}.md`), "utf8"))).toEqual(["an earlier build ran in ~/log\nmine\ntheirs\n", more, more, "an earlier build ran in ~/log\nnow ~/log\n"]);
+    expect(git(repo, "status", "--porcelain")).toBe(" M agentory/hand.md\n");
+  });
+
   it("name a commit that a later one took back, and the first five of more, with a count of the rest (S44)", async () => {
     let first = "";
     const taken = await readOf(({ repo }) => {
@@ -187,8 +221,43 @@ describe("the commits a stage's end reads", () => {
       git(repo, "commit", "--quiet", "-m", "docs: no run");
     });
     expect(taken).toBe(stopOf("the build of phase 1", first, "agentory/a.md"));
-    const found = Array.from({ length: 7 }, (_each, n) => ({ commit: String(n).repeat(40), paths: ["agentory/a.md"] }));
+    const found = Array.from({ length: 7 }, (_each, n) => ({ commit: String(n).repeat(40), paths: ["agentory/a.md"], pushed: false }));
     expect(foldersSays("the build of phase 1", found)).toContain("7 commits made since the build of phase 1 began name a folder of this Mac in the work records: 0000000 in `agentory/a.md`, 1111111 in `agentory/a.md`, 2222222 in `agentory/a.md`, 3333333 in `agentory/a.md`, 4444444 in `agentory/a.md` and 2 more.");
+  });
+
+  it("name one that the person pushed meanwhile, under the branch's name or another, and say that it is on the remote already (S44)", async () => {
+    const commits: string[] = [];
+    const said = await readOf(({ repo }) => {
+      for (const [file, name] of [["a", "work"], ["b", "elsewhere"]] as const) {
+        write(repo, `agentory/${file}.md`, ranIn(repo));
+        commits.push(commitAll(repo, "docs: a run"));
+        git(repo, "push", "--quiet", "origin", `work:${name}`);
+      }
+    });
+    const [a = "", b = ""] = commits.map((commit) => commit.slice(0, 7));
+    expect(said).toBe(`2 commits made since the build of phase 1 began name a folder of this Mac in the work records: ${a} in \`agentory/a.md\` and ${b} in \`agentory/b.md\`. They are on the remote already, and no later commit takes that out of the history. Continue the chain to take the commits as they stand, or first rewrite them yourself, on the remote too.`);
+    const one = (n: number, pushed: boolean) => ({ commit: String(n).repeat(40), paths: ["agentory/a.md"], pushed });
+    expect(foldersSays("the build of phase 1", [one(1, true)])).toContain(". It is on the remote already, and no later commit takes that out of the history. Continue the chain to take the commit as it stands, or first rewrite it yourself, on the remote too.");
+    expect(foldersSays("the build of phase 1", [one(1, true), one(2, false)])).toContain(". Once they are pushed, no later commit takes that out of the history, and 1111111 is on the remote already. Continue");
+  });
+
+  it("name one of a branch that the session made and merged, and none of a base that the branch was moved on to (S44)", async () => {
+    let side = "";
+    const said = await readOf(({ repo }) => {
+      // The base as the remote holds it has a commit that the clone's own branch of it lacks, as after a fetch.
+      git(repo, "switch", "--quiet", "--create", "landed", "main");
+      write(repo, "agentory/theirs.md", ranIn(repo));
+      commitAll(repo, "docs: another work item's run");
+      git(repo, "update-ref", "refs/remotes/origin/main", "landed");
+      git(repo, "switch", "--quiet", "work");
+      git(repo, "merge", "--quiet", "--ff-only", "landed");
+      git(repo, "switch", "--quiet", "--create", "side");
+      write(repo, "agentory/side.md", ranIn(repo));
+      side = commitAll(repo, "docs: a run");
+      git(repo, "switch", "--quiet", "work");
+      git(repo, "merge", "--quiet", "--no-ff", "--no-edit", "side");
+    });
+    expect(said).toBe(stopOf("the build of phase 1", side, "agentory/side.md"));
   });
 
   it("name none over a file outside the records root, a record that held the line before, and a merge of what the base or the remote holds (S44)", async () => {
