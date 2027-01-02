@@ -17,10 +17,10 @@
 // (`daemon-children.ts`), writes one line to the log and kills the process.
 // Where the system gives no list, it reads again until one comes, up to
 // `HELD_TIMES.latestMs`: a process killed without it can leave an agent at
-// work that no window shows. A process that ends sooner ends the thread with it and keeps its
-// exit code. The end of what held the first thread lets that one run again, so
-// from the moment the second ends the first program, the first thread leaves
-// the end of the process to it.
+// work that no window shows. A process that ends sooner ends the thread with it
+// and keeps its exit code. The end of what held the first thread lets that one
+// run again, so from the moment the second ends the first program, the first
+// thread leaves the end of the process to it.
 //
 // The thread runs the build's `held-stop.js` (`held-stop-main.ts`), which
 // stands beside the daemon's script.
