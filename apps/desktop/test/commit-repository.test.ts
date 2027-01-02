@@ -172,6 +172,14 @@ describe("the repository that holds one commit of a clone", () => {
       writeFileSync(join(base, "person"), "[submodule]\n\trecurse = true\n[fetch]\n\trecurseSubmodules = true\n");
       return { main: repo, env: environment({ GIT_CONFIG_GLOBAL: join(base, "person") }), files: { ...FILES, ".gitmodules": git(repo, "show", "HEAD:.gitmodules") } };
     }],
+    ["a repository whose attributes give a file another encoding in a checkout", ({ repo }) => {
+      const files = { ...FILES, ".gitattributes": `${FILES[".gitattributes"] ?? ""}*.wide working-tree-encoding=UTF-16\n`, "a.wide": "wide\n" };
+      writeFileSync(join(repo, ".gitattributes"), files[".gitattributes"]);
+      writeFileSync(join(repo, "a.wide"), "\ufeffwide\n", "utf16le");
+      git(repo, "add", ".gitattributes", "a.wide");
+      git(repo, "commit", "--quiet", "-m", "another encoding");
+      return { main: repo, files };
+    }],
     ["a repository that hides its refs", ({ repo }) => (git(repo, "config", "transfer.hideRefs", "refs"), { main: repo })],
     ["a person whose git allows no transport between folders, hides its refs, asks by the oldest protocol and checks what it takes", ({ base, repo }) => {
       // A commit whose line of the author lacks the space that git's check asks for.

@@ -181,7 +181,7 @@ describe("the folder the orchestrator judges for a repository in", () => {
     // The daemons below keep no repository.
     const [left, whole] = [at(`${JUDGMENT_PREFIX}0123abcd`), join(root, "removed-since", `${JUDGMENT_PREFIX}89abcdef`)];
     for (const folder of [left, whole]) await makeCommitRepository(repo, folder, { env: environment() });
-    const others = [at("item"), at(`${JUDGMENT_PREFIX}0123abc`), at(`${JUDGMENT_PREFIX}0123abcde`), at(`${JUDGMENT_PREFIX}0123ABCE`), at(".owlery-settle-0123abcd"), join(root, `${JUDGMENT_PREFIX}0123abcd`), join(at("item"), `${JUDGMENT_PREFIX}0123abcd`), join(base, basename(repo), `${JUDGMENT_PREFIX}0123abcd`)];
+    const others = [at("item"), at("a-branch-of-mine-0123abcd"), at(`${JUDGMENT_PREFIX}0123abc`), at(`${JUDGMENT_PREFIX}0123abcde`), at(`${JUDGMENT_PREFIX}0123ABCE`), at(".owlery-settle-0123abcd"), join(root, `${JUDGMENT_PREFIX}0123abcd`), join(at("item"), `${JUDGMENT_PREFIX}0123abcd`), join(base, basename(repo), `${JUDGMENT_PREFIX}0123abcd`)];
     for (const folder of others) mkdirSync(folder, { recursive: true });
     const link = at(`${JUDGMENT_PREFIX}00000000`);
     const led = join(base, "led");
