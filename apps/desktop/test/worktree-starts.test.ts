@@ -12,6 +12,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { asMade } from "../src/daemon/as-made";
 import { commitRunner } from "../src/daemon/bounded-git";
 import { sourceFiles } from "../src/daemon/diff-reads";
 import { gitStart, hookEnvironment, pathAt, startOf, startWithoutHooks } from "../src/daemon/git-hooks";
@@ -403,7 +404,7 @@ describe("a folder of `PATH` in a linked worktree", () => {
 
   it("stays as it is named where the path only turns back at the worktree's top", async () => {
     const on = tooled("git");
-    const env = { PATH: `${on.worktree}/../bin:/usr/bin` };
+    const env = asMade({ PATH: `${on.worktree}/../bin:/usr/bin` });
     expect(await hookEnvironment(on.repo, env)).toBe(env);
   });
 
@@ -426,9 +427,9 @@ describe("a folder of `PATH` in a linked worktree", () => {
   it("is read so also before it stands, and where `GIT_EXEC_PATH` names it, while a folder of a main checkout or of no repository stays as it is named", async () => {
     const on = tooled("git");
     const later = join(on.worktree, "node_modules/.bin");
-    const env = { HOME: on.base, PATH: `${later}:${on.repo}/tools:${on.base}/./bin:/usr/bin`, GIT_EXEC_PATH: on.tools };
+    const env = asMade({ HOME: on.base, PATH: `${later}:${on.repo}/tools:${on.base}/./bin:/usr/bin`, GIT_EXEC_PATH: on.tools });
     expect(await hookEnvironment(on.repo, env)).toEqual({ ...env, PATH: `${on.repo}/node_modules/.bin:${on.repo}/tools:${on.base}/./bin:/usr/bin`, GIT_EXEC_PATH: join(on.repo, "tools") });
-    const plain = { PATH: `${on.repo}/tools:/usr/bin` };
+    const plain = asMade({ PATH: `${on.repo}/tools:/usr/bin` });
     expect(await hookEnvironment(on.repo, plain)).toBe(plain);
   });
 

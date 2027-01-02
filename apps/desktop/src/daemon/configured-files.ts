@@ -26,7 +26,7 @@
 // `git-programs.ts`, and neither is a file that a program loads by itself.
 import { inMain, ofProgram, pathsNamed, type Setting } from "./git-programs";
 
-/** A file git's configuration is read from, includes or names, by the path it gives, whether or not one stands there. `setting` is the key that names it, null where no setting does, and `whole` says that what is named is a folder whose every file counts. */
+/** A file git's configuration is read from, includes or names, by the path it gives, whether or not one stands there. `setting` is the key that names it, as `settingShown` gives it, null where no setting does, and `whole` says that what is named is a folder whose every file counts. */
 export interface ConfiguredFile {
   file: string;
   setting: string | null;
@@ -42,6 +42,9 @@ const WRITTEN = /^(?:lfs\.storage|trace2\..*|fsmonitor\.socketdir)$/u;
 /** Whether Owlery's git for a linked worktree starts no file of that worktree for a setting that names one by its full path: a program of `git-programs.ts`, a hook of the hooks folder (`git-hooks.ts`), or what shows a diff (`git-past-settings.ts`). */
 const neverThere = (key: string): boolean => ofProgram(key) || key === "core.hookspath" || /^diff\.(?:.*\.)?(?:textconv|command|external)$/su.test(key);
 
+/** The key of a setting as a person and an agent are shown it: an address in it, as of `credential.<address>.helper`, can hold a login, which is left out. */
+export const settingShown = (key: string): string => key.replace(/:\/\/[^/]*@/gu, "://");
+
 /** The files the settings name, as the head of this file states, for the repository whose main checkout is `main` and whose linked worktrees are `worktrees`. `home` is the person's. */
 export function filesNamed(settings: readonly Setting[], place: { main: string; worktrees: readonly string[] }, home: string | undefined): ConfiguredFile[] {
   const named = new Map<string, ConfiguredFile>();
@@ -52,7 +55,7 @@ export function filesNamed(settings: readonly Setting[], place: { main: string; 
     for (const path of pathsNamed(readings, { HOME: home }, place.main)) {
       const file = neverThere(key) ? inMain(path, place) : path;
       const whole = OF_A_FOLDER.test(key);
-      if (!named.has(file) || whole) named.set(file, { file, setting: key, whole });
+      if (!named.has(file) || whole) named.set(file, { file, setting: settingShown(key), whole });
     }
   }
   return [...named.values()];

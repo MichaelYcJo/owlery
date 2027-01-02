@@ -70,7 +70,7 @@ import type { BigIntStats } from "node:fs";
 import { devNull } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { asMade } from "./as-made";
-import { type ConfiguredFile, filesNamed } from "./configured-files";
+import { type ConfiguredFile, filesNamed, settingShown } from "./configured-files";
 import { type Elsewhere, holdsPath, leadingNowhere, makesWorktree, namesMissing, namesProgram, namesRelative, ofProgram, pathsNamed, type ProgramPlace, type Setting, startedElsewhere } from "./git-programs";
 import { type EndedBy, boundRead } from "./read-bound";
 import { namesIn, orNull, realOf, statsOf, type Step, type Steps, take, textsOf } from "./read-steps";
@@ -200,7 +200,7 @@ function readListing(printed: string, cwd: string, home: string | undefined): Na
     // An included file that does not stand gives no line, and one whose condition does not hold gives none either: each counts once it does.
     const included = value.startsWith("~/") && home !== undefined ? pathFrom(cwd, `${home}/${value.slice(2)}`) : /^[~%:]/u.test(value) || file === null ? null : pathFrom(dirname(file), value);
     if (included === null) whole = false;
-    else files.add(included) && includedBy.set(included, key);
+    else files.add(included) && includedBy.set(included, settingShown(key));
   }
   return { names: [...names], holds: [...holds], sources: [...files], byWorktree, programs, checkout, whole, settings, includedBy };
 }

@@ -48,6 +48,11 @@ describe("a file that git's configuration names", () => {
     expect(named(key, value)).toEqual([]);
   });
 
+  it("carries a setting whose key holds an address without the login of that address", () => {
+    const files = filesNamed([["credential.https://owl:s3cret@owlery.invalid/a.helper", "/r/main/.git/helper"]], { main: MAIN, worktrees: [] }, undefined);
+    expect(files).toEqual([{ file: "/r/main/.git/helper", setting: "credential.https://owlery.invalid/a.helper", whole: false }]);
+  });
+
   it("carries its setting, and says of a folder of hooks that the folder counts whole", () => {
     const files = filesNamed([["filter.f.clean", "/r/main/.git/hooks-of-ours/x"], ["core.hookspath", "/r/main/.git/hooks-of-ours"]], { main: MAIN, worktrees: [] }, undefined);
     expect(files).toEqual([
