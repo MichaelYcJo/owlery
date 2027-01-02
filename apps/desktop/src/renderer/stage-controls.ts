@@ -20,9 +20,11 @@
 // in ./diff-editor. The words are ./view/hand-git.
 import type { DiffFileEntry, DiffHunk, DiffSource } from "../shared/protocol-diff";
 import type { IndexAct } from "../shared/protocol-hand-git";
+import { seenText } from "../shared/unseen-text";
 import { takeKeyboard } from "./commit-bar";
 import { tabDraws } from "./draws";
 import { request, send, withCode } from "./shared";
+import { withSigns } from "./unseen-signs";
 import { indexActOf, indexControlSays } from "./view/hand-git";
 
 /** The acts sent and not answered yet, by their request's id: the work item, the pressed control, and what reads the tab's source again once the answer comes. */
@@ -46,7 +48,7 @@ export function indexControls(workItemId: number, source: DiffSource, readAgain:
   const act = indexActOf(source);
   if (act === null) return null;
   const control = (path: string, hunk: DiffHunk | null): HTMLButtonElement => {
-    const says = indexControlSays(act, path, hunk);
+    const says = indexControlSays(act, seenText(path), hunk);
     const button = document.createElement("button");
     button.type = "button";
     button.className = "quiet index-act";
@@ -111,7 +113,7 @@ export function letMarksGo(file: HTMLElement, read: number): void {
 /** What the tab's bar says of the work item's last refused act, or nothing: the daemon's sentence, which opens with what was not done, with its backticks drawn as code, and git's output as git printed it, its backticks among it. */
 export function indexSays(workItemId: number): HTMLElement | null {
   if (refused?.workItemId !== workItemId) return null;
-  if (/^Nothing was (?:staged|unstaged): /u.test(refused.said)) return withCode("index-refused", refused.said, "p");
+  if (/^Nothing was (?:staged|unstaged): /u.test(refused.said)) return withSigns(withCode("index-refused", refused.said, "p"));
   const said = document.createElement("p");
   said.className = "index-refused";
   said.textContent = refused.said;

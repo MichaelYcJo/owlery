@@ -30,6 +30,7 @@ import type { ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffFileEntry, DiffSource, SubmoduleInside } from "../shared/protocol-diff";
 import type { CommentPlace } from "../shared/protocol-github";
 import type { WorkItem } from "../shared/protocol-work-item";
+import { seenText } from "../shared/unseen-text";
 import { drawHunks, type HunksDrawing, type KeyboardOfDrawing, markedRow } from "./diff-editor";
 import { stillOwed } from "./drawn-keyboard";
 import { tabDraws } from "./draws";
@@ -42,6 +43,7 @@ import { placeInFront, putInFront, showView } from "./screens";
 import { commitBar } from "./commit-bar";
 import { giveFileKeyboard, giveListKeyboard, type IndexControls, indexControls, indexSays, keyboardPlace, letMarksGo } from "./stage-controls";
 import { CHANGES_READING, changesKey, commentPlaceSays, FILE_READING, fileHead, fileNotDrawnSays, filesSays, type FindingOpening, insideSays, type MarkedLines, REFRESH, sourceChoices, sourceKey, sourceSays } from "./view/diff";
+import { withSigns } from "./unseen-signs";
 import { lineOpenedAt } from "./view/files";
 
 /** How far beyond the screen a file's place counts as on screen, so a file's lines are asked for a moment before they show. */
@@ -188,7 +190,7 @@ export function showChanges(workItem: WorkItem): void {
     commitBar(workItem, () => readAgain(workItem.id));
     if (!listed) return;
     now.drawn = true;
-    sayIn(bar, "says", now.answer === null ? null : withCode("changes-says", sourceSays(now.answer, workItem, Date.now()), "p"));
+    sayIn(bar, "says", now.answer === null ? null : withSigns(withCode("changes-says", sourceSays(now.answer, workItem, Date.now()), "p")));
     if (now.answer === null) drawRefusal(now, bar);
     else drawList(workItem.id, now, bar, now.answer);
   });
@@ -268,7 +270,7 @@ function drawRefusal(now: Asked, bar: TabBar): void {
   dropList();
   now.list = null;
   while (bar.element.nextSibling !== null) bar.element.nextSibling.remove();
-  changes.append(withCode("changes-refused", now.refusal ?? "", "p"));
+  changes.append(withSigns(withCode("changes-refused", now.refusal ?? "", "p")));
 }
 
 /**
@@ -291,7 +293,7 @@ function drawList(workItemId: number, now: Asked, bar: TabBar, answer: Extract<S
   const { list, files } = now;
   sayText(list.sum, filesSays(answer.files));
   const commentSays = now.comment === null ? "" : commentPlaceSays(now.comment.place, answer).says;
-  const comment = commentSays === "" ? null : withCode("changes-comment", commentSays, "p");
+  const comment = commentSays === "" ? null : withSigns(withCode("changes-comment", commentSays, "p"));
   if (list.comment?.outerHTML !== comment?.outerHTML) {
     list.comment?.remove();
     list.comment = comment;
@@ -336,7 +338,7 @@ function newPlace(workItemId: number, entry: DiffFileEntry): FilePlace {
   const header = document.createElement("header");
   header.className = "file-head";
   const [status, counts] = [part("status", ""), part("counts", "")];
-  header.append(part("path", fileHead(entry).path), status, counts);
+  header.append(withSigns(part("path", fileHead(entry).path)), status, counts);
   const body = document.createElement("div");
   body.className = "file-body";
   element.append(header, body);
@@ -366,7 +368,7 @@ function sayHead(workItemId: number, place: FilePlace, entry: DiffFileEntry, con
     head.open?.remove();
     head.open = null;
   } else if (head.open === null) {
-    head.open = openFileButton(`Open ${entry.path} in the Files tab`, () => openFromHead(workItemId, entry.path));
+    head.open = openFileButton(`Open ${seenText(entry.path)} in the Files tab`, () => openFromHead(workItemId, entry.path));
     head.element.append(head.open);
   }
   // Until its lines are drawn, the body keeps the room its counts give them, a hunk's head among them, so a file drawn above the screen moves little of what is on it. The height that a drawing let go left stands in place of that room until the counts change.
@@ -470,14 +472,14 @@ function drawInside(inside: SubmoduleInside): HTMLElement {
     list.append(
       ...says.files.map(({ status, path }) => {
         const row = document.createElement("li");
-        row.append(part("status", status), part("path", path));
+        row.append(part("status", status), withSigns(part("path", path)));
         return row;
       }),
     );
     element.append(list);
   }
   if (says.more !== null) element.append(part("inside-more", says.more));
-  element.append(...says.unread.map((sentence) => part("inside-unread", sentence)));
+  element.append(...says.unread.map((sentence) => withSigns(part("inside-unread", sentence))));
   return element;
 }
 
@@ -555,7 +557,7 @@ export function takeChangesRefusal(requestId: number, said: string): boolean {
     redraw();
   }, (_now, place) => {
     showIn(place, { refused: said }, () => {
-      place.body.append(withCode("file-refused", said, "p"));
+      place.body.append(withSigns(withCode("file-refused", said, "p")));
       return null;
     });
     // What holds the work item can have changed while the ask was on its way or its refusal waited for a press, and no later list need come.

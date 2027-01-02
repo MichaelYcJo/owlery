@@ -163,10 +163,13 @@ describe("a person's word that a build starts without work it waits for (#1248)"
     refuseOnce(stood.worktree, START_WITHOUT_SUBJECT);
     const texts = () => [PLAN, ROUTING].map((path) => readFileSync(join(stood.worktree, path), "utf8"));
     const before = texts();
-    await refused(stood, () => stood.word([7, 8]), `The build was not started without that work, since the commit that records it failed: ${REFUSED_COMMIT}`);
+    // The commit names no folder of the person's machine (#2163), and each file is read against the text it then wrote.
+    const grounds = `That work is done, as ${stood.worktree}/notes.md says.`;
+    await refused(stood, () => stood.word([7, 8], grounds), `The build was not started without that work, since the commit that records it failed: ${REFUSED_COMMIT}`);
     expect(texts()).toEqual(before);
-    expect(await stood.word([7])).toMatchObject({ type: "done" });
+    expect(await stood.word([7], grounds)).toMatchObject({ type: "done" });
     expect(newest(stood.worktree).subject).toBe(START_WITHOUT_SUBJECT);
+    expect(texts()[1]).toContain("Grounds: That work is done, as notes.md says.\n");
   });
 
   it("puts both files back where the program that signs the commit changed their white space alone before it refused, and gives git's reason alone (S6)", async () => {

@@ -37,6 +37,8 @@ import { QUESTIONS_FILE, writeFrameAnswers } from "./frame-answers";
 import { readFailureRecord } from "./gate-failure-record";
 import { readInspection } from "./inspection-records";
 import { readMergeRecord } from "./merge-record";
+import { WRITING_KINDS } from "./ignored-reads";
+import { recordRespelling } from "./machine-paths";
 import { PhasesUnread, readPhases, withClosed } from "./plan-record";
 import { writeRecordFile } from "./record-writer";
 import type { Held } from "./repositories";
@@ -46,7 +48,7 @@ import { dropRunFiles } from "./run-files-kept";
 import { givesWorktree, recordsLeftOf, unplacedSays } from "./session-left";
 import { HeldRecords, stageRecords } from "./session-record";
 import { type GivenBack, entryText, isFileEntry, stillOwed } from "./given-back";
-import { type InTurn, type Place, firstWords } from "./stage-commit";
+import { type InTurn, type Place, commitSwept, firstWords } from "./stage-commit";
 import { KEPT_KINDS, type KeptCommit, type KeptStage, dropKeptCommit, isStage, markRefused, readKept, writeKept } from "./stage-commit-kept";
 import { FAILED_STAGE_SUBJECT, type LocalDecision, afterFailure, stageEnded } from "./stage-outcome";
 import { type KeptCopy, copiedFile, copySays, keepCopy, pathSaid, removeCopy, takenBackFolder } from "./taken-back-copies";
@@ -254,10 +256,10 @@ async function tookMerge(worktree: string, { directory, texts }: KeptCommit): Pr
 }
 
 /** The kept commit of a build with its phase's Status cell naming `head`, the commit it is made on now, and any other as it is. */
-function onHeadNow(kept: KeptCommit, head: string): KeptCommit {
+function onHeadNow(worktree: string, kept: KeptCommit, head: string): KeptCommit {
   const { cell } = kept;
   if (cell === null) return kept;
-  return { ...kept, texts: kept.texts.map((text) => (text.path === cell.path ? { ...text, after: withClosed(text.before ?? "", cell.phase, head) } : text)) };
+  return { ...kept, texts: kept.texts.map((text) => (text.path === cell.path ? { ...text, after: recordRespelling(worktree)(withClosed(text.before ?? "", cell.phase, head)) } : text)) };
 }
 
 /** The text at a file of the worktree, null where none stands, and undefined where what stands cannot be read as a text of a record. */
@@ -364,7 +366,7 @@ async function finishes(place: Place, kept: KeptCommit, acts: { keeps: (kept: Ke
       ({ blocks } = written);
       return written.text;
     });
-    const { texts } = onHeadNow(kept, head);
+    const { texts } = onHeadNow(worktree, kept, head);
     const moved = kept.texts.filter(({ path, after }, at) => !since.has(path) && !own.has(path) && after !== texts[at]?.after);
     for (const { path, before, after } of moved) if (before !== null && textAt(join(worktree, path)) === after) writeRecordFile(worktree, join(worktree, path), before);
     if (moved.length > 0 || blocks.some(({ id }, at) => id !== kept.blocks[at]?.id)) acts.keeps({ ...kept, texts: moved.length > 0 ? texts : kept.texts, blocks });
@@ -383,7 +385,7 @@ async function finishes(place: Place, kept: KeptCommit, acts: { keeps: (kept: Ke
       const nowLoose = await uncommittedPaths(worktree);
       if (!rest.some((path) => path !== fromTop(RECORD_FILE) && nowLoose.includes(path)) && withKeptRecord(committed, { blocks, reversals: kept.reversals }).text === committed && (await stillOwed(worktree, kept.back ?? [])).length === 0) return null;
     }
-    await commitsLoose(place, rest, kept.subject, kept.trailers, kept.back);
+    await commitsLoose(place, rest, kept.subject, kept.trailers, kept.back, WRITING_KINDS.includes(kept.stage.kind));
   } catch (error) {
     return { is: "refused", why: firstWords(error) };
   }
@@ -407,15 +409,17 @@ async function commitsQuestions(place: Place, kept: KeptCommit): Promise<Unfinis
   }
 }
 
-/** Commits those of the paths given, from the worktree's top, that differ from the head, with the work item's record of decisions and each row an answer of the person's owes the frame, on the head as it stands. The commit gives the head back each of `back` that it still owes (`given-back.ts#stillOwed`). Where the head holds each of them already, by a commit of another subject, nothing is left to commit. It throws git's words where the commit is refused. */
-async function commitsLoose({ worktree, branch, directory, bounds }: Place, paths: readonly string[], subject: string, given: readonly string[], back: readonly GivenBack[] = []): Promise<void> {
+/** Commits those of the paths given, from the worktree's top, that differ from the head, with the work item's record of decisions and each row an answer of the person's owes the frame, on the head as it stands. The commit gives the head back each of `back` that it still owes (`given-back.ts#stillOwed`), and, `swept`, as of a stage whose session may write, is made by `stage-commit.ts#commitSwept`. Where the head holds each of them already, by a commit of another subject, nothing is left to commit. It throws git's words where the commit is refused. */
+async function commitsLoose(place: Place, paths: readonly string[], subject: string, given: readonly string[], back: readonly GivenBack[] = [], swept = false): Promise<void> {
+  const { worktree, branch, directory, bounds } = place;
   const framed = (await writeFrameAnswers(worktree, directory, Date.now())) ? [join(directory, FRAME_FOLDER, QUESTIONS_FILE)] : [];
   const loose = new Set(await uncommittedPaths(worktree));
   const owed = await stillOwed(worktree, back);
   const named = [...new Set([...paths, ...[join(directory, RECORD_FILE), ...framed].map((file) => relative(worktree, file).split("\\").join("/"))])].filter((path) => loose.has(path));
   if (named.length === 0 && owed.length === 0) return;
   const [routing = "", ...trailers] = given;
-  await commitPaths(worktree, branch, named, subject, [routing, ...trailers], bounds, owed);
+  if (swept) await commitSwept(place, named, subject, [routing, ...trailers], owed);
+  else await commitPaths(worktree, branch, named, subject, [routing, ...trailers], bounds, owed);
 }
 
 /** How the grounds of the decision on a kept commit open: they name the commit it was to be made on, which no other run of the stage was to be made on. */

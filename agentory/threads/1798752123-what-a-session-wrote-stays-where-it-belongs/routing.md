@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | fix/2086-owlerys-push-runs-no-hook-over-unread-work |
+| Branch | fix/2163-a-record-names-no-path-of-the-machine |
 
 Answered 2027-01-01 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 
@@ -27,4 +27,4 @@ The owner's words that carry the run on, verbatim, of 2027-01-01: "0.26까 쭉�
 
 **The first part.** This part holds phases 1 and 2: no file of a worktree chooses which git, gh or claude Owlery runs. #2086, #2107, #2163, #2088 and #2075 follow, each in a pull request of its own.
 
-**The later part.** This branch holds phase 3 of the work item, for #2086: Owlery's own push for a pull request starts in the main checkout and runs the push hook that stands there, not the worktree's. The owner's words that carry it on, verbatim, of 2026-12-30: "23.0 마일스톤 핸드오프랑 테스트 때문에보류한거 다시진행하고 역시 완성된 마일스톤 26.0까지 쭉 이어서 진해앟자" (take up again the hand-over of milestone 0.23.0 and what was held back over the tests, then run on through milestone 0.26.0), and of 2027-01-01: "0.26까 쭉진행해 앞에서 그랬던거처럼" (go on through 0.26, as you did before).
+**The later part.** This branch holds phases 8 and 11 of the work item, for #2163 and #2075: the records Owlery commits name none of the folders it knows of the person's machine, the home among them, and a character nobody sees has a sign in the code and the file names a person approves. The owner's words that carry it on, verbatim, of 2026-12-30: "23.0 마일스톤 핸드오프랑 테스트 때문에보류한거 다시진행하고 역시 완성된 마일스톤 26.0까지 쭉 이어서 진해앟자" (take up again the hand-over of milestone 0.23.0 and what was held back over the tests, then run on through milestone 0.26.0), and of 2027-01-01: "0.26까 쭉진행해 앞에서 그랬던거처럼" (go on through 0.26, as you did before).

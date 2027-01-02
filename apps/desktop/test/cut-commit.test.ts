@@ -9,6 +9,7 @@
 // `stage-commit-kept.test.ts`, and what becomes of a pass's word on a reversal in
 // `cut-reversals.test.ts`.
 import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CUT_STAGE_SUBJECT, STAGE_QUESTIONS_SUBJECT, STAGE_STEPS_SUBJECT } from "../src/daemon/chain/record-names";
@@ -294,17 +295,18 @@ describe("a kept commit at the chain's next start", () => {
     expect([await on.finish(), commits(on).at(-1), on.text(ROUND)]).toEqual([true, [SUBJECT, [DECISIONS, GAPS, ROUND]], CLOSED]);
   });
 
-  it("holds the phase's Status cell with the head it is made on, and at a refusal the kept commit names the plan as the worktree holds it, so the next start finishes it on another head again and leaves nothing to a person (S2, S6)", async () => {
-    const named = (commit: string): string => planOf([`\`${commit.slice(0, 8)}\``]);
-    const on = cut({ cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before: planOf([""]), after: named("0123456789") }], paths: [PLAN, DECISIONS, GAPS] });
-    write(on.repo, PLAN, planOf([""]));
+  it("holds the phase's Status cell with the head it is made on, and at a refusal the kept commit names the plan as the worktree holds it, so the next start finishes it on another head again and leaves nothing to a person, and it keeps the plan without the folder of the person's machine the text before it named (S2, S6, #2163 S29)", async () => {
+    const named = (commit: string): string => `${planOf([`\`${commit.slice(0, 8)}\``])}\nIn ~/a.\n`;
+    const open = `${planOf([""])}\nIn ${homedir()}/a.\n`;
+    const on = cut({ cell: { path: PLAN, phase: 1 }, texts: [{ path: PLAN, before: open, after: named("0123456789") }], paths: [PLAN, DECISIONS, GAPS] });
+    write(on.repo, PLAN, open);
     git(on.repo, "add", "--", PLAN);
     git(on.repo, "commit", "--quiet", "-m", "docs: plan", "--", PLAN);
     write(on.repo, PLAN, named("0123456789"));
     const first = head(on.repo);
     on.refuses(SUBJECT);
     await expect(on.finish()).rejects.toThrow(StageStopped);
-    expect([on.text(PLAN), readKept(on.runDir, 1)]).toMatchObject([named(first), { is: "kept", kept: { refused: "the hook refuses", texts: [{ path: PLAN, before: planOf([""]), after: named(first) }] } }]);
+    expect([on.text(PLAN), readKept(on.runDir, 1)]).toMatchObject([named(first), { is: "kept", kept: { refused: "the hook refuses", texts: [{ path: PLAN, before: open, after: named(first) }] } }]);
     on.refuses(null);
     write(on.repo, "note.md", "A note.\n");
     git(on.repo, "add", "--", "note.md");

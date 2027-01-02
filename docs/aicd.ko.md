@@ -104,7 +104,7 @@ check: apps/desktop/test/chain-skeletons.test.ts apps/desktop/test/chain-judgmen
 | `trail/refusals.md` | 역할 세션의 허용 범위가 거절한 도구 호출마다 한 행. 열은 `Stage`, `Role`, `Tool`, `What the call does`, `Rule`입니다 |
 | `gaps.md`, `changelog.md`, `pr.md` | 검증하지 못한 것, 다음 릴리스 노트의 항목(PR 본문이 *What changed* 아래에 통째로 싣습니다), 그리고 Owlery가 어느 본문에도 옮기지 않는 글 |
 | `inspection.md` | 검수 |
-| `issue.md` | 작업을 고른 이슈. 작업을 만든 때의 이슈이며, 제목과 본문과 댓글에서 사람이 볼 수 없는 문자의 자리에는 표시가 섭니다([docs/architecture.ko.md *세션마다 싣는 것*](architecture.ko.md#세션마다-싣는-것)). `issue: <number>`로 열고 `url:`, `title:`, `state:`, `picked:`를 담는 `aicd` 블록, 이어서 이슈의 본문과, GitHub가 숨기지 않은 댓글 가운데 데몬이 읽는 기록의 크기 한도에 드는 것을 하나하나 저마다의 울타리 안에 두고, 빠뜨린 댓글의 수를 적습니다 |
+| `issue.md` | 작업을 고른 이슈. 작업을 만든 때의 이슈이며, 제목과 본문과 댓글에서 사람이 볼 수 없는 문자의 자리에는 표시가 섭니다([docs/architecture.ko.md *세션마다 싣는 것*](architecture.ko.md#세션마다-싣는-것)). 사람의 컴퓨터에 있는 폴더는 [docs/architecture.ko.md *기록은 저장소에 커밋합니다*](architecture.ko.md#기록은-저장소에-커밋합니다)대로 적고, 그럴 때 기록이 그렇다고 말합니다. `issue: <number>`로 열고 `url:`, `title:`, `state:`, `picked:`를 담는 `aicd` 블록, 이어서 이슈의 본문과, GitHub가 숨기지 않은 댓글 가운데 데몬이 읽는 기록의 크기 한도에 드는 것을 하나하나 저마다의 울타리 안에 두고, 빠뜨린 댓글의 수를 적습니다 |
 
 **마감 기록은 `trail/gate.md`, `inspection.md`, `trail/refusals.md`, `pr.md`, 그리고 작업 디렉터리 바로 아래에서 이름이 `pr.*.md`에 맞는 파일, 곧 `pr.md` 옆의 `pr.<lang>.md`이며, 경로는 글자 그대로 맞춰 봅니다.** 앞의 셋은 Owlery의 코드가 씁니다. 전체 검사의 실행, 판정, 그리고 검수자의 역할이 거절당한 호출입니다. `pr.md`와 `pr.<lang>.md`는 Owlery가 어느 본문에도 옮기지 않는 글이고, AgenticSeal 플러그인 아래의 실행은 합격 판정 뒤에 어느 쪽도 검수하지 않는 보고로 이것을 씁니다. PR의 검사와 데몬은 같은 목록을 읽으므로, 판정 뒤에 커밋한 `pr.md`는 GitHub에서도 창에서도 검수를 그대로 둡니다(#1189).
 check: apps/desktop/test/pr-check-records.test.ts apps/desktop/test/inspection-state.test.ts apps/desktop/test/daemon-hand-save.test.ts

@@ -317,7 +317,7 @@ export async function recordMerge(place: Place, merge: HandedMerge, given: { mer
   const trailers = given.builtBy !== null && isSessionId(given.builtBy) ? [`${BUILT_BY_TRAILER}: ${given.builtBy}`] : [];
   await inTurn(async () => {
     try {
-      await commitRecords(place, [file], mergePassSubject(merge.number), { texts: [[file, text]], refused: given.refused, trailers });
+      await commitRecords(place, [file], mergePassSubject(merge.number), { texts: [[file, text]], refused: given.refused, trailers, swept: true });
     } catch (error) {
       // A commit the daemon keeps is made again by the chain's next start, from the record as it stands.
       if (!(error instanceof ChainStop) || error instanceof CommitKept) throw error;

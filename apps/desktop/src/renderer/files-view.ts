@@ -38,6 +38,7 @@ import { keepKeyboard } from "./keyboard";
 import { asksAgain, byId, codeNodes, held, type HoldAtAsk, holdAtAsk, part, request, send, withCode } from "./shared";
 import { placeInFront, putInFront, showView } from "./screens";
 import { lettingGo, readKept } from "./unsaved-edits";
+import { withSigns } from "./unseen-signs";
 import { changesKey, REFRESH } from "./view/diff";
 import { differsSays, FILE_READING, fileNotDrawnSays, filesRefusalSays, marksSays } from "./view/files";
 import { listsMark } from "./view/unsaved-edits";
@@ -209,7 +210,7 @@ export function showFiles(workItem: WorkItem): void {
 function fileHead(workItem: WorkItem, file: FileShown): { head: HTMLElement; path: HTMLElement } {
   const head = document.createElement("header");
   head.className = "file-head";
-  const path = withCode("path", `\`${file.path}\``);
+  const path = withSigns(withCode("path", `\`${file.path}\``));
   head.append(path);
   const differs = differsSays(file.since, file.read?.differs ?? null, file.line !== null, file.read?.tooLarge === true);
   if (differs !== null) head.append(withCode("file-differs", differs, "p"));
@@ -279,7 +280,7 @@ function drawFile(workItem: WorkItem, current: NonNullable<typeof tab>): void {
   }
   if (waiting || file.refusal !== null || file.read === null || file.read.text === null) dropEdit();
   if (file.refusal !== null) {
-    const refused = withCode("file-refused", file.refusal, "p");
+    const refused = withSigns(withCode("file-refused", file.refusal, "p"));
     body.append(refused);
     file.cursor = cursor;
     if (cursor !== null) {
@@ -289,7 +290,7 @@ function drawFile(workItem: WorkItem, current: NonNullable<typeof tab>): void {
     }
   }
   else if (waiting || file.read === null) body.append(part("file-reading", FILE_READING));
-  else if (file.read.text === null) body.append(withCode("file-not-drawn", fileNotDrawnSays(file.path, file.read) ?? "", "p"));
+  else if (file.read.text === null) body.append(withSigns(withCode("file-not-drawn", fileNotDrawnSays(file.path, file.read) ?? "", "p")));
   else {
     const workItemId = workItem.id;
     drawing = drawEdited({ head, path, body }, workItem, file.path, { ...file.read, text: file.read.text }, file.line, () => readAgain(workItemId));

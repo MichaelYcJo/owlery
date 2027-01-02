@@ -8,7 +8,7 @@ chain a pane's session runs.
 
 ## The round record
 
-**A round is one file, and its text is the proofer's.** The proofer answers with the record, from `templates/records/sdd-round.md`, and Owlery writes that answer unchanged to `agentory/threads/<id>/trail/rounds/round-N.md` in the work item's worktree and commits it: an `aicd` block holding its `target:` line, then `## Findings` with one `### <n>. <symptom>` section per finding, `## Confirmations` where the round confirmed something or answered a question of its first stage yes, `## Nits`, `## Not judged` and `## Probes`. A finding holds one `aicd` block of its fields, why it matters with its grounds, the paste-ready fix in a fenced block, and, once it is closed, its close block. The record is written in words, and no
+**A round is one file, and its text is the proofer's.** The proofer answers with the record, from `templates/records/sdd-round.md`, and Owlery writes that answer whole to `agentory/threads/<id>/trail/rounds/round-N.md` in the work item's worktree and commits it. A path of the answer in the worktree or in the main checkout then stands from the repository's top, and one in the home opens with `~`. The record holds an `aicd` block with its `target:` line, then `## Findings` with one `### <n>. <symptom>` section per finding, `## Confirmations` where the round confirmed something or answered a question of its first stage yes, `## Nits`, `## Not judged` and `## Probes`. A finding holds one `aicd` block of its fields, why it matters with its grounds, the paste-ready fix in a fenced block, and, once it is closed, its close block. The record is written in words, and no
 emoji stands anywhere in it. No report file stands beside it and nothing
 generates, copies or derives any part of it.
 
