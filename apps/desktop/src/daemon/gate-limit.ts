@@ -50,9 +50,11 @@ export function waitedMs(text: string, from: number, to: number): number {
  * beside the time the text `waits` gives says it only waited
  * (`waitedMs`), and never after `end`. It asks for the text only when the
  * limit would come due, and then waits for as long as the command still has.
- * The time after the last line counts, so a command that hangs while it waits
- * is stopped too. So does the time of a wait that no line tells of yet, so a
- * limit that comes due right after a wait began stops the command there.
+ * The time after the last line counts, so a command whose program writes no
+ * more, as a suspended one, is stopped too. One whose lines go on is never
+ * stopped here, however long it waits: a person stops it. The time of a wait
+ * that no line tells of yet counts as well, so a limit that comes due right
+ * after a wait began stops the command there.
  */
 export function gateLimit(waits: () => string, stop: () => void, limitMs: number = GATE_LIMIT_MS): { end(): void } {
   // The lines hold the machine's clock, which can be set meanwhile, so how long the command ran is read on one that cannot.

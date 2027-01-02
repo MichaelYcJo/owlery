@@ -45,6 +45,10 @@ Phase 2: no run started a heavy command through the runner, `owl-chain run`, in 
 
 Phase 5, the limit of a gate: what no line tells of yet counts as work, so a limit that comes due while a wait is under way can stop the command up to 2 s early where the suite's launcher waits, and up to 10 s early where another program writes as seldom as the form allows.
 
-Phase 5: a command that runs two programs at once, one that waits and one that works, has the whole of that time left out, since the lines name no program. This repository's gate runs its programs one after another.
+Phase 5: a command that runs two programs at once, one that waits and one that works, has the whole of that time left out, since the lines name no program. This repository's gate runs its programs one after another. Where the second of the two hangs rather than works, the gate is not stopped for as long as the first goes on telling of its wait.
+
+Phase 5: Owlery sets no limit over the waits themselves, as `frame/plan.md` *Alternatives considered* decides. A gate that stands behind a run of the suite that hangs, and that still answers for its slots, goes on and keeps its turn among the heavy commands until a person stops it. Before, it ended after 60 minutes.
+
+Phase 5: what a sleep of the Mac during a wait does to the limit is `unverified`, since no run put the Mac to sleep. The line that spans the sleep is longer than 30 seconds and counts for nothing, so where the clock the limit reads goes on through the sleep, the gate can be stopped early. A person answers it, by a gate that waits while their Mac sleeps.
 
 Phase 5: a role session's 60 minutes still count the time its commands wait for the machine, as `frame/design.md` *What the daemon could do beyond the issue* leaves it, and so does the limit of `agentic red` and `agentic mutate`, which are no commands of Owlery's.
