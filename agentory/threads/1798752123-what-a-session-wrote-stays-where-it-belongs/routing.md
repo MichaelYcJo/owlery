@@ -8,7 +8,7 @@
 | Implementation | crafter |
 | Automation | yes |
 | Merge | the orchestrator |
-| Branch | fix/2163-a-record-names-no-path-of-the-machine |
+| Branch | fix/2163-a-sessions-own-commits-name-no-folder |
 
 Answered 2027-01-01 by the person for how far this run goes, and by the orchestrator for the other rows, before the first edit.
 
