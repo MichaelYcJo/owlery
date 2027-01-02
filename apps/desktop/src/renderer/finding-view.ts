@@ -11,10 +11,12 @@
 import type { ServerMessage } from "../shared/protocol";
 import type { DiffFileBody, DiffFileEntry } from "../shared/protocol-diff";
 import type { WorkItem } from "../shared/protocol-work-item";
+import { seenText } from "../shared/unseen-text";
 import { type Drawing, drawHunks, drawText } from "./diff-editor";
 import { tabDraws } from "./draws";
 import { asksAgain, held, type HoldAtAsk, holdAtAsk, openFileButton, part, request, send, withCode } from "./shared";
 import { showView } from "./screens";
+import { withSigns } from "./unseen-signs";
 import { fileNotDrawnSays, findingFileNotDrawnSays, findingFileSays, type FindingOpening, fixElsewhereSays, fixHeadSays, fixSays, OPEN_IN_EDITOR } from "./view/diff";
 
 /** A file as a commit holds it, as the daemon's `fileAt` gives it. */
@@ -93,7 +95,7 @@ export function editorButton(path: string, under: HTMLElement, line?: number | (
   button.addEventListener("click", () => {
     void window.owlery.openInEditor(path, typeof line === "function" ? line() : line, undefined).then((failure) => {
       under.querySelector(".editor-failed")?.remove();
-      if (failure !== null) under.append(part("editor-failed", failure));
+      if (failure !== null) under.append(withSigns(part("editor-failed", failure)));
     });
   });
   return button;
@@ -114,7 +116,7 @@ export function showFinding(place: HTMLElement, workItem: WorkItem, bar: HTMLEle
   file.className = "finding-file";
   const head = document.createElement("div");
   head.className = "finding-head";
-  head.append(withCode("finding-says", findingFileSays(opening), "p"), openFileButton(`Open ${opening.path} in the Files tab, at the finding's lines`, () => open(opening)));
+  head.append(withSigns(withCode("finding-says", findingFileSays(opening), "p")), openFileButton(`Open ${seenText(opening.path)} in the Files tab, at the finding's lines`, () => open(opening)));
   file.append(head);
   const text = document.createElement("div");
   text.className = "finding-text";
@@ -134,11 +136,11 @@ function drawFile(workItem: WorkItem, under: HTMLElement, file: FindingAsk["file
   if (asked === undefined) return;
   const { opening } = asked;
   if (file === null) under.append(part("finding-reading", "Reading the file."));
-  else if ("refusal" in file) under.append(withCode("finding-refused", file.refusal, "p"));
+  else if ("refusal" in file) under.append(withSigns(withCode("finding-refused", file.refusal, "p")));
   else {
     const says = findingFileNotDrawnSays(opening, file);
     if (says !== null || file.text === null) {
-      under.append(withCode("finding-not-drawn", says ?? "", "p"));
+      under.append(withSigns(withCode("finding-not-drawn", says ?? "", "p")));
       if (file.tooLarge) under.append(editorButton(`${workItem.worktree}/${opening.path}`, under, opening.lines?.first));
       return;
     }
@@ -159,7 +161,7 @@ function drawFix(under: HTMLElement, ask: FindingAsk): void {
   const fixedIn = opening.fixedIn;
   const refused = [ask.fixFiles, ask.fixBody].find((answer): answer is { refusal: string } => answer !== null && "refusal" in answer);
   if (refused !== undefined) {
-    under.append(withCode("fix-refused", refused.refusal, "p"));
+    under.append(withSigns(withCode("fix-refused", refused.refusal, "p")));
     return;
   }
   if (ask.fixFiles === null || ask.fixBody === null || "refusal" in ask.fixBody || "refusal" in ask.fixFiles) {
@@ -167,7 +169,7 @@ function drawFix(under: HTMLElement, ask: FindingAsk): void {
     return;
   }
   if (!ask.fixFiles.some((entry) => entry.path === opening.path)) {
-    under.append(withCode("fix-says", fixElsewhereSays(opening, fixedIn, ask.fixFiles), "p"));
+    under.append(withSigns(withCode("fix-says", fixElsewhereSays(opening, fixedIn, ask.fixFiles), "p")));
     return;
   }
   under.append(withCode("fix-says", fixHeadSays(fixedIn), "p"));

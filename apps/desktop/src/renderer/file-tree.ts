@@ -6,7 +6,9 @@
 // and where a key or a press takes them is ./view/files; the tab around it
 // is ./files-view.
 import type { ServerMessage } from "../shared/protocol";
+import { seenText } from "../shared/unseen-text";
 import { asksAgain, type HoldAtAsk, holdAtAsk, request, send } from "./shared";
+import { withSigns } from "./unseen-signs";
 import { changeMark, type FolderShown, type TreeAct, type TreeKey, treeKey, treePress, type TreeRow, treeRows } from "./view/files";
 
 /** A folder the tree holds, with the request of its read that waits, or null, and what held the work item as its last read was asked. */
@@ -123,11 +125,11 @@ function setOpen(path: string, open: boolean): void {
   tree.version += 1;
 }
 
-/** The words a screen reader says for an entry's row: its name and its mark. */
+/** The words a screen reader says for an entry's row: its name, with its signs, and its mark. */
 function rowLabel(row: Extract<TreeRow, { kind: "entry" }>): string {
   const { entry } = row;
   const mark = changeMark(entry);
-  const says = [entry.name, ...(mark === null ? [] : [mark.word]), ...(entry.change === "holds" ? ["holds changes"] : []), ...(entry.ignored ? ["ignored"] : []), ...(entry.kind === "repository" ? ["a repository"] : []), ...(entry.kind === "link" ? ["a link"] : [])];
+  const says = [seenText(entry.name), ...(mark === null ? [] : [mark.word]), ...(entry.change === "holds" ? ["holds changes"] : []), ...(entry.ignored ? ["ignored"] : []), ...(entry.kind === "repository" ? ["a repository"] : []), ...(entry.kind === "link" ? ["a link"] : [])];
   return says.join(", ");
 }
 
@@ -153,7 +155,7 @@ function rowElement(row: Extract<TreeRow, { kind: "entry" }>, selected: boolean,
   const name = document.createElement("span");
   name.className = "name";
   name.textContent = entry.name;
-  button.append(twisty, name);
+  button.append(twisty, withSigns(name));
   const mark = changeMark(entry);
   if (mark !== null) {
     const letter = document.createElement("span");
@@ -216,7 +218,7 @@ export function drawTree(place: HTMLElement, selected: string | null, file: (pat
       said.className = row.kind === "reading" ? "tree-reading" : "tree-refused";
       said.style.setProperty("--depth", String(row.depth));
       said.textContent = row.says;
-      return said;
+      return withSigns(said);
     }),
   );
   if (hadKeyboard) rowAt(current.keyboard)?.focus({ preventScroll: true });

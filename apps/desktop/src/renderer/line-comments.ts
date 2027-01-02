@@ -15,6 +15,7 @@ import type { WorkItem } from "../shared/protocol-work-item";
 import { type DrawnLine, drawHunks, type HunksDrawing } from "./diff-editor";
 import { tabDraws } from "./draws";
 import { held, part, request, send, withCode } from "./shared";
+import { withSigns } from "./unseen-signs";
 import type { MarkedLines } from "./view/diff";
 import { CANCEL, cardLine, COMMENTS_READING, commentKey, commentLineSays, commentsOn, COMPOSER_PLACEHOLDER, countSays, EDIT, linesSay, NO_COMMENTS, pendingCount, REMOVE, SAVE, SEND, sentSays, spanEnd, spanSays } from "./view/line-comments";
 
@@ -153,7 +154,7 @@ function drawControls(): void {
     drawControls();
   });
   controls.replaceChildren(opener, sender);
-  if (now.said !== null) controls.append(withCode(now.said.failed ? "line-comments-said failed" : "line-comments-said", now.said.text, "p"));
+  if (now.said !== null) controls.append(withSigns(withCode(now.said.failed ? "line-comments-said failed" : "line-comments-said", now.said.text, "p")));
   if (now.listOpen) controls.append(list(now));
 }
 
@@ -163,7 +164,7 @@ function list(now: NonNullable<typeof shown>): HTMLElement {
   element.className = "line-comments-list";
   element.setAttribute("role", "region");
   element.setAttribute("aria-label", "Pending comments");
-  if (now.readRefusal !== null) element.append(withCode("line-comments-refused", now.readRefusal, "p"));
+  if (now.readRefusal !== null) element.append(withSigns(withCode("line-comments-refused", now.readRefusal, "p")));
   else if (now.comments === null) element.append(part("line-comments-reading", COMMENTS_READING));
   else if (now.comments.length === 0) element.append(part("line-comments-none", NO_COMMENTS));
   for (const comment of now.comments ?? []) {
@@ -174,7 +175,7 @@ function list(now: NonNullable<typeof shown>): HTMLElement {
     where.className = "line-comment-where";
     const path = document.createElement("code");
     path.textContent = comment.path;
-    where.append(path, ` ${linesSay(comment)}`);
+    where.append(withSigns(path), ` ${linesSay(comment)}`);
     row.append(where, ...body(comment, "list"));
     element.append(row);
   }
@@ -354,7 +355,7 @@ function placeOn(path: string, file: DrawnFile): void {
     const head = composing.element.querySelector(".line-comment-span");
     if (head !== null) head.textContent = spanSays(composing.moved ? null : composing.to.at - composing.from.at + 1);
     composing.element.querySelector(".line-comment-refused")?.remove();
-    if (composing.refusal !== null) composing.element.append(withCode("line-comment-refused", composing.refusal, "p"));
+    if (composing.refusal !== null) composing.element.append(withSigns(withCode("line-comment-refused", composing.refusal, "p")));
     under.push({ line: composing.to, element: composing.element });
   }
   file.drawing.place(under, composing === null || composing.moved ? null : { from: composing.from.at, to: composing.to.at });
@@ -366,7 +367,7 @@ function redraw(): void {
   const editing = shown.editing;
   if (editing !== null) {
     editing.element.querySelector(".line-comment-refused")?.remove();
-    if (editing.refusal !== null) editing.element.append(withCode("line-comment-refused", editing.refusal, "p"));
+    if (editing.refusal !== null) editing.element.append(withSigns(withCode("line-comment-refused", editing.refusal, "p")));
   }
   drawControls();
   for (const [path, file] of files) placeOn(path, file);

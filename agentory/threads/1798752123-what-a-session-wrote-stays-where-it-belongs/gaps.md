@@ -89,6 +89,13 @@ answerer: the broad run
 state: open
 ```
 
+```aicd
+unverified: 12
+item: the whole suite and the repository's lint over phase 11
+answerer: the broad run: the orchestrator
+state: open
+```
+
 ## Not done
 
 Phase 1:
@@ -123,3 +130,7 @@ Phase 8:
 - **A daemon that is killed between the write of a shorter record and its cut leaves the old end below the new text**, and so does a disk that takes the text that stood no more after it refused the new one. The next commit takes the file as it stands. A write in place cannot prevent it, and a file put in the other's place loses what a program still appends.
 - **A change of a record that a person staged is no longer staged once the look over the directory corrected that record.** The change stays in the file on the disk.
 - **A record that git's attributes have a filter store elsewhere is corrected only where Owlery's commit names it.** The branch then holds a pointer, in which no folder stands, so the look over the whole directory does not find what the session committed there. A name that git holds in decomposed letters is not reached by Owlery's commits on macOS either.
+
+Phase 11:
+
+- The signs stand in the Changes tab and the Files tab alone, as `frame/design.md` *Scope* 12 has it. The other places that name a file, such as the facts beside a work item's tabs and the inspection sheet, show the name as it is.
