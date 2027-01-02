@@ -247,11 +247,9 @@ export async function leftAfterKill({ found, signature, commandSeconds, laterSec
     const commands = marked();
     for (const n of commands) {
       const shell = shellOf(n);
-      if (ends.has(n) || shell === null) continue;
-      // Whether the shell runs is read before its last mark, so one that ends between the two is not taken for one cut short.
-      const gone = !runs(shell);
-      if (existsSync(join(worktree, MARKS, `${String(n)}.ended`))) ends.set(n, { endedMs: now, goneMs: null });
-      else if (gone) ends.set(n, { endedMs: null, goneMs: now });
+      // A command leaves its last mark before its shell has ended, so the shell's end is the command's, and the mark says which end it was.
+      if (ends.has(n) || shell === null || runs(shell)) continue;
+      ends.set(n, existsSync(join(worktree, MARKS, `${String(n)}.ended`)) ? { endedMs: now, goneMs: null } : { endedMs: null, goneMs: now });
     }
     const since = asks.filter(({ at }) => at >= killedAt);
     // A command of one word leaves no mark: it ran where the result the session told the model next holds what it printed.
