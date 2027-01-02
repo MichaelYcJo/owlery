@@ -259,7 +259,8 @@ git commit --quiet --allow-empty -m "by the hook" || exit 1
     writeFileSync(join(made.base, "configured"), `${says}\n`);
     git(made.repo, "config", "core.hooksPath", hooks);
     git(made.repo, "config", "hook.told.event", "post-checkout");
-    git(made.repo, "config", "hook.told.command", `sh '${join(made.base, "configured")}'`);
+    git(made.repo, "config", "hook.told.command", "false");
+    git(made.repo, "config", "--add", "hook.told.command", `sh '${join(made.base, "configured")}'`);
     const ran = (): string => {
       const text = readFileSync(marks, "utf8");
       rmSync(marks);

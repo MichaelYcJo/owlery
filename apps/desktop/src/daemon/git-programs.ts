@@ -651,7 +651,7 @@ export const AS_BEFORE = `if [ -n "$${HOOKS_AFTER}" ]; then GIT_CONFIG_COUNT=$${
  * remove.
  */
 export function hookStarters(names: readonly string[], folder: string, env: NodeJS.ProcessEnv): { at: string; variables: Record<string, string> } {
-  const script = (name: string): string => `#!/bin/sh\n# Owlery's git starts a hook of the main checkout by this script as it makes a worktree.\nset -- "$${HOOKS_AT}/${name}" "$@"\n${AS_BEFORE}\n[ -f "$1" ] && [ -x "$1" ] || exit 0\nexec "$@"\n`;
+  const script = (name: string): string => `#!/bin/sh\n# Owlery's git starts a hook of the main checkout by this script as it makes a worktree.\nset -- "$${HOOKS_AT}/${name}" "$@"\n${AS_BEFORE}\n[ -x "$1" ] || exit 0\nexec "$@"\n`;
   const [at = ""] = names.map((name) => dirname(scriptAt(join("git-hooks", name), script(name))));
   return { at, variables: { [HOOKS_AT]: folder, [HOOKS_AFTER]: env.GIT_CONFIG_COUNT ?? "" } };
 }
