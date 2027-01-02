@@ -115,8 +115,6 @@ Phase 2:
 - **Which programs Claude Code starts by name was read from Claude Code 2.1.358 alone, in runs that reach no model.** They were `git`, `security` and the person's shell. The shell starts in an empty folder of macOS's, so no file of a worktree picks it. A later version can start another one in the worktree, and `apps/desktop/scripts/role-shims.mjs` shows it once a person runs it.
 - **A `git` that git itself starts through an alias or a command of its configuration is found by git's own search and not by Owlery's script.** Git puts the folder of its own programs first, so it finds itself there.
 
-- A document the person changed and did not commit is not told to the person at a proposal, though the judgment does not read it. `frame/plan.md` chose the commit's files alone, and `changelog.md` says it.
-
 Phase 3:
 
 - **A command that stands in the place of the remote itself is started as the configuration names it.** `remote.<name>.receivepack`, `remote.<name>.uploadpack`, `core.gitProxy` and an address with `ext::`, which `pushInsteadOf` can give too, run a file of the worktree where they name one. `docs/architecture.md` states this exception under #2086. Git runs no `ext::` address unless `protocol.ext.allow` lets it.
@@ -132,3 +130,7 @@ Phase 3:
 - **The sentence in the view says that the hook checked the files of its folder.** A hook that reads the commits git hands it, as `git-lfs` does, checked those of the branch, and the sentence does not tell the two apart.
 - **Owlery's other gits that reach the remote do not take the rule of the push.** The fetch of a base, for one, starts in the main checkout with the person's configuration as it stands. A program that the configuration names by a path into a worktree runs there as a session left it.
 - **A setting that holds in the worktree alone does not count at Owlery's push.** Such a one stands in the worktree's `config.worktree`, or in a file that an `includeIf` takes in by the worktree's branch (`onbranch:`) or its git directory. Owlery's push, and its ask before it, start in the main checkout, so they go to the address that the remote has there, where a push from the worktree goes to the worktree's own. A remote that the worktree alone knows is not found, and git's words say so.
+
+Phase 7:
+
+- A document the person changed and did not commit is not told to the person at a proposal, though the judgment does not read it. `frame/plan.md` chose the commit's files alone, and `changelog.md` says it.
