@@ -102,14 +102,16 @@ closure: ran `pnpm run screenshots` at `d273ea892836d8a48e48a66ff90f530fc90c3916
 unverified: 13
 item: The whole suite, the lint and the typecheck of the repository at phase 8's tree, among them the built-app files and every daemon file whose chain commits a record
 answerer: the broad run
-state: open
+state: closed
+closure: ran `agentic gate` at `38ce6e284407df743d322abae078e64b6443c14e`: exit 0, as `trail/gate.md` says
 ```
 
 ```aicd
 unverified: 14
 item: the whole suite and the repository's lint over phase 11
 answerer: the broad run: the orchestrator
-state: open
+state: closed
+closure: ran `agentic gate` at `38ce6e284407df743d322abae078e64b6443c14e`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
@@ -159,7 +161,7 @@ Phase 8:
 - **A folder in another spelling is not met**: in letters of another case, with each `/` written `\/` or `%2F`, or a folder on another disk that Owlery does not know. A search that guessed at spellings would change texts that name no folder.
 - **A folder beside the home whose name goes on in a letter of another script is written with the home's name taken out**: `/Users/<account>한글/a.md` becomes `~한글/a.md`, a place that does not exist. A particle of a sentence and the rest of a name look the same, for a home whose own name ends in such a letter as well. Keeping the path would send the account's name out at each particle.
 - **A checkout that such a word follows with no space keeps its path**, with the home in it written `~`, and so does one before `->`. One outside the home then keeps its full path, which holds no account's name of its own. Read as the checkout, `app백업/a.ts` would become a place in the repository that does not exist.
-- **A longer path that holds a known folder further in stays whole, and with it the account's name.** A copy of the home on another disk is one, such as `/Volumes/Backup/Users/<account>/notes.md`, and so is the home under the startup disk's own name in `/Volumes`, or the home right after a word in Latin letters, an option of more letters such as `-isystem`, or an address in a form Owlery does not know, with no space between. Cutting the folder out of such a path left the name of a file that does not exist. That still happens on a disk whose name ends with a word in another script that a space, a Latin letter, a digit or a sign stands before, such as `내 백업` or `USB메모리`, or with a space and one letter or digit, such as `Backup 1`, the name macOS gives a second disk called `Backup`: `/Volumes/Backup 1/Users/<account>/x` is written `/Volumes/Backup 1~/x`. The account's name is hidden, and the place is one nobody can open. #2006 holds it.
+- **A longer path that holds a known folder further in stays whole, and with it the account's name.** A copy of the home on another disk is one, such as `/Volumes/Backup/Users/<account>/notes.md`, and so is the home under the startup disk's own name in `/Volumes`, or the home right after a word in Latin letters or one that ends in a digit, an option of more letters such as `-isystem`, or an address in a form Owlery does not know, with no space between. Cutting the folder out of such a path left the name of a file that does not exist. That still happens on a disk whose name ends with a word in another script that a space, a Latin letter, a digit or a sign stands before, such as `내 백업` or `USB메모리`, or with a space and one letter or digit, such as `Backup 1`, the name macOS gives a second disk called `Backup`: `/Volumes/Backup 1/Users/<account>/x` is written `/Volumes/Backup 1~/x`. The account's name is hidden, and the place is one nobody can open. #2006 holds it.
 - **The name of a file, the target of a link, a commit's message and a file that is no UTF-8 text keep their bytes.** H5 speaks of texts.
 - **Two records of GitHub's words follow the rule and do not say what stands for each folder**: an `issue.md` that an earlier version of Owlery wrote, which the next writing stage's commit corrects, and the record of a batch of comments. The issue's page and the comments on GitHub hold each path as it was written.
 - **A program that a session left running and that writes to a record at a place of its own, and not at the file's end, leaves null bytes in it.** Its text stays, and the file is then no text to Owlery. A shell's `>` writes so, and `>>` does not. A file with a second name, and one its owner cannot write, still get another file in their place, so what such a program adds later is not in the record.
