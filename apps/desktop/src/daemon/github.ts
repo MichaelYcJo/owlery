@@ -52,7 +52,6 @@ import { type MergeMethod, type RepositoryFacts } from "./chain/pull-request";
 import type { MergeMessage } from "./merge-message";
 import { METHOD_FIELDS, repositoryMethods } from "./merge-method";
 import { ROUNDS_FOLDER, roundFile } from "./chain/record-names";
-import { costsTaken } from "./chain/costs-told";
 import { readDecisionRecord } from "./decision-record-text";
 import { gfmLines } from "./markdown-walk";
 import { quietText, quietTitle } from "./quiet-text";
@@ -62,6 +61,8 @@ import { PATH_CLOSE, PATH_OPEN, withPathBelow } from "./path-section";
 import { SHOTS_CLOSE, SHOTS_OPEN, shotFiles, shotsSection } from "./shot-links";
 import { baseRef, remoteOf } from "./worktree-bases";
 import { fileAt } from "./commit-reads";
+import { withheldAt } from "./inspection-sheet-records";
+import { type Withheld, groundsTold } from "./withheld-findings";
 import { commandOf } from "./bounded-git";
 import { failedCheckOf, isFailedCheck } from "./check-failures";
 import { repositoryOf, statusesOf } from "./check-output";
@@ -613,7 +614,7 @@ export interface BodyRecords {
   changelog: string | null;
   /** The newest run block of `trail/gate.md`, from fence to fence. */
   gate: string[] | null;
-  /** Each decision of `decisions.md`: what was decided, its grounds and its state. The grounds of this and of a heavy decision leave out what the findings put off cost a person (`chain/costs-told.ts#costsTaken`), which may tell of a hole nobody has mended. */
+  /** Each decision of `decisions.md`: what was decided, its grounds and its state. The grounds of this and of a heavy decision leave out what the findings put off cost a person, and the words on each finding that was put off while it `exposes` something and that nobody has fixed since (`withheld-findings.ts#groundsTold`). */
   decisions: { decided: string; grounds: string; state: string }[];
   /** Each decision of `decisions.md` that stands `decided` and holds a `heavy:` line: its id, what was decided, why it is costly to undo, and its grounds. `waits` stands only where the merge is Owlery's and waits for the person's read of the decision, which the composer sets over what `bodyRecords` reads (`pull-request-send.ts#clearedBody`). */
   heavy: { id: number; decided: string; heavy: string; grounds: string; waits?: true }[];
@@ -625,6 +626,8 @@ export interface BodyRecords {
   testRunner: string | null;
   /** The section of the work item's path (`path-section.ts#pathSection`), or null where there is none to draw. The composer sets it over what `bodyRecords` reads, since the path is read against the base too. */
   path: string | null;
+  /** The findings the body gives no word of, which the composer also takes out of the inspection sheet it writes (`withheld-findings.ts#backTold`). */
+  withheld: Withheld;
 }
 
 /** A path under the work item's directory, from the repository's top, with `/` between its parts. */
@@ -651,17 +654,19 @@ export async function bodyRecords(worktree: string, head: string, directory: str
   const run = newestRunOf(readGate(gateText).runs, null);
   const decisionText = await at("decisions.md");
   const record = decisionText === null ? null : readDecisionRecord(decisionText);
+  const withheld = await withheldAt(worktree, head, directory, record?.decisions ?? []);
   return {
     directory,
     block: gfmLines(inspection).slice(verdict.line - 1, verdict.end),
     changelog: await at("changelog.md"),
     gate: run === undefined ? null : gfmLines(gateText).slice(run.line - 1, run.end),
-    decisions: (record?.decisions ?? []).map(({ decided, grounds, state }) => ({ decided, grounds: costsTaken(grounds).line, state: state.is })),
-    heavy: (record?.decisions ?? []).flatMap(({ id, decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ id, decided, heavy, grounds: costsTaken(grounds).line }] : [])),
+    decisions: (record?.decisions ?? []).map(({ decided, grounds, state }) => ({ decided, grounds: groundsTold({ decided, grounds }, withheld), state: state.is })),
+    heavy: (record?.decisions ?? []).flatMap(({ id, decided, heavy, grounds, state }) => (state.is === "decided" && heavy !== null ? [{ id, decided, heavy, grounds: groundsTold({ decided, grounds }, withheld) }] : [])),
     steps: (record?.steps ?? []).flatMap(({ does, how, grounds, by, state }) => (state === "left" && !isFindingStep({ does, by }) ? [{ does, how, grounds }] : [])),
     shots: shotsSection(directory, head, [...(await shotFiles(worktree, head, directory)).keys()]),
     testRunner: null,
     path: null,
+    withheld,
   };
 }
 

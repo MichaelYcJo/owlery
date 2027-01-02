@@ -31,6 +31,8 @@ import { GATE_FILE, INSPECTION_FILE, readBaseWord, readInspection } from "./insp
 import { carriesTrailer, commitNamed, commitsNamed, fileAt, filesAt, firstCommitOutside, holdsCommit, lineSubjects } from "./commit-reads";
 import { handedBetween } from "./came-back";
 import { closingIn } from "./left-steps";
+import type { DecisionBlock } from "./decision-record-text";
+import { type Withheld, findingsWithheld } from "./withheld-findings";
 
 /** What a work item holds for the back where its worktree holds no directory of its own, or two: no record, no round and no stage, read at the head. */
 export function noBackRecords(head: string): BackRecords {
@@ -49,6 +51,12 @@ async function roundFiles(worktree: string, commit: string, folder: string): Pro
     return round === null ? [] : [{ round, path }];
   });
   return numbered.sort((a, b) => a.round - b.round);
+}
+
+/** The findings a public text gives no word of (`withheld-findings.ts#findingsWithheld`), from the decisions given and the round records of the work item's directory, `directory` from the worktree's top, at the commit. */
+export async function withheldAt(worktree: string, commit: string, directory: string, decisions: readonly DecisionBlock[]): Promise<Withheld> {
+  const files = await roundFiles(worktree, commit, gitPath(directory, ROUNDS_FOLDER));
+  return findingsWithheld(decisions, await Promise.all(files.map(async ({ round, path }) => ({ round, findings: readRoundRecord((await fileAt(worktree, commit, path)) ?? "").findings }))));
 }
 
 /** A finding as the back holds it: the words of its heading after its number. */

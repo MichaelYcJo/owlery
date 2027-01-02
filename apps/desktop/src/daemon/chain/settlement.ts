@@ -31,7 +31,7 @@ import { COSTS_TOLD, costsTaken } from "./costs-told";
 import { type FindingChain, chainsSaid } from "./finding-chains";
 import { costsOf } from "./judgments";
 import { type StagePrompt, openingLine } from "./prompts";
-import { LEFT_BY_COST, PUT_OFF_SAYS, costsLine } from "./put-off-costs";
+import { GROUNDS_KEEP, LEFT_BY_COST, PUT_OFF_SAYS, costOf, costsLine } from "./put-off-costs";
 import { FRAME_FOLDER, PHASES_FOLDER, roundFile } from "./record-names";
 import { ChainStop, listed, listedWords } from "./says";
 import type { Settled, Settlement, Settles } from "./step";
@@ -167,7 +167,8 @@ export function settlementPrompt(given: { round: number; worktree: string; direc
     "",
     "```aicd",
     `settles: <the finding's number> <${offered.join(", ").replace(/, (?=[a-z]+$)/u, " or ")}>`,
-    "grounds: <on one line: under fix, what the code or a policy says and how the finding is fixed; under reject, why the finding does not hold; under defer, why neither the code nor a policy settles it>",
+    `grounds: <on one line: under fix, what the code or a policy says and how the finding is fixed; under reject, why the finding does not hold; under defer, why neither the code nor a policy settles it; ${GROUNDS_KEEP}>`,
+    costsLine("under defer alone, "),
     "```",
     "",
     ...(followUp.length === 0
@@ -190,7 +191,9 @@ export function settlementPrompt(given: { round: number; worktree: string; direc
 
 /**
  * The orchestrator's settlement of the open findings `open`, from its
- * answer's `settles:` blocks, the lowest finding first. A block that gives
+ * answer's `settles:` blocks, the lowest finding first, each `defer` with the
+ * cost its block says (`put-off-costs.ts#costOf`), which refuses nothing where
+ * it does not read, and a `costs:` line under another value read as nothing. A block that gives
  * a `should` Owlery settled `follow-up` itself (`followUp`) that same value
  * says no more than what the finding costs, and `put-off-costs.ts#costed` reads it,
  * so nothing of it refuses the answer, one the reader refuses among them. It
@@ -213,7 +216,8 @@ export function settlementOf(answer: string, open: readonly number[], offered: r
     if (settled.has(finding)) throw new ChainStop(`its answer settles finding ${digits} twice`);
     if (followUp.includes(finding)) throw new ChainStop(`its answer settles finding ${digits}, a \`should\` that Owlery settled \`${FOLLOW_UP}\` itself`);
     if (!open.includes(finding)) throw new ChainStop(`its answer settles finding ${digits}, and the round leaves open ${open.length === 1 ? "finding" : "findings"} ${listed(open)} alone`);
-    settled.set(finding, { finding, settles, grounds: field(block, "grounds:")?.value ?? "" });
+    const costs = settles === "defer" ? costOf(block) : undefined;
+    settled.set(finding, { finding, settles, grounds: field(block, "grounds:")?.value ?? "", ...(costs === undefined ? {} : { costs }) });
   }
   const unsettled = open.filter((finding) => !settled.has(finding));
   if (unsettled.length > 0) throw new ChainStop(`its answer settles no ${unsettled.length === 1 ? "finding" : "findings"} ${listed(unsettled)}: no \`aicd\` block of it opens with \`settles: ${String(unsettled[0] ?? 0)} \``);
@@ -330,7 +334,7 @@ export function settlementsBy(sentence: RegExp, decisions: readonly Pick<Decisio
         id,
         round,
         settled: items.map((item, at) => {
-          const cost = item.settles === FOLLOW_UP ? costs.get(named(round, item.finding)) : undefined;
+          const cost = item.settles === FOLLOW_UP || item.settles === "defer" ? costs.get(named(round, item.finding)) : undefined;
           return { ...item, grounds: each[at] ?? "", ...(cost === undefined ? {} : { costs: cost }) };
         }),
       },

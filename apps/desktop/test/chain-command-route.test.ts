@@ -20,6 +20,7 @@ import { TURN_SOCKET } from "../src/daemon/turn-socket";
 import { CHANGED, DIRECTORY, changed, cleanups, closesFixed, finds, read, routesKept } from "./chain-command-cases";
 import { type Owed, commandOn, commandWorld, inspectThrough } from "./chain-command-run";
 import { clean, givenInspection, givenRound, runSection } from "./chain-roles";
+import { HIDDEN, PUT_OFF_LINES, commitPutOff } from "./put-off-findings";
 import { TODAY, commitAll, commitsAfterMain, head, status } from "./chain-work-item";
 import { STATE_MS, until } from "./waits";
 import { world } from "./worlds";
@@ -222,6 +223,20 @@ describe("a route the person changed while a pane's session runs the chain", () 
       err: `${changedSays({ route: "whole", destination: "pull-request" })}\nThe records owe review round 1, and \`body\` writes the pull request's body once the branch is cleared. Ask \`owed\` for the step.\n`,
     });
     expect(existsSync(join(on.runDir, "chain", "1795388700-greet", "pull-request-body.md"))).toBe(false);
+  });
+
+  it("gives no word in the file `body` writes of a finding a weighing put off as `exposes` (#2088 S30)", async () => {
+    const on = await commandOn(cleanups, { world: greetWork });
+    await on.said(["start"]);
+    const { prompt = "" } = await on.said(["owed"]);
+    const given = givenRound(read(prompt));
+    await on.said(["round", on.answer("round-1.md", clean(given))]);
+    commitPutOff(on.repo, DIRECTORY, 1, given.target);
+    await on.said(["gate"]);
+    await inspected(on, await on.said(["owed"]), 1);
+    const text = read((await on.said<{ body: string }>(["body"])).body);
+    expect(text).toContain(`\n${PUT_OFF_LINES.join("\n")}\n`);
+    expect(text).not.toMatch(new RegExp(HIDDEN.map((hidden) => hidden.replace("?", "\\?")).join("|"), "u"));
   });
 
   it("prints at the end of the chain where the head's route sends the work, whichever answer the pane was started with, also where Owlery committed the change between two calls, and `body` then says to open no pull request (S17)", async () => {

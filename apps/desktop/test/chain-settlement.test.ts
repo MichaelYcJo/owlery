@@ -99,7 +99,8 @@ describe("the settlement's prompt", () => {
       "",
       "```aicd",
       "settles: <the finding's number> <fix, reject or defer>",
-      "grounds: <on one line: under fix, what the code or a policy says and how the finding is fixed; under reject, why the finding does not hold; under defer, why neither the code nor a policy settles it>",
+      "grounds: <on one line: under fix, what the code or a policy says and how the finding is fixed; under reject, why the finding does not hold; under defer, why neither the code nor a policy settles it; where the finding costs `exposes`, name in the grounds neither what it exposes nor how one reaches it, since the pull request that shows them may be public>",
+      "costs: <under defer alone, what the finding costs a person who meets it as it stands, in one word as contract rule 25 says them: loses, stops, misstates, exposes, convenience or unsettled>",
       "```",
       "",
       "Owlery records your settlement as one decision made without asking, closes each rejected finding `rejected` and each deferred one `deferred decision <id>` in the round's record, shows the deferred ones to the person at the top of the pull request as a heavy decision, and gives the fix pass the findings left to fix with your grounds. Write no file and run no command: read the files of that worktree.",
@@ -376,6 +377,16 @@ describe("the split of `must` from `should` in every settlement (#801 H3, H4)", 
       expect(settlementOf(`${unread}\n${settlementBlock(1, "fix")}`, [1], ALL, [2]).map(({ finding }) => finding), unread).toEqual([1]);
     }
     for (const other of [settlementBlock(1, "fix"), settlementBlock(2, "defer")]) expect(refused(() => settlementOf(other.replace(/grounds: .*\n/u, ""), [1], ALL, [2])), other).toMatch(/^the reader refuses line \d+ of its settlement: /u);
+  });
+
+  it("takes what a finding it defers costs, which the decision's grounds keep as they keep a `follow-up`'s, and refuses nothing where none is said (#2088)", () => {
+    const ALL = ["fix", "reject", "defer"] as const;
+    const answer = [settlementBlock(1, "defer", "No policy settles it.", "exposes"), settlementBlock(2, "defer", "Nor this."), settlementBlock(3, "reject", "Not so.", "exposes")].join("\n");
+    const settled = settlementOf(answer, [1, 2, 3], ALL);
+    expect(settled.map(({ costs }) => costs)).toEqual(["exposes", undefined, undefined]);
+    const grounds = settlementGrounds(3, settled);
+    expect(grounds).toBe("round-3#1: No policy settles it.; round-3#2: Nor this.; round-3#3: Not so. What each finding put off costs a person: round-3#1 `exposes`.");
+    expect(settlementsOf([{ id: 4, kind: "route", decided: settlementDecided(3, settled), grounds }])).toEqual([{ id: 4, round: 3, settled }]);
   });
 
   it("says in the decision's grounds what each finding put off costs, reads it back, and keeps it whole where the grounds are cut, with the sentence of the decision and each close as they are with no cost (#2015 S14, S18)", () => {

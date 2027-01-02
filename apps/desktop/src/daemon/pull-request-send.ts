@@ -26,6 +26,7 @@ import { envSentSays, unsentPaths } from "./env-files";
 import { DEFAULT_HOTFIX_PREFIX, HOTFIX_KEY } from "./hotfix-prefix";
 import { BODY_LIMIT, type BodyRecords, type GitHubCli, type Listed, type Viewed, bodyRecords, createPullRequest, editPullRequest, openPullRequests, pullRequestBody, pullRequestTitle, pushTarget, remoteBranchHead, viewPullRequest, withSections, writeUpstream } from "./github";
 import { backRecords } from "./inspection-sheet-records";
+import { backTold } from "./withheld-findings";
 import type { SentBranch } from "./merged-meanwhile";
 import { pathSectionAt } from "./path-section";
 import type { Earlier } from "./pull-request-find";
@@ -107,7 +108,7 @@ export async function clearedBody(worktree: string, directory: string, head: str
   const routed = unread === null ? null : routeRows((await fileAt(worktree, head, join(relative(worktree, directory), ROUTING_FILE))) ?? "");
   const waits = ({ id, decided, heavy }: BodyRecords["heavy"][number]): boolean => unread !== null && routed?.merge === "Owlery" && unread({ id, says: decided, heavy });
   const records = { ...read, heavy: read.heavy.map((decision) => (waits(decision) ? { ...decision, waits: true as const } : decision)), testRunner, path: await pathSectionAt(base, { folder: worktree, directory }, head) };
-  return { under: "cleared", records, back: composeBack(await backRecords(worktree, directory, head, null), ledger.entries, ledger.unread) };
+  return { under: "cleared", records, back: composeBack(backTold(await backRecords(worktree, directory, head, null), read.withheld), ledger.entries, ledger.unread) };
 }
 
 /**

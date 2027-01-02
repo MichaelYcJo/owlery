@@ -162,7 +162,7 @@ export interface Carried {
   question: string;
 }
 
-/** One open finding the orchestrator settled: its number in the round's record, its value and its grounds, and for a `follow-up` what it costs a person, where the orchestrator said it, and why, where its answer gave the cost apart from the value (`put-off-costs.ts`). */
+/** One open finding the orchestrator settled: its number in the round's record, its value and its grounds, and for a `follow-up` or a `defer` what it costs a person, where the orchestrator said it, and why, where its answer gave the cost apart from the value (`put-off-costs.ts`). */
 export interface Settled {
   finding: number;
   settles: Settles;

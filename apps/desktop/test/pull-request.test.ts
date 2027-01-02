@@ -616,12 +616,13 @@ describe("the body of a pull request", () => {
     expect(pullRequestBody(await bodyRecords(made.repo, records(made, { decisions: findings }), DIRECTORY), BACK).startsWith(`${first}\n\n${SECTION}`)).toBe(true);
     const alone = pullRequestBody(await bodyRecords(made.repo, records(made, { decisions: withStep(DECISIONS, { does: `${FILES_OUTSIDE_OPENS}The page shows a token.`, how: "Open it.", grounds: "Owlery sorted it.", by: "crafter" }) }), DIRECTORY), BACK);
     expect([alone.startsWith(SECTION), alone.includes("shows a token")]).toEqual([true, false]);
-    // Nor is what a finding a round put off costs, which the grounds of a judgment say, heavy or not (#2015).
+    // Nor is what a finding a round put off costs, which the grounds of a judgment say, heavy or not (#2015), and nor are its own grounds where that is `exposes` (#2088).
     const settled = [{ finding: 1, settles: "defer" as const, grounds: "No policy settles it." }, { finding: 2, settles: "follow-up" as const, grounds: "It is put off.", costs: "exposes" as const }];
     const judged = withDecision(DECISIONS, { kind: "route", decided: settlementDecided(3, settled), grounds: settlementGrounds(3, settled), heavy: settlementHeavy(3, settled), by: "orchestrator" });
     expect(judged).toContain("exposes");
     const told = await bodyRecords(made.repo, records(made, { decisions: judged }), DIRECTORY);
-    expect([told.heavy.map(({ grounds }) => grounds), told.decisions.at(-1)?.grounds, pullRequestBody(told, BACK).includes("exposes")]).toEqual([["round-3#1: No policy settles it.; round-3#2: It is put off."], "round-3#1: No policy settles it.; round-3#2: It is put off.", false]);
+    const GROUNDS = "round-3#1: No policy settles it.; round-3#2: put off to the person, who reads it in Owlery";
+    expect([told.heavy.map(({ grounds }) => grounds), told.decisions.at(-1)?.grounds, pullRequestBody(told, BACK).includes("exposes")]).toEqual([[GROUNDS], GROUNDS, false]);
     const plain = await bodyRecords(made.repo, records(made, { decisions: DECISIONS }), DIRECTORY);
     expect([plain.heavy, plain.steps, pullRequestBody(plain, BACK).startsWith(SECTION)]).toEqual([[], [], true]);
   });

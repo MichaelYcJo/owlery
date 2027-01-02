@@ -74,4 +74,13 @@ describe("the reading of its answer (#2015 H5, S17)", () => {
       expect(costed(`${other}\n${three}`, PUT_OFF).map(({ costs }) => costs), other).toEqual([undefined, "convenience"]);
     }
   });
+
+  it("reads `exposes` where any block that puts the finding off says it at or below its `costs:` line, in any spelling, one of two that name the finding and one the reader refuses among them, since a mark that is missed posts the finding (#2088)", () => {
+    const block = settlementBlock(2, "follow-up", "One.", "exposes");
+    const loses = settlementBlock(2, "follow-up", "Two.", "loses");
+    for (const answer of [block, block.replace("costs: exposes", "costs: `Exposes`"), `${loses}\n${block}`, `${block}\n${loses}`, block.replace("grounds: One.\n", ""), `${loses}\n${block.replace("grounds: One.\n", "")}`, block.replace("costs: exposes", "costs:\n  exposes")]) expect(costed(answer, PUT_OFF).map(({ costs }) => costs), answer).toEqual(["exposes", undefined]);
+    for (const answer of [block, `${loses}\n${block}`]) expect(costed(answer, PUT_OFF)[0], answer).toEqual({ ...PUT_OFF[0], costs: "exposes", costsWhy: "One." });
+    // The word in the grounds alone, and a block that fixes the finding, mark nothing.
+    for (const answer of [settlementBlock(2, "follow-up", "It exposes nothing.").replace("grounds: ", "note: "), settlementBlock(2, "fix", "One.", "exposes")]) expect(costed(answer, PUT_OFF).map(({ costs }) => costs), answer).toEqual([undefined, undefined]);
+  });
 });

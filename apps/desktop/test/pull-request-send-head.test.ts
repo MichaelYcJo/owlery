@@ -18,15 +18,18 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ignoredSentSays } from "../src/daemon/chain/says";
 import { ENV_KEY } from "../src/daemon/env-files";
 import { type GitHubCli, ghEnvironment } from "../src/daemon/github";
+import { backRecords } from "../src/daemon/inspection-sheet-records";
 import { PullRequestFind, branchRefs, pushedAs, pushedTo } from "../src/daemon/pull-request-find";
 import type { Held } from "../src/daemon/repositories";
 import type { SentBranch } from "../src/daemon/merged-meanwhile";
 import { clearedBody, followCleared, sendHead } from "../src/daemon/pull-request-send";
+import { quietText } from "../src/daemon/quiet-text";
 import { directoryFromTop } from "../src/daemon/record-source";
 import { commitInspection } from "./chain-roles";
 import { BRANCH, commandWorld } from "./chain-command-run";
 import { PULL_REQUEST_URL, bareRemote, ghStandIn } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, head, write } from "./chain-work-item";
+import { HIDDEN, PUT_OFF_LINES, commitMended, commitPutOff, putOffGrounds } from "./put-off-findings";
 import { git } from "./repositories";
 import { standIn } from "./stand-ins";
 import { until } from "./waits";
@@ -172,6 +175,32 @@ describe("the sending of a cleared head", () => {
     await followCleared({ cli: on.cli, worktree: on.repo, branches: [BRANCH], url: PULL_REQUEST_URL, from: on.main, head: at, bodyFile: join(on.base, "body.md"), body: () => clearedBody(on.repo, join(on.repo, DIRECTORY), at, { entries: [], unread: 0 }, null, null, { baseBranch: "main", baseCommit: on.main }) });
     const edits = on.gh.calls().flatMap((each, index) => (each[1] === "edit" ? [on.gh.bodies()[index]] : []));
     expect(edits).toEqual([body, body]);
+  });
+
+  it("gives gh a body that names a finding put off as `exposes` and tells no word of it, where it opens the pull request and where the watch rewrites one, and its own words once a later round fixed it, while the records the head holds keep them throughout (#2088 S30, S31, S33)", async () => {
+    const on = await cleared();
+    const record = commitPutOff(on.repo, DIRECTORY, 2, `${on.main} against main`);
+    const rewritten = async (body: string): Promise<string> => {
+      on.gh.answer("list", { out: JSON.stringify([{ number: 1, url: PULL_REQUEST_URL, headRefOid: on.main, body, isCrossRepository: false }]) });
+      const at = head(on.repo);
+      await followCleared({ cli: on.cli, worktree: on.repo, branches: [BRANCH], url: PULL_REQUEST_URL, from: on.main, head: at, bodyFile: join(on.base, "body.md"), body: () => clearedBody(on.repo, join(on.repo, DIRECTORY), at, { entries: [], unread: 0 }, null, null, { baseBranch: "main", baseCommit: on.main }) });
+      return on.gh.bodies()[on.gh.calls().findLastIndex((call) => call[1] === "edit")] ?? "";
+    };
+    expect(await on.send()).toBe("sent");
+    const opened = on.gh.bodies()[on.gh.calls().findIndex((call) => call[1] === "create")] ?? "";
+    expect(opened).toContain(`\n${PUT_OFF_LINES.join("\n")}\n`);
+    expect(opened).toContain(`  Grounds: ${quietText(putOffGrounds(2))}\n`);
+    // A body an earlier build wrote held the finding's line whole.
+    const before = opened.replace("This finding is put off to the person, who reads it in Owlery.", "The token stands in the address bar. `secrets.txt:1`.");
+    const edited = await rewritten(before);
+    expect(edited).toBe(opened);
+    for (const hidden of HIDDEN) expect([opened.includes(hidden), edited.includes(hidden)], hidden).toEqual([false, false]);
+    const held = git(on.repo, "show", `HEAD:${record}`) + git(on.repo, "show", `HEAD:${DIRECTORY}/decisions.md`);
+    for (const hidden of HIDDEN) expect(held).toContain(hidden);
+    const read = await backRecords(on.repo, join(on.repo, DIRECTORY), head(on.repo), null);
+    expect(read.rounds.at(-1)?.findings[0]).toMatchObject({ says: "The token stands in the address bar", places: [{ path: "secrets.txt", lines: "1" }] });
+    commitMended(on.repo, DIRECTORY, 3, 2, `${on.main} against main`, on.main);
+    expect(await rewritten(opened)).toContain("- 1. The token stands in the address bar. `secrets.txt:1`. should. Deferred to `decision 1`.\n");
   });
 
   it("pushes the head to the branch the remote holds the work item's branch under and ties the pull request listed there, where the person pushed it under another name, and makes no branch of the local name or second pull request (#1473)", async () => {

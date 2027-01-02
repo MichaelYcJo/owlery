@@ -546,7 +546,7 @@ export const CONVERGENCE_BLOCK = kind("judgment", [
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],
 ]);
 
-/** The orchestrator's settlement of one open finding of a round, `fix`, `reject` or `defer`, or its weighing of one open `should`, `fix` or `follow-up`, with its grounds, and for a `follow-up` what the finding costs a person in a word of `COSTS`. The value is any text here, so the reader of the answer (`chain/settlement.ts#settlementOf`, `chain/should-weighing.ts#weighingOf`) names a value it refuses and one the prompt did not offer. The cost is any text or none, on any number of lines, since a cost Owlery cannot read refuses nothing (`chain/put-off-costs.ts#costOf`). */
+/** The orchestrator's settlement of one open finding of a round, `fix`, `reject` or `defer`, or its weighing of one open `should`, `fix` or `follow-up`, with its grounds, and for a `follow-up` or a `defer` what the finding costs a person in a word of `COSTS`. The value is any text here, so the reader of the answer (`chain/settlement.ts#settlementOf`, `chain/should-weighing.ts#weighingOf`) names a value it refuses and one the prompt did not offer. The cost is any text or none, on any number of lines, since a cost Owlery cannot read refuses nothing (`chain/put-off-costs.ts#costOf`). */
 export const SETTLEMENT_BLOCK = kind("settlement", [
   ["settles:", spec(`(?<finding>${ID}) (?<settles>${TEXT})`, "one", `it is \`<finding> <value>\`: the finding's number, ${ID_SAYS}, and one of the values the prompt offers`)],
   ["grounds:", spec(TEXT, "one", TEXT_SAYS)],

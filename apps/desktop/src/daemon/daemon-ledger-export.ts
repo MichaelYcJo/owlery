@@ -14,11 +14,14 @@ import { relative } from "node:path";
 import type { WebSocket } from "ws";
 import type { ClientMessage, ServerMessage } from "../shared/protocol";
 import { recordsHead } from "./daemon-reads";
-import { workItemDirectory } from "./decision-record";
-import { backRecords } from "./inspection-sheet-records";
+import { fileAt } from "./commit-reads";
+import { RECORD_FILE, workItemDirectory } from "./decision-record";
+import { readDecisionRecord } from "./decision-record-text";
+import { backRecords, withheldAt } from "./inspection-sheet-records";
 import type { Ledger } from "./ledger";
 import { NOT_READ, type SectionRecords, ledgerDocument, ledgerSections, outsideAny } from "./ledger-export";
 import type { Held, RepositoryStore } from "./repositories";
+import { backTold } from "./withheld-findings";
 
 /** The state of the daemon the export reads that other subjects share, and the acts of other subjects it calls, each by name. */
 export interface LedgerExportUses {
@@ -40,6 +43,9 @@ export interface LedgerExportUses {
  * branch in its worktree, and its records are read at the head the window's
  * sheet reads them at (`daemon-reads.ts#recordsHead`). Each cause that keeps
  * them from being read gives its sentence, and the log says what git said.
+ * The document is written to be published, so the records come without the
+ * words on a finding that was put off while it `exposes` something
+ * (`withheld-findings.ts#backTold`).
  */
 async function sectionRecords(held: Held, isClosed: () => boolean): Promise<SectionRecords | null> {
   const { item } = held;
@@ -56,8 +62,10 @@ async function sectionRecords(held: Held, isClosed: () => boolean): Promise<Sect
   }
   if (isClosed()) return null;
   try {
-    const records = await backRecords(item.worktree, directory, head, null);
-    return { read: true, directory: relative(item.worktree, directory).split("\\").join("/"), commit: head, records };
+    const place = relative(item.worktree, directory).split("\\").join("/");
+    const { decisions } = readDecisionRecord((await fileAt(item.worktree, head, `${place}/${RECORD_FILE}`)) ?? "");
+    const records = backTold(await backRecords(item.worktree, directory, head, null), await withheldAt(item.worktree, head, place, decisions));
+    return { read: true, directory: place, commit: head, records };
   } catch (error) {
     console.error(`the records of work item ${String(item.id)} were not read for the ledger's export: ${error instanceof Error ? error.message : String(error)}`);
     return { read: false, why: NOT_READ.refused };

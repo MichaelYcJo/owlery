@@ -20,6 +20,7 @@ import type { WorkItem } from "../src/shared/protocol-work-item";
 import { commitClearedAfterAFix, commitInspection } from "./chain-roles";
 import { client, heldGit, standing, standingWorld } from "./chain-run";
 import { cleanups, watchedGit } from "./daemon-run";
+import { HIDDEN, PUT_OFF_LINES, commitPutOff } from "./put-off-findings";
 import { branchOf, git } from "./repositories";
 import { until } from "./waits";
 import { world } from "./worlds";
@@ -141,6 +142,16 @@ describe("a repository's ledger as one document", () => {
     expect(fourth).toContain("The chain's stages cost $0.05 converted.");
 
     for (const held of [greeting.repo, made.base, "session-", "person@example.com", "agents/proofer.md", "notes.md", ...TITLES]) expect(answer.markdown).not.toContain(held);
+  });
+
+  it("gives no word of a finding put off as `exposes`, since the document is written to be published (#2088 S30)", async () => {
+    const { c, runDir, greeting, farewell, folderless } = await started();
+    commitPutOff(farewell.worktree, `agentory/threads/${FAREWELL}`, 3, `${farewell.baseCommit} against main`);
+    enter(runDir, entriesOf(greeting, farewell, folderless));
+    const answer = await c.asked({ type: "exportLedger", requestId: 1, repoId: greeting.repoId });
+    if (answer.type !== "ledgerExport") throw new Error(`the daemon answered ${JSON.stringify(answer)}`);
+    expect(answer.markdown).toContain(`\n${PUT_OFF_LINES.join("\n")}\n`);
+    for (const hidden of HIDDEN) expect(answer.markdown).not.toContain(hidden);
   });
 
   it("says that the records of a listed work item whose worktree is gone were not read because the worktree is gone, and holds its stages, as an archive that removes the folder leaves the work item (A5, Scope out 3)", async () => {

@@ -862,7 +862,7 @@ describe("the role bundle", () => {
     const flat = definition.replace(/\s+/gu, " ");
     for (const said of [
       "how a round's open findings are settled once the rounds end",
-      "The settlement is one block for each open finding your prompt asks you to settle, in any order, whose first line holds the finding's number and one of the values your prompt offers, `fix`, `reject` or `defer`:",
+      "The settlement is one block for each open finding your prompt asks you to settle, in any order, whose first line holds the finding's number and one of the values your prompt offers, `fix`, `reject` or `defer`. A block of `defer` holds a `costs:` line after its `grounds:` line, as a weighing's `follow-up` does, and a block of another value holds none:",
       "Owlery refuses a finding your prompt does not name as open, a finding named twice, a finding you are asked to settle that no block names, another value, and a value your prompt does not offer. In both of these judgments `follow-up` is Owlery's own: it refuses that value for any other finding, and another value for a finding it gave that one. It refuses none of these in an answer to the prompt that asks the cost alone.",
       "**A round's open findings are settled from the code and the policy, by what each one more fix costs.**",
       // Every settlement splits each open `should` from the rest (#801 H3, H4).

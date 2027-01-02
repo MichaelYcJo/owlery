@@ -13,6 +13,7 @@ import { MARKER } from "../src/shared/protocol-repository";
 import { gitThat } from "./hanging-hook";
 import { ownPath } from "./own-repository";
 import { PART_ROW, PHASE_2_ROW, partMemo, planOf } from "./part-records";
+import { HIDDEN, commitMended, commitPutOff, putOffGrounds } from "./put-off-findings";
 import { git, temporaryRepository } from "./repositories";
 import { ENDED, RETURNED, RETURNED_ROW } from "./returned-record";
 import { METHODS, commitFiles, secondRelease, ship } from "./shipped-release";
@@ -467,11 +468,23 @@ describe("the release's decisions made without asking", () => {
   it("leaves out of a decision's grounds what each finding put off costs, since a release's pull request and its note carry the list", async () => {
     const repo = repository();
     write(repo, "agentory/threads/1-a/routing.md", "# Routing\n");
-    write(repo, "agentory/threads/1-a/decisions.md", record(["decision: 1 route", "decided: Round 1's open `should` findings are weighed: round-1#1 follow-up.", "grounds: On round 1's record at blob 0123456789ab: round-1#1: It changes a stored field. What each finding put off costs a person: round-1#1 `exposes`.", "by: orchestrator", "state: decided"]));
+    write(repo, "agentory/threads/1-a/decisions.md", record(["decision: 1 route", "decided: Round 1's open `should` findings are weighed: round-1#1 follow-up.", "grounds: On round 1's record at blob 0123456789ab: round-1#1: It changes a stored field. What each finding put off costs a person: round-1#1 `loses`.", "by: orchestrator", "state: decided"]));
     commit(repo, "feat: add 1-a (#3)");
     const got = await run(repo, "--list");
     expect(got.out).toContain("It changes a stored field.\n");
-    expect(got.out).not.toContain("exposes");
+    expect(got.out).not.toContain("loses");
+  });
+
+  it("gives no word of a finding put off as `exposes`, in the grounds of the decision, and gives them again once a later round fixed it (#2088 S30, S33)", async () => {
+    const repo = repository();
+    const directory = "agentory/threads/1-a";
+    write(repo, `${directory}/routing.md`, "# Routing\n");
+    commitPutOff(repo, directory, 1, `${"a".repeat(40)} against main`);
+    const withheld = await run(repo, "--list");
+    expect(withheld.out).toContain(`  - Grounds: ${putOffGrounds(1).replaceAll("#", "\\#")}\n`);
+    for (const hidden of HIDDEN) expect(withheld.out).not.toContain(hidden);
+    commitMended(repo, directory, 2, 1, `${"b".repeat(40)} against main`, "c".repeat(40));
+    expect((await run(repo, "--list")).out).toContain("since `?key=` reads the token back.");
   });
 
   it("gives a reversal a fix pass did not carry out as returned, with the person's words (#2048)", async () => {

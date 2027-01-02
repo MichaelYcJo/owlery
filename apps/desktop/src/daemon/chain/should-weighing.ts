@@ -25,7 +25,7 @@ import { SMALL_CHANGE_KEY, type SmallChangeBound } from "../small-change";
 import { blocksOf } from "./answers";
 import { inRecordsAlone } from "./finding-chains";
 import { type StagePrompt, openingLine } from "./prompts";
-import { LEFT_BY_COST, PUT_OFF_SAYS, costOf, costsLine } from "./put-off-costs";
+import { GROUNDS_KEEP, LEFT_BY_COST, PUT_OFF_SAYS, costOf, costsLine } from "./put-off-costs";
 import { FRAME_FOLDER, PHASES_FOLDER, roundFile } from "./record-names";
 import { ChainStop, listed } from "./says";
 import { followUpsOf, settledItems, settlementsBy } from "./settlement";
@@ -109,7 +109,7 @@ export function weighingPrompt(given: { round: number; worktree: string; directo
     "",
     "```aicd",
     `settles: <the finding's number> <${WEIGHS.join(" or ")}>`,
-    "grounds: <on one line: under fix, how the finding is fixed and why that fix buys no round of its own; under follow-up, what its fix would take and which clause of a small change it does not meet>",
+    `grounds: <on one line: under fix, how the finding is fixed and why that fix buys no round of its own; under follow-up, what its fix would take and which clause of a small change it does not meet; ${GROUNDS_KEEP}>`,
     costsLine("under follow-up alone, "),
     "```",
     "",

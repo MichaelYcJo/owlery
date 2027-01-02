@@ -49,9 +49,8 @@
 // keeps now among them, so the two read one rule of what keeps a directory.
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { FRAME_FOLDER } from "./chain/record-names";
+import { FRAME_FOLDER, ROUNDS_FOLDER, roundNumber } from "./chain/record-names";
 import { CLOSING_MEMO_FILE, type MemoReading, memoKeeps, openRowSays, readClosingMemo } from "./closing-memo";
-import { costsTaken } from "./chain/costs-told";
 import { unruledQuestions } from "./chain/stage-rulings";
 import { RECORD_FILE } from "./decision-record";
 import { readDecisionRecord, type DecisionBlock, type DecisionKind } from "./decision-record-text";
@@ -62,6 +61,8 @@ import { execGit } from "./bounded-git";
 import { askEnds, decisionKeeps, memoRowEnds, planEnds, questionEnds, stepEnds, untilMended } from "./kept-row-ends";
 import { PLAN_PATH, laterPartRows, planKeeps } from "./plan-parts";
 import { opensWithMarker, rootOf } from "./records-place";
+import { readRoundRecord } from "./round-record";
+import { type RoundFindings, type Withheld, findingsWithheld, groundsTold } from "./withheld-findings";
 import { BRANCH_OUTPUT_BYTES } from "./worktree-git";
 
 /** One row that keeps a directory: of its `decisions.md`, a reversed decision, a returned one whose step the person has not marked taken, an open question, a stage's question with no ruling, a step that files an issue and that the person has not marked taken, or a refusal of the reader, at its 1-based line; or, with no line, of its plan or its closing memo, which `why` names, a part of the work item still to merge. A row of a decision holds the decision's id as `decision`, and no other row holds one. A row that a press ends otherwise, a returned decision's among them, holds that as `ends` (`kept-row-ends.ts`), and the words of a refusal, which no press ends, say what does. A row of a step and one of a refusal hold as `posts` what a pull request's body says in the place of `why` (`shared/protocol-settle.ts#SettleRow`). */
@@ -84,6 +85,8 @@ export interface ListedWorkItem {
   id: string;
   pullRequest: number | null;
   decisions: DecisionBlock[];
+  /** The findings of its rounds the list gives no word of (`withheld-findings.ts#findingsWithheld`). */
+  withheld: Withheld;
   /** Each block of its record the reader refuses, at its 1-based line with the reader's reason, which the list names and cannot list. */
   refused: { line: number; why: string }[];
 }
@@ -150,6 +153,23 @@ function recordText(folder: string, path: string): string | null {
     }
     throw new Error(`${path} cannot be read: ${code ?? String(error)}`);
   }
+}
+
+/** The findings of each round record a work item's directory holds under `rounds` in the working tree, and none where nothing stands there. A folder or a record that stands and cannot be read throws, as `recordText` does. */
+function roundsIn(folder: string, rounds: string): RoundFindings[] {
+  let files;
+  try {
+    files = readdirSync(join(folder, rounds));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+    nothingStands(folder, rounds);
+    return [];
+  }
+  return files.flatMap((file) => {
+    const round = roundNumber(file);
+    return round === null ? [] : [{ round, findings: readRoundRecord(recordText(folder, `${rounds}/${file}`) ?? "").findings }];
+  });
 }
 
 /** The pull request the commit that added the file came in by, or null where its subject names none or no commit added it. */
@@ -326,7 +346,7 @@ export async function readSettle(folder: string, since?: string): Promise<Settle
     if (!stands.has(id)) continue;
     if (!shipped.some(({ ids }) => ids.has(id)) || (parts.length === 0 && !(await shippedWhole(shipped, id, head.files[PLAN_PATH].get(id), blob)))) {
       const refused = got.refusals.map((refusal) => ({ line: refusal.line, why: `the reader refuses the line: ${refusal.why}` }));
-      release.push({ id, pullRequest: await pullRequestOf(folder, `${directory}/routing.md`), decisions: got.decisions, refused });
+      release.push({ id, pullRequest: await pullRequestOf(folder, `${directory}/routing.md`), decisions: got.decisions, withheld: findingsWithheld(got.decisions, roundsIn(folder, `${directory}/${ROUNDS_FOLDER}`)), refused });
     }
   }
   kept.sort((a, b) => (a.directory < b.directory ? -1 : a.directory > b.directory ? 1 : 0));
@@ -577,8 +597,9 @@ function stateOf(decision: DecisionBlock): string {
  * each block of the release the reader refuses, which the list cannot list;
  * then each work item that holds a decision, in the order of the directories'
  * names. A decision's grounds leave out what the findings it put off cost a
- * person, which may tell of a hole nobody has mended
- * (`chain/costs-told.ts#costsTaken`).
+ * person, and the words on each finding that was put off while it `exposes`
+ * something and that nobody has fixed since
+ * (`withheld-findings.ts#groundsTold`).
  */
 export function listMarkdown(reading: SettleReading): string {
   const items = reading.release.filter((item) => item.decisions.length > 0);
@@ -595,7 +616,7 @@ export function listMarkdown(reading: SettleReading): string {
   for (const item of items) {
     lines.push("", `### ${literal(item.id)}${item.pullRequest === null ? "" : ` (#${item.pullRequest})`}`, "");
     for (const decision of item.decisions) {
-      lines.push(`- Decision ${decision.id}, \`${decision.kind}\`: ${literal(decision.decided)}`, `  - Grounds: ${literal(costsTaken(decision.grounds).line)}`);
+      lines.push(`- Decision ${decision.id}, \`${decision.kind}\`: ${literal(decision.decided)}`, `  - Grounds: ${literal(groundsTold(decision, item.withheld))}`);
       if (decision.by !== null) lines.push(`  - By: ${literal(decision.by)}`);
       lines.push(`  - State: ${stateOf(decision)}`);
     }

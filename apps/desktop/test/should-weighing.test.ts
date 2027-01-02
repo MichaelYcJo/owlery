@@ -72,7 +72,7 @@ describe("the weighing's prompt", () => {
       "",
       "```aicd",
       "settles: <the finding's number> <fix or follow-up>",
-      "grounds: <on one line: under fix, how the finding is fixed and why that fix buys no round of its own; under follow-up, what its fix would take and which clause of a small change it does not meet>",
+      "grounds: <on one line: under fix, how the finding is fixed and why that fix buys no round of its own; under follow-up, what its fix would take and which clause of a small change it does not meet; where the finding costs `exposes`, name in the grounds neither what it exposes nor how one reaches it, since the pull request that shows them may be public>",
       "costs: <under follow-up alone, what the finding costs a person who meets it as it stands, in one word as contract rule 25 says them: loses, stops, misstates, exposes, convenience or unsettled>",
       "```",
       "",
@@ -124,13 +124,14 @@ describe("the reading of a weighing's answer (H2)", () => {
     ]);
   });
 
-  it("takes the cost of a finding sent on in one word, and none where the block says no word of the list or none, or fixes the finding, and refuses none of those (#2015 H5, S17)", () => {
+  it("takes the cost of a finding sent on in one word, and none where the block says no word of the list or none, or fixes the finding, and refuses none of those, but `exposes` in any spelling, since a mark that is missed posts the finding (#2015 H5, S17, #2088)", () => {
     const costs = (block: string): unknown => weighingOf(block, [2]).map((each) => ("costs" in each ? each.costs : "none"));
     for (const word of ["loses", "stops", "misstates", "exposes", "convenience", "unsettled"]) expect(costs(settlementBlock(2, "follow-up", "It needs a stored field.", word)), word).toEqual([word]);
     for (const other of ["minor", "`loses`", "loses, stops", "Convenience"]) expect(costs(settlementBlock(2, "follow-up", "It needs a stored field.", other)), other).toEqual(["none"]);
     expect(costs(settlementBlock(2, "follow-up"))).toEqual(["none"]);
     for (const settles of ["follow-up", "fix"]) for (const other of ["costs:", "costs: ", "costs: loses\ncosts: loses", "costs: loses\ncosts: convenience"]) expect(costs(settlementBlock(2, settles, "One line.", "loses").replace("costs: loses", other)), `${settles} ${other}`).toEqual(["none"]);
-    expect(costs(settlementBlock(2, "fix", "One line.", "loses"))).toEqual(["none"]);
+    for (const exposes of ["`exposes`", "Exposes", "exposes, loses", "exposure", "loses\ncosts: exposes"]) expect(costs(settlementBlock(2, "follow-up", "It needs a stored field.", exposes)), exposes).toEqual(["exposes"]);
+    for (const fixed of ["loses", "exposes"]) expect(costs(settlementBlock(2, "fix", "One line.", fixed))).toEqual(["none"]);
   });
 
   it("refuses another value, a finding the prompt does not ask, a finding named twice and an asked finding with no block, naming the finding (S7)", () => {

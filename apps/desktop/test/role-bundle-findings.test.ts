@@ -69,7 +69,7 @@ describe("what the orchestrator's definition says of a `should` a round puts off
     const form = definition.slice(definition.indexOf("\nThe settlement is one block for each open finding"), definition.indexOf("\nThe fold is one block"));
     const [asked = "", cost = ""] = [...form.matchAll(/```aicd\n[\s\S]*?\n```/gu)].map(([block]) => block);
     expect(costed(cost, followUpSettled([4]))).toEqual([{ ...followUpSettled([4])[0], costs: "loses", costsWhy: expect.stringContaining("A person who exports the ledger") as string }]);
-    expect(settlementOf(`${asked}\n${cost}`, [2], ["fix", "reject", "defer"], [4]).map(({ finding }) => finding)).toEqual([2]);
+    expect(settlementOf(`${asked}\n${cost}`, [2], ["fix", "reject", "defer"], [4]).map(({ finding, costs }) => [finding, costs])).toEqual([[2, "loses"]]);
     for (const said of [
       "Where Owlery put off each open finding of a round itself, your prompt asks what each costs a person in place of the weighing or the settlement, and nothing else.",
       "Where your prompt names a `should` that Owlery settled or put off as `follow-up` itself, your answer holds one more block for it, which says what it costs. Where your prompt asks the cost alone, your answer holds these blocks and settles nothing:",
@@ -83,9 +83,18 @@ describe("what the orchestrator's definition says of a `should` a round puts off
       "**A finding put off is sorted by what it costs the person who meets it as it stands.**",
       "It says what happens to that person while nobody fixes the finding. It does not say how large the fix is, and that a finding is rare or minor is no cost. Where you cannot tell, the word is `unsettled`.",
       "In a block for a finding Owlery put off itself, the `grounds:` line says what happens to that person and where the code shows it.",
-      "It leaves the person one step that files an issue for each finding put off, but for those you call a `convenience`, which a step of their own keeps in the work item's list.",
+      "It leaves the person one step that files an issue for each `follow-up` finding, but for those you call a `convenience`, which a step of their own keeps in the work item's list.",
       "A finding whose block holds no `costs:` line, an empty one or another word is filed too, and your answer is not refused for it. Nor is it for a finding Owlery put off itself that two blocks name or whose block does not read. In a weighing the block also holds your word on the fix, so Owlery refuses the answer where such a block does not read, as where the cost runs on to a second line.",
       "leaves it to the person by what you say it costs, as the next rule gives it,",
+    ]) expect(flat, said).toContain(said);
+  });
+
+  it("says what the word `exposes` keeps out of a public text, that the records keep it, and that the grounds of such a finding name neither what it exposes nor how (#2088 S32)", () => {
+    for (const said of [
+      "The word `exposes` also keeps the finding out of three texts that Owlery writes and that may be public: the pull request's body, the list of a release's decisions and the ledger a person copies out.",
+      "The work item's records keep the finding whole.",
+      "Where you weigh or settle such a finding, your grounds name neither what it exposes nor how one reaches it, and nor do your grounds for another finding or for another judgment.",
+      "Your `grounds:` line says why, and your `costs:` line what it costs a person, as the rule on a finding put off gives it.",
     ]) expect(flat, said).toContain(said);
   });
 });

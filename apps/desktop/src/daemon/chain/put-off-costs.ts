@@ -1,9 +1,11 @@
-// What a `should` finding of a review round costs a person once a judgment
-// puts it off (`follow-up`), as the orchestrator says it in one word of
-// `record-blocks.ts#COSTS`: the `costs:` line each prompt that puts a finding
-// off asks for, the word read out of an answer, and the prompt that asks for
-// the costs alone, where Owlery put the findings off with nothing left to
-// judge of them. A `convenience` is kept in the work item's list, and each
+// What a finding of a review round costs a person once a judgment puts it
+// off, a `should` as `follow-up` and another as `defer`, as the orchestrator
+// says it in one word of `record-blocks.ts#COSTS`: the `costs:` line each
+// prompt that puts a finding off asks for, the word read out of an answer,
+// and the prompt that asks for the costs alone, where Owlery put the findings
+// off with nothing left to judge of them. The word sorts a `follow-up` into
+// its step, and `exposes` keeps the words on a finding of either value out of
+// a public text (`../withheld-findings.ts`). A `convenience` is kept in the work item's list, and each
 // other word files an issue, as for a finding met outside the work item
 // (`met-findings.ts`); so does a finding whose cost nobody said, since what
 // nobody weighed is not dropped (`settlement.ts#putOffSteps`). A cost Owlery
@@ -14,6 +16,7 @@
 import { RECORD_FILE } from "../decision-record";
 import { stripped } from "../markdown-walk";
 import { type Block, COSTS, type Cost, SETTLEMENT_BLOCK, field } from "../record-blocks";
+import { answerText } from "./answer-blocks";
 import { blocksRead } from "./answers";
 import { type StagePrompt, openingLine } from "./prompts";
 import { FRAME_FOLDER, PHASES_FOLDER, roundFile } from "./record-names";
@@ -25,13 +28,34 @@ export function costsLine(when = ""): string {
   return `costs: <${when}what the finding costs a person who meets it as it stands, in one word as contract rule 25 says them: ${COSTS.slice(0, -1).join(", ")} or ${COSTS.at(-1) ?? ""}>`;
 }
 
+/** What a prompt says of the grounds of a finding it lets the orchestrator put off, which a public text may hold (`../withheld-findings.ts`). */
+export const GROUNDS_KEEP = "where the finding costs `exposes`, name in the grounds neither what it exposes nor how one reaches it, since the pull request that shows them may be public";
+
 /** What a prompt says Owlery leaves the person for the findings put off, as the half of a sentence. */
 export const LEFT_BY_COST = "leaves the person one step that files an issue for each, but for those that cost a `convenience`, which a step of their own keeps in the work item's list";
 
-/** The cost a block says, or undefined where it holds no `costs:` line, more than one, or one that reads another word. */
+/** A `costs:` value that says `exposes` in any spelling that keeps its root, as `Exposes`, "`exposes`" or `exposes, loses`. */
+const EXPOSES = /expos/iu;
+
+/**
+ * The cost a block says, or undefined where it holds no `costs:` line, more
+ * than one, or one that reads another word. `exposes` alone is read in any
+ * spelling, and beside another word or line: it keeps the words on the finding
+ * out of a public text (`../withheld-findings.ts`), so a mark that was meant
+ * and is missed would post them.
+ */
 export function costOf(block: Block): Cost | undefined {
-  const [said, second] = block.fields.get("costs:") ?? [];
-  return second === undefined ? COSTS.find((word) => word === stripped(said?.value ?? "")) : undefined;
+  const said = block.fields.get("costs:") ?? [];
+  if (said.some(({ value }) => EXPOSES.test(value))) return "exposes";
+  return said.length === 1 ? COSTS.find((word) => word === stripped(said[0]?.value ?? "")) : undefined;
+}
+
+/** The opening line of each block of the answer that says `exposes` at or below its `costs:` line, read from the lines as they stand, so a block the reader refuses and one of two that name a finding are among them. */
+function exposed(answer: string): string[] {
+  return answerText(answer).blocks.flatMap(({ lines: [opens = "", ...under] }) => {
+    const from = under.findIndex((line) => line.trimStart().startsWith("costs:"));
+    return from !== -1 && under.slice(from).some((line) => EXPOSES.test(line)) ? [stripped(opens)] : [];
+  });
 }
 
 /** What the grounds of a finding Owlery put off itself end with: that it is the person's, and by what it is sorted. */
@@ -42,7 +66,8 @@ export const PUT_OFF_SAYS = "Owlery leaves it to the person, sorted by what it c
  * `settles: <finding> follow-up` block of the answer says, and why. One comes
  * back as it was given where Owlery cannot read what it costs: the answer
  * holds no such block for it, more than one, or one that says no cost, or the
- * reader refuses the block. A block that names another finding or another
+ * reader refuses the block, but for a finding that any such block says
+ * `exposes` of (`exposed`). A block that names another finding or another
  * value is passed over, so nothing of an answer is refused here. The
  * finding's own grounds stay as they were: a pull request's body holds them,
  * and why it costs what it does may tell of a hole nobody has mended, so the
@@ -50,13 +75,16 @@ export const PUT_OFF_SAYS = "Owlery leaves it to the person, sorted by what it c
  */
 export function costed(answer: string, putOff: readonly Settled[]): Settled[] {
   const { blocks } = blocksRead(answer, SETTLEMENT_BLOCK, "its costs");
+  const marks = exposed(answer);
   return putOff.map((settled) => {
     const [block, second] = blocks.filter((each) => {
       const { finding, settles } = field(each, "settles:")?.groups ?? {};
       return Number(finding) === settled.finding && settles === "follow-up";
     });
-    const costs = block === undefined || second !== undefined ? undefined : costOf(block);
-    return block === undefined || costs === undefined ? settled : { ...settled, costs, costsWhy: field(block, "grounds:")?.value ?? "" };
+    const exposes = marks.includes(`settles: ${String(settled.finding)} follow-up`);
+    const costs = exposes ? "exposes" : block === undefined || second !== undefined ? undefined : costOf(block);
+    const why = second !== undefined && costOf(second) === "exposes" ? second : block;
+    return costs === undefined ? settled : { ...settled, costs, ...(why === undefined ? {} : { costsWhy: field(why, "grounds:")?.value ?? "" }) };
   });
 }
 

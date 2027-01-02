@@ -175,11 +175,14 @@ grounds: Round 3 leaves round-3#1 and round-3#2 open outside the records, and ro
 
 The settlement is one block for each open finding your prompt asks you to
 settle, in any order, whose first line holds the finding's number and one of
-the values your prompt offers, `fix`, `reject` or `defer`:
+the values your prompt offers, `fix`, `reject` or `defer`. A block of `defer`
+holds a `costs:` line after its `grounds:` line, as a weighing's `follow-up`
+does, and a block of another value holds none:
 
 ```aicd
 settles: 2 defer
 grounds: Whether a cut session's draft is kept is the person's call: neither `frame/design.md` nor a policy document says it, and the code holds both readings.
+costs: loses
 ```
 
 Where your prompt names a `should` that Owlery settled or put off as
@@ -509,19 +512,32 @@ round's convergence follows your weighing, the settlement puts off each
 `should` still open, one you answered `fix` among them.
 
 **A finding put off is sorted by what it costs the person who meets it as it
-stands.** You say that cost for each finding you weigh `follow-up`, and for
-each `should` that your prompt says Owlery put off itself. Your `costs:` line
-says it in one of the words that contract rule 25 gives a finding met outside
-the work, with the meaning it has there: `loses`, `stops`, `misstates`,
-`exposes`, `convenience` or `unsettled`. Read the word from the code the
-finding is about. It says what happens to that person while nobody fixes the
-finding. It does not say how large the fix is, and that a finding is rare or
-minor is no cost. Where you cannot tell, the word is `unsettled`. In a block
-for a finding Owlery put off itself, the `grounds:` line says what happens to
-that person and where the code shows it.
+stands.** You say that cost for each finding you weigh `follow-up`, for each
+you settle `defer`, and for each `should` that your prompt says Owlery put off
+itself. Your `costs:` line says it in one of the words that contract rule 25
+gives a finding met outside the work, with the meaning it has there: `loses`,
+`stops`, `misstates`, `exposes`, `convenience` or `unsettled`. Read the word
+from the code the finding is about. It says what happens to that person while
+nobody fixes the finding. It does not say how large the fix is, and that a
+finding is rare or minor is no cost. Where you cannot tell, the word is
+`unsettled`. In a block for a finding Owlery put off itself, the `grounds:`
+line says what happens to that person and where the code shows it.
 
-Owlery sorts on your word and checks it nowhere. It leaves the person one
-step that files an issue for each finding put off, but for those you call a
+The word `exposes` also keeps the finding out of three texts that Owlery
+writes and that may be public: the pull request's body, the list of a
+release's decisions and the ledger a person copies out. Each names the finding
+by its number and says that it is put off to the person, who reads it in
+Owlery, until a later round finds it fixed. The work item's records keep the
+finding whole. A finding you say another word of, or none, stands in those
+texts with its title, its places and your grounds, so the word is `exposes`
+wherever the meaning of that word holds, whatever else the finding costs.
+Where you weigh or settle such a finding, your grounds name neither what it
+exposes nor how one reaches it, and nor do your grounds for another finding or
+for another judgment. The grounds of a block for a finding Owlery put off
+itself may, since the person's step alone holds them.
+
+Owlery sorts on your word and checks it nowhere. It leaves the person one step
+that files an issue for each `follow-up` finding, but for those you call a
 `convenience`, which a step of their own keeps in the work item's list. That
 list opens closed and no line of the inbox counts it, so a loss you call a
 convenience may go unread. A finding whose block holds no `costs:` line, an
@@ -623,10 +639,11 @@ Then settle each open finding with one of the values offered:
   line says why. The finding is closed `rejected`, and the next round reads
   the rejection.
 - `defer`: neither the code nor a policy settles the finding, so it is the
-  person's to decide. Your `grounds:` line says why. The finding is closed
-  `deferred` to your settlement's decision, which Owlery records as a
-  heavy decision: the person reads it in the work item's view, and a merge
-  the person delegated waits until they have.
+  person's to decide. Your `grounds:` line says why, and your `costs:` line
+  what it costs a person, as the rule on a finding put off gives it. The
+  finding is closed `deferred` to your settlement's decision, which Owlery
+  records as a heavy decision: the person reads it in the work item's view,
+  and a merge the person delegated waits until they have.
 
 Weigh each `fix` against what your prompt says the work item's stages have
 cost so far. A fix that would take more rounds than the work item has left
