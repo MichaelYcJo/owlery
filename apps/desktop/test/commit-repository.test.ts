@@ -9,8 +9,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { setGitLimit } from "../src/daemon/bounded-git";
-import { makeCommitRepository, removeCommitRepository } from "../src/daemon/commit-repository";
+import { makeCommitRepository, type RepositoryMaking, removeCommitRepository } from "../src/daemon/commit-repository";
 import { configurationSources, gitStart, startOf, startWithoutHooks } from "../src/daemon/git-hooks";
 import { git as gitText } from "../src/daemon/worktree-git";
 import { gitThat, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
@@ -21,7 +20,6 @@ import { world } from "./worlds";
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
-  setGitLimit();
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
@@ -71,7 +69,7 @@ async function copied() {
 }
 
 /** Makes the repository in `folder` from `main`. */
-const make = (main: string, folder: string, { env = environment(), ended }: { env?: Record<string, string>; ended?: AbortSignal } = {}): Promise<void> => makeCommitRepository(main, folder, { env, ended });
+const make = (main: string, folder: string, { env = environment(), ...bounds }: Partial<RepositoryMaking> = {}): Promise<void> => makeCommitRepository(main, folder, { env, ...bounds });
 
 /** The commit `HEAD` names. */
 const headOf = (folder: string): string => git(folder, "rev-parse", "HEAD").trim();
@@ -175,14 +173,15 @@ describe("the repository that holds one commit of a clone", () => {
       return { main: repo, env: environment({ GIT_CONFIG_GLOBAL: join(base, "person") }), files: { ...FILES, ".gitmodules": git(repo, "show", "HEAD:.gitmodules") } };
     }],
     ["a repository that hides its refs", ({ repo }) => (git(repo, "config", "transfer.hideRefs", "refs"), { main: repo })],
-    ["a person whose git allows no transport between folders, asks by the oldest protocol and checks what it takes", ({ base, repo }) => {
+    ["a person whose git allows no transport between folders, hides its refs, asks by the oldest protocol and checks what it takes", ({ base, repo }) => {
       // A commit whose line of the author lacks the space that git's check asks for.
       const tree = git(repo, "rev-parse", "HEAD^{tree}").trim();
       writeFileSync(join(base, "odd"), `tree ${tree}\nauthor A<a@owlery.invalid> 1 +0000\ncommitter A <a@owlery.invalid> 1 +0000\n\nodd\n`);
       git(repo, "update-ref", "HEAD", git(repo, "hash-object", "-t", "commit", "-w", "--literally", join(base, "odd")).trim());
-      writeFileSync(join(base, "person"), "[protocol]\n\tallow = never\n\tversion = 0\n[transfer]\n\tfsckObjects = true\n");
-      return { main: repo, env: environment({ GIT_CONFIG_GLOBAL: join(base, "person"), GIT_ALLOW_PROTOCOL: "https:ssh" }) };
+      writeFileSync(join(base, "person"), "[protocol]\n\tallow = never\n\tversion = 0\n[transfer]\n\tfsckObjects = true\n\thideRefs = refs\n\thideRefs = HEAD\n");
+      return { main: repo, env: environment({ GIT_CONFIG_GLOBAL: join(base, "person") }) };
     }],
+    ["a person whose environment names the transports git may use, and no path among them", ({ repo }) => ({ main: repo, env: environment({ GIT_ALLOW_PROTOCOL: "https:ssh" }) })],
   ];
   it.each(kinds)("is the same from %s (S10)", async (_, other) => {
     const at = await copied();
@@ -247,8 +246,8 @@ describe("the repository that holds one commit of a clone", () => {
       expect(await making).toBe("git fetch was ended as Owlery's daemon closed");
       expect(await ended()).toBe(1);
     });
-    setGitLimit(SHORT_LIMIT_MS);
-    await where("init", "hang", () => expect(make(repo, folder)).rejects.toThrow(notEnded("init")));
+    // The one git held to the short limit is the one that hangs.
+    await where("init", "hang", () => expect(make(repo, folder, { limitMs: SHORT_LIMIT_MS })).rejects.toThrow(notEnded("init")));
   });
 
   it("goes with all it holds, where a link in it leads is left, and a removal where none stands does nothing (S6)", async () => {
@@ -267,6 +266,9 @@ describe("the repository that holds one commit of a clone", () => {
 describe("a `git` for that repository", () => {
   it("is the main checkout's pick as the repository is made and at each start after, where a version manager's shim knows no other folder, and the folder's own once the repository is gone (S12)", async () => {
     const { base, repo, folder } = await copied();
+    const inner = join(base, "item", "inner");
+    git(base, "init", "--quiet", inner);
+    git(inner, "commit", "--quiet", "--allow-empty", "-m", "in a worktree");
     const real = process.env.PATH ?? "";
     const bin = join(base, "shims");
     mkdirSync(bin);
@@ -284,6 +286,9 @@ describe("a `git` for that repository", () => {
     expect(await gitStart(folder, env)).toMatchObject(inMain);
     expect(await startWithoutHooks(folder, { limitMs: 60_000 }, env)).toMatchObject(inMain);
     expect(await startOf(join(folder, "docs"))).toEqual({ cwd: repo, first: ["-C", join(folder, "docs")] });
+    // A clone kept in another repository's linked worktree starts none there.
+    await make(inner, `${folder}-inner`, { env });
+    expect(await startOf(`${folder}-inner`)).toEqual({ cwd: repo, first: ["-C", `${folder}-inner`] });
     // A file its configuration would include is asked in the same way for those it includes itself.
     writeFileSync(join(base, "one"), `[include]\n\tpath = ${join(base, "two")}\n`);
     appendFileSync(join(folder, ".git", "config"), `[includeIf "gitdir:/nowhere/"]\n\tpath = ${join(base, "one")}\n`);

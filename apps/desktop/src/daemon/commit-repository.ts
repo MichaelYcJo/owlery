@@ -59,7 +59,7 @@ export async function makeCommitRepository(main: string, folder: string, { env, 
     await ran("init", "--quiet", "--template=", "--initial-branch=main", `--object-format=${commit.length === 64 ? "sha256" : "sha1"}`);
     mkdirSync(join(folder, ".git", "info"), { recursive: true });
     writeFileSync(join(folder, ".git", "info", "attributes"), AS_COMMITTED);
-    await ran(...FETCHES, "fetch", "--quiet", "--depth=1", "--no-tags", "--no-write-fetch-head", main, commit);
+    await ran(...FETCHES, "fetch", "--quiet", "--depth=1", "--no-write-fetch-head", main, commit);
     await ran("checkout", "--quiet", "--detach", commit);
   } catch (error) {
     await removeCommitRepository(folder).catch((left: unknown) => {

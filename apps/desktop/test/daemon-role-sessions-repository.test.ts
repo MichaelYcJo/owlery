@@ -6,7 +6,7 @@
 // on agents, the answers to its requests by its role's grant, and its entry
 // of the ledger. The daemon's own code calls it and no client's message does,
 // so each case calls it on the daemon's role sessions, in a worktree the case
-// made. The worktree a judgment is made in is `judgment-worktree.test.ts`'s.
+// made. The folder a judgment is made in is `judgment-worktree.test.ts`'s.
 // Every daemon runs on
 // the fake adapter, on a temporary repository, and no case starts an agent.
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync } from "node:fs";

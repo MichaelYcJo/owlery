@@ -27,8 +27,9 @@
 // the folder it starts in, which is the main checkout for a linked worktree
 // (`worktree-starts.ts`), so "in a linked worktree" says of a git here which
 // folder it works in. A git for a repository that Owlery made from a main
-// checkout starts in that checkout too (`made-from.ts`), and since that is no
-// linked worktree its hooks run but where the start names none, as the making does. The starts are `bounded-git.ts#startingOf`,
+// checkout starts in that checkout too (`made-from.ts`). Such a repository is no
+// linked worktree, so its hooks run but where a start turns them off, as each of
+// its making does. The starts are `bounded-git.ts#startingOf`,
 // `github.ts#runProcess`, whose `gh` starts in the main checkout too, with the
 // same environment for the git it starts, `worktree-snapshot.ts#run`,
 // `worktree-bases.ts#askRemote`, `source-reads.ts#SourceReads.git` and
