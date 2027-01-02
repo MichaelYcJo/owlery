@@ -48,8 +48,8 @@ function allowed({ id, input }) {
 }
 function ran({ input }) {
   return new Promise((resolve) => {
-    // A group of its own and no pipe, so nothing but a signal of this program ends it. Its shell outlives its last mark, as on a slow machine.
-    command = spawn("/bin/sh", ["-c", input.command + "; sleep 1"], { detached: true, stdio: ["ignore", input.command.startsWith("echo ") ? "pipe" : "ignore", "ignore"] });
+    // A group of its own and no pipe, so nothing but a signal of this program ends it. The shell outlives the command's last mark, as on a slow machine, and the word after the sleep keeps it from becoming that sleep.
+    command = spawn("/bin/sh", ["-c", input.command + "; sleep 2; :"], { detached: true, stdio: ["ignore", input.command.startsWith("echo ") ? "pipe" : "ignore", "ignore"] });
     let printed = "";
     command.stdout?.on("data", (data) => (printed += data));
     command.on("close", () => resolve(printed));
