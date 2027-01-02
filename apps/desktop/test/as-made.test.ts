@@ -12,7 +12,7 @@
 // in a repository whose next act has git clean.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, renameSync, utimesSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { AS_MADE, asMade, NOT_REPLACED } from "../src/daemon/as-made";
 import { fileAt } from "../src/daemon/commit-reads";
@@ -138,10 +138,11 @@ describe("a history that a graft alone joins", () => {
   const JOINED = ["newest", "older", "oldest"];
   const COMMIT = ["commit", "--quiet", "--allow-empty", "-m", "work"];
   /** What the person's own git shows of the history once `args` ran with what `startOf` gives, newest first. */
-  const after = async (startOf: (on: Places) => Promise<GitStart> | GitStart, args: readonly string[], env: Record<string, string> = {}): Promise<string[]> => {
+  const after = async (startOf: (on: Places) => Promise<GitStart> | GitStart, args: readonly string[], env: Record<string, string> = {}, lays: (on: Places & { base: string }) => void = () => undefined): Promise<string[]> => {
     const on = await joined.copy(cleanups);
+    lays(on);
     if (env.GIT_GRAFT_FILE !== undefined) renameSync(join(on.repo, ".git", "info", "grafts"), join(on.repo, env.GIT_GRAFT_FILE));
-    const packs = join(on.repo, ".git", "objects", "pack");
+    const packs = resolve(on.repo, git(on.repo, "rev-parse", "--git-path", "objects/pack").trim());
     const old = new Date(Date.now() - 60 * 24 * 60 * 60_000);
     for (const name of readdirSync(packs)) utimesSync(join(packs, name), old, old);
     const start = await startOf(on);
@@ -160,7 +161,12 @@ describe("a history that a graft alone joins", () => {
     expect(await after(({ worktree }) => ({ cwd: worktree, first: [], env: { ...process.env, ...NOT_REPLACED } }), ["gc", "--quiet", "--prune=now"])).toEqual(JOINED);
   });
 
-  it("stays whole where the grafts file is one that the environment names, and where the configuration cannot be read (S54)", async () => {
+  it("stays whole where the grafts file is one that the environment names, where the configuration names the main checkout, and where it cannot be read (S54)", async () => {
+    const apart = ({ base, repo }: { base: string; repo: string }): void => {
+      git(repo, "init", "--quiet", "--separate-git-dir", join(base, "apart.git"));
+      git(repo, "config", "core.worktree", repo);
+    };
+    expect(await after(({ worktree }) => gitStart(worktree), COMMIT, {}, apart)).toEqual(JOINED);
     expect(await after(({ repo }) => gitStart(repo, { ...process.env, GIT_GRAFT_FILE: ".git/grafts-of-ours" }), COMMIT, { GIT_GRAFT_FILE: ".git/grafts-of-ours" })).toEqual(JOINED);
     const { worktree, repo } = await joined.copy(cleanups);
     writeFileSync(join(repo, ".git", "config"), "[broken\n");
