@@ -24,8 +24,8 @@
 // clone. So each hook starts by a script or a command of Owlery's that takes
 // them out of the environment first (`git-programs.ts#hookStarters`). A hook
 // that the main checkout's configuration names by a relative command can still
-// be a file of the commit the worktree is made from. No other git Owlery starts in a main checkout starts one in a
-// linked worktree.
+// be a file of the commit the worktree is made from. No other git Owlery
+// starts in a main checkout starts one in a linked worktree.
 //
 // The rule stands here alone, and each start of git in the daemon asks it, so
 // no caller of a start passes it, but for that removal, which names the
