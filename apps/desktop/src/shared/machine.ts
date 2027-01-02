@@ -190,16 +190,19 @@ function coreWords(reading: MachineReading): string {
   return reading.performanceCores < reading.cores ? "performance cores" : "cores";
 }
 
+/** Whether the memory an agent is taken to use is one measured here, and not `AGENT_BYTES_UNMEASURED`. */
+const isMeasured = ({ measured, perAgentBytes }: Pick<Machine["agents"], "measured" | "perAgentBytes">): boolean => measured >= AGENTS_MEASURED_FIRST || perAgentBytes > AGENT_BYTES_UNMEASURED;
+
 /** Where the memory an agent is taken to use comes from: the measures, where five were taken or one of fewer is above `AGENT_BYTES_UNMEASURED`, or that number. */
 function measuredWords({ measured, perAgentBytes }: Pick<Machine["agents"], "measured" | "perAgentBytes">): string {
   if (measured >= AGENTS_MEASURED_FIRST) return `the highest of the last ${counted(measured, "agent")} measured here`;
-  if (perAgentBytes > AGENT_BYTES_UNMEASURED) return measured === 1 ? "the only agent measured here so far" : `the highest of the ${counted(measured, "agent")} measured here so far`;
+  if (isMeasured({ measured, perAgentBytes })) return measured === 1 ? "the only agent measured here so far" : `the highest of the ${counted(measured, "agent")} measured here so far`;
   return measured === 0 ? "not measured on this Mac yet" : `not measured on this Mac yet: ${counted(measured, "agent")} of the ${String(AGENTS_MEASURED_FIRST)} it takes`;
 }
 
-/** The sentence that states the proposal of the cap on agents with the numbers it came from, and which of the two is the cap. What an agent takes is said to include compressed memory where the daemon's measures count it. */
+/** The sentence that states the proposal of the cap on agents with the numbers it came from, and which of the two is the cap. A measure is said to include compressed memory where the daemon counts it, and the number taken before any is not, since nothing says what it counted. */
 export function agentsSays(reading: MachineReading, agents: Pick<Machine["agents"], "proposed" | "byCores" | "byMemory" | "perAgentBytes" | "measured" | "countsCompressed">): string {
-  const each = `${String(Math.round(agents.perAgentBytes / MIB))} MB an agent${agents.countsCompressed === true ? ", compressed memory included" : ""} (${measuredWords(agents)})`;
+  const each = `${String(Math.round(agents.perAgentBytes / MIB))} MB an agent${agents.countsCompressed === true && isMeasured(agents) ? ", compressed memory included" : ""} (${measuredWords(agents)})`;
   const half = `half of ${memoryWords(reading.memoryBytes)}`;
   const cores = `the ${String(agents.byCores)} ${coreWords(reading)}`;
   if (agents.byMemory === 0) return `The default is ${String(agents.proposed)}, the least it can be: ${half} holds no agent at ${each}.`;

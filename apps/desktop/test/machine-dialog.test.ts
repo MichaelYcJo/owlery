@@ -22,7 +22,7 @@ import { sampleShell } from "./sample-shell";
 type Shown = { cap: string; label: string; value: string; says: string; offersDefault: boolean }[];
 
 /** The default's sentence of the cap on agents on the machine the harness gives every start (`SUITE_MACHINE` of ./built-app). */
-const AGENTS_SAYS = "The default is 6: the 6 performance cores, fewer than the 27 that half of 36 GB holds at 679 MB an agent, compressed memory included (not measured on this Mac yet).";
+const AGENTS_SAYS = "The default is 6: the 6 performance cores, fewer than the 27 that half of 36 GB holds at 679 MB an agent (not measured on this Mac yet).";
 const WORKTREES_SAYS = "Nothing is proposed until a worktree is measured on this Mac.";
 const PANES_SAYS = "The default is 8, for 36 GB of memory: 4 under 16 GB, 6 from 16 GB and 8 from 32 GB.";
 const SCROLLBACK_SAYS = "The default is 5,000 lines for each pane. A pane on screen holds 12 bytes for each column of a line, about 6 MB at 5,000 lines of 100 columns, and the daemon keeps up to 256 characters of output for each line.";

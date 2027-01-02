@@ -94,14 +94,21 @@ describe("what the agents' sentence says of the memory it counts", () => {
   const small: MachineReading = { ...OWNERS_MAC, memoryBytes: 8 * GIB, cores: 8, performanceCores: 8 };
 
   it.each([
-    ["the cores are the cap and nothing is measured", OWNERS_MAC, []],
+    ["the cores are the cap and five agents are measured", OWNERS_MAC, [700, 766, 650, 720, 600].map((mb) => mb * MIB)],
     ["the memory is the cap and five agents are measured", small, [700, 766, 650, 720, 600].map((mb) => mb * MIB)],
-    ["the default is the least it can be", { ...OWNERS_MAC, memoryBytes: GIB }, []],
+    ["the default is the least it can be, by the only agent measured", { ...OWNERS_MAC, memoryBytes: GIB }, [1500 * MIB]],
   ] as [string, MachineReading, number[]][])("includes compressed memory where %s, and says nothing of it where the daemon sends no such field, as one of an earlier build (S8, S9)", (_, reading, measured) => {
     const agents = agentsProposal(reading, measured);
     const before = agentsSays(reading, agents);
     expect(before).not.toContain("compressed");
     expect(agentsSays(reading, { ...agents, countsCompressed: true })).toBe(before.replace(" MB an agent (", " MB an agent, compressed memory included ("));
+  });
+
+  it("says nothing of it beside the 679 MB it takes before a measure decides, which no measure of this Mac gave (S8)", () => {
+    for (const measured of [[], [600 * MIB]]) {
+      const agents = agentsProposal(small, measured);
+      expect(agentsSays(small, { ...agents, countsCompressed: true })).toBe(agentsSays(small, agents));
+    }
   });
 });
 
