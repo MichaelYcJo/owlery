@@ -35,7 +35,7 @@ import { type FailedSend, FailedSends, marksAlone } from "./unsent-marks";
 /** The state of the daemon this subject reads, and the acts of other subjects it calls, each by name. */
 export interface PullRequestFollowUses {
   options: { prRestPollMs?: number };
-  store: Pick<RepositoryStore, "workItems">;
+  store: Pick<RepositoryStore, "workItems" | "hookRan">;
   /** The cost ledger, whose entries of a work item the body carries. */
   ledger: Pick<Ledger, "readSettled">;
   /** What was last read of each work item's branch, by the work item's id. */
@@ -222,7 +222,7 @@ export class PullRequestFollow {
     const body = this.uses.pullRequestBodyFile(item.id);
     try {
       const { branches, from, composed } = await this.sending({ repository, item }, branch, join(item.worktree, directory), head);
-      const end = await this.uses.inFreeWorktree(item.worktree, () => sendMarks({ cli, worktree: item.worktree, branches, url: read.url, number: read.number, local: branch, routing: join(directory, ROUTING_FILE), baseBranch: item.baseBranch, from, at: read.head, head, bodyFile: body.file, body: composed, inTheWay }));
+      const end = await this.uses.inFreeWorktree(item.worktree, () => sendMarks({ cli, worktree: item.worktree, branches, url: read.url, number: read.number, local: branch, routing: join(directory, ROUTING_FILE), baseBranch: item.baseBranch, from, at: read.head, head, bodyFile: body.file, body: composed, pushed: (ran) => this.uses.store.hookRan(item.id, ran), inTheWay }));
       if (end?.is === "moved") return { by: "moved" };
       if (end === null || end.is === "in-the-way") return before?.persons === true ? held(before) : { by: end === null ? "busy" : end.by };
       this.sends.drop(item.id);

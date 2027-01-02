@@ -4,7 +4,8 @@
 // whose merge the person gave Owlery, and the stand-in for `gh`
 // (fixtures/sample-gh/gh) refuses that one merge and reads its pull request
 // open after it, so no call reaches GitHub. `merge-left` is that work item's
-// view with why under its pull request, over "Merge", and `merge-left-line`
+// view with why under its pull request, and with where the repository's push
+// hook ran (#2086), over "Merge", and `merge-left-line`
 // is the inbox with its line picked among the lines that wait.
 import { WATCH_ASKS_AGAIN } from "../src/daemon/merge-end";
 import { app, MERGE_LEFT_ID, openLine } from "./screenshots-app";
@@ -20,7 +21,7 @@ const HELD = `Owlery's merge did not go through: gh pr merge exited with code 1:
 /** Opens the work item's view, once it says why the merge did not go through over a "Merge" a person can press. */
 async function open(): Promise<void> {
   await openLine(MERGE_LEFT_ID);
-  await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(MERGE_LEFT)} && document.getElementById("pull-request-held").textContent === ${JSON.stringify(HELD)} && document.getElementById("pull-request-act").textContent === "Merge" && !document.getElementById("pull-request-act").disabled`, `the view of ${MERGE_LEFT}, which says why GitHub did not merge its pull request, over "Merge"`);
+  await app.until(`!document.getElementById("work-item-view").hidden && document.getElementById("view-title").textContent === ${JSON.stringify(MERGE_LEFT)} && document.getElementById("pull-request-held").textContent === ${JSON.stringify(HELD)} && document.getElementById("pull-request-push-hooks").textContent.startsWith("The repository's push hook ran in the repository's main checkout") && document.getElementById("pull-request-act").textContent === "Merge" && !document.getElementById("pull-request-act").disabled`, `the view of ${MERGE_LEFT}, which says why GitHub did not merge its pull request and where the push hook ran, over "Merge"`);
 }
 
 /** The ways to the front and back of the views. */

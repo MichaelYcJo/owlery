@@ -75,6 +75,8 @@ export const BEHIND_SAYS = `Cleared, the merge waits for release ${CLOSING_RELEA
 /** The work item the run stores as `BEHIND` is, but into `main`, where no release holds the merge: Owlery asks for it, the stand-in for `gh` refuses that one merge and reads the pull request open after it, and the rules it answers for `main` require the check `unit`, which it lists no run of. So the merge is left to the person (#1641), which the views of ./screenshots-merge-left.ts show. */
 export const MERGE_LEFT = "Name the export's sheets";
 export const MERGE_LEFT_RECORDS = "1795396369-name-the-exports-sheets";
+/** What the push of that work item's branch says of the repository's push hook (`src/daemon/pull-request-push.ts#pushFrom`), its commit as the scene makes it. */
+export const mergeLeftHook = (commit: string): string => `The repository's push hook ran in the repository's main checkout when Owlery pushed \`${commit.slice(0, 7)}\`, and checked the files there and not this branch's. To have it check this branch's files, push from the Changes tab, where the hook runs in the worktree.`;
 export const MERGE_LEFT_PULL_REQUEST_NUMBER = 17;
 export const MERGE_LEFT_PULL_REQUEST_ADDRESS = "https://github.com/owner/project/pull/17";
 /** The work item the run stores with a chain that rests on the work its build is built after (#1248): the run commits its routing and a frame whose plan names the two issues of `WAITED_ISSUES` in its `build-after:` block, which no work item of the scene holds, so the daemon keeps the chain at rest when it starts. It keeps no pane. Its view with the dialog of "Start without…" is the view "build-waits" (./screenshots-wait.ts). */
