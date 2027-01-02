@@ -40,3 +40,21 @@ Issue #2107. When you ask Owlery to propose a release, and when a release it clo
 - If a git filter of yours fills a committed file from an ignored one, as some people do with a password, the agent's worktree holds the filled file, and the agent can read it.
 - Where git cannot make the worktree, as in a repository with no commit or on a full disk, no agent starts. The dialog "Open a release" then shows the reason, and a release that is closing keeps the number you planned, with the reason beside it.
 - While the agent works, your repository has one more worktree, which `git worktree list` shows. Its folder's name starts with `.owlery-judgment-`. In a large repository it takes the time and the disk space of one more checkout.
+
+## Owlery pushes for a pull request from your main checkout
+
+Issue #2086, first part. A repository can have git run a program at each push, its push hook. Owlery kept that hook when it pushed a work item's branch for a pull request, and git ran it in the work item's worktree. So the hook could run a file an agent had changed after the last review. Owlery now starts that push in your main checkout, where the hook of that checkout runs.
+
+### What is different
+
+- **When Owlery pushes a branch for a pull request, the push hook of your main checkout runs there, and not the worktree's.** It runs once, and still uploads what it uploads, such as large files. The files it finds are those of your main checkout and not the branch's. Before it pushes, Owlery asks the remote from your main checkout too. The same holds when Owlery pushes the steps and decisions you marked.
+- **The work item says that the hook did not check its branch's files.** The view's pull request section says that the hook ran in your main checkout, or that none ran because your main checkout lacks the hook or a file that its command in git's configuration names. It says nothing where you have no push hook, and once you pushed that commit from the Changes tab.
+- **If the hook refuses the push, Owlery says which folder it ran in and what it printed.** Push the branch yourself from the Changes tab, where the hook runs in the worktree, and then have Owlery go on. It sees that the branch is there, pushes nothing and runs no hook again. Where the push was of steps and decisions you marked, Owlery goes on by itself.
+
+### What to know
+
+- To have your push hook check a branch's files before the pull request opens, push from the Changes tab first. The hook then runs in the worktree, and Owlery sees that the branch is there and runs no hook again.
+- Your push hook can refuse Owlery's push from the main checkout where it would pass in the worktree: because it needs something that only the worktree has, because it tests work of yours that stands unfinished in the main checkout, or because it reads which branch is checked out, as a hook does that lets nobody push from `main`. Owlery then opens no pull request until you push from the Changes tab.
+- If git's configuration names a hook or a program by a path into a worktree of the repository, Owlery's push uses the main checkout's file at that place. If the configuration takes settings from a file of a worktree, Owlery opens no pull request there and names the file. Your own push does not change that. Owlery can go on once the configuration takes no settings from that file.
+- If you have git check or push submodules at a push (`push.recurseSubmodules`), it does neither for a commit an agent made in a submodule of the worktree when Owlery pushes, and Owlery does not say so. The remote can then hold a branch whose submodule names a commit no remote has. At a push from the Changes tab git does as you set it, so push there before the pull request opens.
+- If a worktree has git settings of its own, by `git config --worktree` or by an `includeIf` for its branch, Owlery's push for a pull request does not read them. It goes to the address your main checkout has for the remote, and not to one you set for the worktree alone. A push from the Changes tab reads them.
