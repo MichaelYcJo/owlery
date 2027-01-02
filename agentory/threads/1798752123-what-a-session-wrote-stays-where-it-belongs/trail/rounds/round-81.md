@@ -39,6 +39,12 @@ The disk differs from the head by the rule alone where the two are equal once bo
     };
 ```
 
+```aicd
+verdict: fixed bbe7c0446
+answer: The stage's end now compares two texts alone, the disk's and the head's, line by line: a line of the disk is the head's, or becomes the head's by the rule, and where every line is so the disk takes the head's text with its own line ends. Any other line is a change no commit holds, and the file stays. In own words and not the proposed ones, for one state: with both sides respelled, a person who took a folder out of a line that the head still holds with it, while another line of the file still names one, would compare equal and lose that edit; here it stays. What the replaced comparison handled: a line published before with a folder in it stays as the head holds it (kept, the cases of S45); the line ends git turns (kept, the case "leave on the disk what no commit holds"); a text no commit holds stays (kept, the same case); the read again at the write (kept). The lines of the head the session started on are read no more, since the filter goes by git's index at each `git add`, which a merge fills or empties. The new case "leave the disk as the commit holds it after a merge" holds the conflict, the record the merge brought in and the session edited, and three edits of a person; it is red on the code of f0e94d75a. Breaks: of the four of `asHeadHolds` two survived, the comparison of the lines and of their count, and `7cb26292e` added a person's edit beside the session's lines and a cut last line end, over which both are red. Cases that drive another program: none in `apps/desktop/test/session-folders.test.ts`: git commands and the read at a stage's end, each waited for to its exit
+location: `apps/desktop/src/daemon/session-commits.ts`, `apps/desktop/test/session-folders.test.ts`
+```
+
 ### 2. A commit that passed the filter and that the person pushed while the agent worked is never named, and the chain does not stop
 
 ```aicd
@@ -61,6 +67,12 @@ With the lines below the same probe stopped and named the commit, and the case o
 ```
 
 `endsCommits` holds the branch's name as `of.branch`, so handing it over is better than asking git. A branch that the push names otherwise, by its upstream, is still missed.
+
+```aicd
+verdict: fixed bbe7c0446
+answer: The commits the branch itself went through, each the first parent of the next, are read whatever remote holds them, but for those of the base here and as each remote holds it. Every other commit is read where no remote holds it, as before. The stop says of a commit that a remote holds that it is on the remote already. In own words and not the proposed ones: leaving the branch's own name out of `--remotes` misses a push under another name and reads a glob character in a name as a pattern. What the replaced query handled: a commit of the base that came by a merge (kept, "name none over a file outside the records root"), one of another remote branch that came by a merge (kept, the same case), one of a branch the session made and merged (kept, the new case "name one of a branch that the session made and merged"), and the base's commits after a fast-forward (kept, the same case). Two cases stay out or come in, and `gaps.md` says both: a merged branch of the session's own that was pushed before the stage's end is not named, and a commit of another branch than the base to which the session moved its branch is. The new case "name one that the person pushed meanwhile" is red on the code of f0e94d75a, under the branch's name and under another. Breaks: three of the query and two of the sentence, all red. `trail/phases/phase-9.md:30` says that the stop has named the commit by then, and `trail/phases/phase-9.md:31` that a commit a remote's branch holds is not read; at HEAD the first holds only once the chain stopped, and the second only for a commit that a merge brought. Cases that drive another program: none in `apps/desktop/test/session-folders.test.ts`: git commands and the read at a stage's end, each waited for to its exit
+location: `apps/desktop/src/daemon/session-commits.ts`, `apps/desktop/src/daemon/session-commits-kept.ts`, `apps/desktop/test/session-folders.test.ts`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/gaps.md`, `agentory/threads/1798752123-what-a-session-wrote-stays-where-it-belongs/changelog.md`, `docs/architecture.md`, `docs/architecture.ko.md`
+```
 
 ### 3. A press or a merge that reads a cut stage's commits writes the worktree and its index beside an act of the person's that has the turn
 
