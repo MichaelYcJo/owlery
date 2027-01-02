@@ -22,7 +22,6 @@ import type { ChainStageSubject } from "./daemon-chain-stage";
 import { type ChainStartSubject, withoutLive } from "./daemon-chain-start";
 import type { MachineSubject } from "./daemon-machine";
 import type { PullRequestSubject } from "./daemon-pull-request";
-import type { RecordSubject } from "./daemon-record";
 import { cutText } from "./daemon-text";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import { GATE_BRANCH_VARIABLE, GATE_LIMIT_MS, GATE_OUTPUT_CHARS, GATE_OUTPUT_FOLDER, type GateEnd, type GateProcess, outputCut, startGate } from "./gate";
@@ -96,7 +95,6 @@ export interface GateUses {
   pullRequest: Pick<PullRequestSubject, "commandEnvironment" | "mergedMeanwhile">;
   workItems: Pick<WorkItemsSubject, "whyNoRun">;
   chainStart: Pick<ChainStartSubject, "chainSet">;
-  record: Pick<RecordSubject, "readRecord" | "flushTimes">;
   /** Sends one client a message. */
   send: (socket: WebSocket, message: ServerMessage) => void;
   /** Where a work item's records are written (`daemon-chain-stage.ts#ChainStageSubject.placeOf`). */
@@ -122,7 +120,6 @@ export class GateSubject {
   private readonly pullRequest: GateUses["pullRequest"];
   private readonly workItems: GateUses["workItems"];
   private readonly chainStart: GateUses["chainStart"];
-  private readonly record: GateUses["record"];
   private readonly send: GateUses["send"];
   private readonly placeOf: GateUses["placeOf"];
   private readonly turnOf: GateUses["turnOf"];
@@ -136,7 +133,6 @@ export class GateSubject {
     this.pullRequest = uses.pullRequest;
     this.workItems = uses.workItems;
     this.chainStart = uses.chainStart;
-    this.record = uses.record;
     this.send = uses.send;
     this.placeOf = uses.placeOf;
     this.turnOf = uses.turnOf;
@@ -507,11 +503,6 @@ export class GateSubject {
           }
           failure = (error instanceof Error ? error.message : String(error)).replace(/\.+$/u, "");
         }
-      }
-      // The decision the run's record can hold (`stage-records.ts#recordGate`) is read here, so the lists sent with the stage's end carry it, and the chain's end never comes before it.
-      if (failure === null && !this.closed) {
-        this.record.readRecord(held);
-        this.record.flushTimes();
       }
       // A run that failed names what it left in its failure, which its stage, the chain's sentence of a stop and the sentence of two failed runs (`bare`) carry.
       const bare = failure === null ? null : withLeftClause(failure, left);
