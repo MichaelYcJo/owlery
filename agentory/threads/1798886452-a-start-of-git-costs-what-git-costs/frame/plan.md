@@ -15,7 +15,7 @@ Measured on 2027-01-02, as #2290 gives it: `worktree-starts.ts#outsideWorktrees`
 
 | Phase | Stands on | Delivers | Verified by | Status |
 |---|---|---|---|---|
-| 1 | nothing | A start of `git` with 48 folders on `PATH` costs at most twice the CPU of one with two, and the four points of *What may not change* hold | In `apps/desktop`: `pnpm run typecheck`; the cases of `git-hooks`, `git-programs`, `git-apart`, `worktree-starts` and each file that reads what changed; a new case for each way the change could miss a change between two starts, red with the unit that sees it taken out; the measurement of #2290 before and after, and the seven cases `test/watch-marks.test.ts -t "S1 to S3"` timed before and after, both written in `trail/phases/phase-1.md` | not started |
+| 1 | nothing | A start of `git` with 48 folders on `PATH` costs at most twice the CPU of one with two, and the four points of *What may not change* hold | In `apps/desktop`: `pnpm run typecheck`; the cases of `git-hooks`, `git-programs`, `git-apart`, `worktree-starts` and each file that reads what changed; a new case for each way the change could miss a change between two starts, red with the unit that sees it taken out; the measurement of #2290 before and after, and the seven cases `test/watch-marks.test.ts -t "S1 to S3"` timed before and after, both written in `trail/phases/phase-1.md` | 5318319ee |
 
 ## Alternatives considered
 
