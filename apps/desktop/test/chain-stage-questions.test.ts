@@ -304,6 +304,8 @@ describe("the questions a stage's answer asks", () => {
       expect(await c.startChain(id)).toBe("done");
       if (asksToo) {
         await c.until(() => (c.workItem(id)?.chain?.stages.at(-1)?.kind === "ruling" && c.workItem(id)?.inspection?.state === "lapsed" ? true : undefined));
+        // The lists show no question only once the daemon has read the record that holds the two (#2281).
+        expect(await c.asked({ type: "readLists", requestId: 3 })).toEqual({ type: "done", requestId: 3 });
         const held = c.workItem(id);
         expect([held?.chain?.state, held?.questions, questionsAt(worktree).length, ruled(worktree)]).toEqual(["running", [], 2, []]);
         rules();
