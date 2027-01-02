@@ -24,7 +24,7 @@ import { standIn } from "./stand-ins";
 const TITLE = "Read each character";
 /** `go` in the invisible tag characters. */
 const TAGS = "\u{E0067}\u{E006F}";
-/** The lines with a run a person cannot see, each with the line as it is to be read: a zero-width space, a run of tag characters, a right-to-left override, one after the mark that ends an isolated part, which would end a part the page isolates round the sign too, a control character, and a line separator. */
+/** The lines with a run a person cannot see, each with the line as it is to be read: a zero-width space, a run of tag characters, a right-to-left override, one after the mark that ends an isolated part, which would end a part the page isolates round the sign too, a control character, a line separator, and a Hangul filler, which is as wide as a letter. */
 const SIGNED: readonly [string, string][] = [
   ["start\u200Bend", "start⟨U+200B⟩end"],
   [`run${TAGS}it`, "run⟨U+E0067 and 1 more⟩it"],
@@ -32,6 +32,7 @@ const SIGNED: readonly [string, string][] = [
   ["x\u2069\u202Eyz", "x⟨U+2069 and 1 more⟩yz"],
   ["bell\u0007s", "bell⟨U+0007⟩s"],
   ["over\u2028under", "over⟨U+2028⟩under"],
+  ["name\u3164s", "name⟨U+3164⟩s"],
 ];
 /** Lines written with such characters, which stay as they are: an emoji of two pictographs, a keycap and a flag, and a word each of Persian, Hindi, Thai and Arabic. */
 const KEPT = ["👩\u200D💻 1\uFE0F\u20E3 \u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}", "می\u200Cخواهم", "क्\u200Dष", "ภาษา\u200Bไทย", "مرحبا"];
@@ -49,9 +50,9 @@ const NAMED = { [HIDDEN]: "the file with the hidden character", [PLAIN]: "the fi
 const HIDDEN_READS = "in⟨U+200B⟩voice.txt";
 /** A binary file the branch does not hold, which one case adds to the worktree and takes away. */
 const BINARY = "da\u200Bta.bin";
-/** One line so long that the editor draws its parts near the screen alone, with a run at its start. */
+/** One line so long that the editor draws its parts near the screen alone, with two runs at its start. */
 const LONG = "long.txt";
-const LONG_LINE = `a\u200Bb${"word ".repeat(8_000)}`;
+const LONG_LINE = `a\u200Bb\u200Bc${"word ".repeat(8_000)}`;
 
 const LINE = '#repositories button[data-work-item="1"]';
 const CONTENT = "#files .file-text .cm-content";
@@ -138,6 +139,9 @@ describe("the signs in the place of what a person cannot see, in the built app",
     // A sign makes its line no higher, so each line's numbers stay beside it.
     const heights = await app.evaluate<[number, number][]>(`[...document.querySelectorAll('${lines}:has(.unseen)')].map((line) => [line.getBoundingClientRect().height, parseFloat(getComputedStyle(line).lineHeight)])`);
     for (const [height, line] of heights) expect(height).toBeCloseTo(line, 1);
+    // The run a sign holds takes no room beside the sign.
+    const widths = await app.evaluate<number[]>(`[...document.querySelectorAll('${lines} .unseen-run')].map((run) => run.getBoundingClientRect().width)`);
+    expect(widths).toEqual(widths.map(() => 0));
   });
 
   it("draws no sign for the carriage return that ends a line, in a diff, in a file that takes typing and in one that takes none, and one for a carriage return inside a line and for the byte order mark a diff holds (S38)", async () => {
@@ -205,7 +209,15 @@ describe("the signs in the place of what a person cannot see, in the built app",
     await app.click(row(LONG));
     await app.until(`document.querySelector("#files .file-head .path")?.textContent === "${LONG}" && document.querySelector("${CONTENT} .cm-line")?.textContent.startsWith("a\u200Bb")`, "the long line drawn");
     expect(await app.evaluate(`document.querySelector("${CONTENT} .cm-line").textContent.length < ${LONG_LINE.length}`)).toBe(true);
-    expect(await signs(CONTENT)).toEqual(["⟨U+200B⟩"]);
+    expect(await signs(CONTENT)).toEqual(["⟨U+200B⟩", "⟨U+200B⟩"]);
+    // With the caret one character before the line's end and its start on the screen, the editor draws two parts of the line, and each sign still stands once.
+    await app.evaluate(`document.querySelector("${CONTENT}").focus()`);
+    await app.key(CONTENT, END);
+    await app.until(`document.querySelector("#files .file-text .cm-scroller").scrollLeft > 0 && !document.querySelector("${CONTENT} .unseen")`, "the line's end on the screen");
+    await app.key(CONTENT, KEYS.ArrowLeft);
+    // The editor scrolls to the caret in its own time after the key, so the start is brought back until it is drawn.
+    await app.until(`(document.querySelector("#files .file-text .cm-scroller").scrollLeft = 0, document.querySelector("${CONTENT} .unseen"))`, "the signs at the line's start drawn again");
+    expect(await signs(CONTENT)).toEqual(["⟨U+200B⟩", "⟨U+200B⟩"]);
   });
 
   it("draws the signs in a file being edited, whose caret passes a run as one character and whose keys delete a run whole, and saves what was typed and nothing else, with the byte order mark it drew no sign for (S34, S37)", async () => {
@@ -233,9 +245,14 @@ describe("the signs in the place of what a person cannot see, in the built app",
     await app.key(CONTENT, END);
     for (let presses = 0; presses < 4; presses += 1) await app.key(CONTENT, { ...KEYS.ArrowLeft, modifiers: 8 });
     await app.until(`getSelection().toString() === ${JSON.stringify(`A${TAGS}it`)}`, "the run and a letter on each side selected by the arrow with Shift");
+    // As many characters in their place as were selected, so the text keeps its length.
+    await app.type(CONTENT, "x\u200By1234");
+    await holds("runx\u200By1234", "a hidden character typed over the selection");
+    expect(await reads(second)).toEqual(["runx⟨U+200B⟩y1234"]);
     // The fifth line's run stands after four letters, and the delete key takes it from before it.
     const fifth = `${CONTENT} > .cm-line:nth-child(5)`;
-    await app.click(fifth);
+    // A press on a sign is a press on the line.
+    await app.click(`${fifth} .unseen`);
     await app.key(CONTENT, END);
     for (let presses = 0; presses < 2; presses += 1) await app.key(CONTENT, KEYS.ArrowLeft);
     await app.key(CONTENT, DELETE);
