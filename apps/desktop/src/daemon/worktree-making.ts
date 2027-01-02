@@ -19,13 +19,13 @@
 // writes the files, and a `git worktree add` that is ended takes back what it
 // wrote, which the daemon's stop waits for (`under-way.ts`).
 //
-// Git runs a part of the making in the new worktree, and a hook of a folder
-// named by a relative path would there be a file of the commit, which a stage
-// can have written. So the making is given the main checkout's folder whole
-// (`git-hooks.ts#relativeHooks`).
+// Git runs a part of the making in the new worktree, and what it reads there
+// can name a file of the commit as a hook, which a stage can have written. So
+// the making is given the hooks the main checkout has, and no other
+// (`git-hooks.ts#withHooksOf`).
 import { existsSync } from "node:fs";
 import { type BoundedGit, commandOf, commitRunner, type CommitBounds, endedAtClose, gitLimitMs, overdue } from "./bounded-git";
-import { HooksUnread, hookEnvironment, includesByWorktree, relativeHooks, withoutHooks, withSetting } from "./git-hooks";
+import { HooksUnread, hookEnvironment, includesByWorktree, withHooksOf, withoutHooks } from "./git-hooks";
 import { BRANCH_OUTPUT_BYTES, closed, git } from "./worktree-git";
 import { linkedAt } from "./worktree-loss";
 import { MAIN_CHECKOUT } from "./worktree-repository";
@@ -52,27 +52,23 @@ const whyNot = (args: readonly string[], { code, ended, said }: BoundedGit): str
  * no file among it.
  */
 export async function runAdd(repo: string, folder: string, options: readonly string[], at: string, ended?: AbortSignal, making: Making = {}): Promise<string | null> {
-  const { hooks, limitMs = gitLimitMs() } = making;
-  let { env } = making;
+  const { env, hooks, limitMs = gitLimitMs() } = making;
   const until = Date.now() + limitMs;
   const left = (): { limitMs: number; ended?: AbortSignal } => ({ limitMs: Math.max(1, until - Date.now()), ended });
   const run = commitRunner({ limitMs, ended, aborted: endedAtClose, graceMs: ADD_GRACE_MS });
   const add = (...first: string[]): string[] => ["worktree", "add", "--quiet", ...first, ...options, folder, at];
-  let as: Parameters<typeof run>[3];
+  let as: Parameters<typeof run>[3] = { env, hooks };
   try {
-    const own = hooks === "none" ? null : await relativeHooks(repo, env, left());
-    if (own !== null) env = withSetting(env ?? process.env, "core.hooksPath", own);
-    as = { env, hooks };
     if (await includesByWorktree(repo, env, left())) {
       // The repository's hooks see the whole making alone.
       const empty = whyNot(add(), await run(repo, add("--no-checkout"), undefined, { env, hooks: "none" }));
       if (empty !== null) return empty;
-      as = { env: hooks === "none" ? await withoutHooks(folder, left(), env) : ((await hookEnvironment(folder, env, left(), { hooks: "kept" })) ?? env), hooks: "given" };
+      as = { env: hooks === "none" ? await withoutHooks(folder, left(), env) : await withHooksOf(repo, folder, (await hookEnvironment(folder, env, left(), { hooks: "kept" })) ?? env, left()), hooks: "given" };
       const removes = ["worktree", "remove", "--force", "--force", folder];
       // A removal is never ended by the signal, as `takenBack` states.
       const removed = whyNot(removes, await commitRunner({ limitMs: gitLimitMs(), env })(repo, removes));
       if (removed !== null) return removed;
-    }
+    } else if (hooks !== "none") as = { env: await withHooksOf(repo, null, env, left()) };
   } catch (error) {
     if (!(error instanceof HooksUnread)) throw error;
     return error.by === null ? error.message : error.by === "limit" ? overdue(add(), limitMs) : endedAtClose(add());

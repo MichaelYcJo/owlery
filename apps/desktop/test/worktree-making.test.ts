@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setGitLimit } from "../src/daemon/bounded-git";
+import { hooksNamed } from "../src/daemon/hook-stands";
 import { addWorktree } from "../src/daemon/worktree-making";
 import { ARCHIVES_FOLDER, keepInStore, planRestore, readArchive, removeArchived, restoreFromStore } from "../src/daemon/worktree-archive";
 import { gitThat, hangingProgram, notEnded, SHORT_LIMIT_MS } from "./hanging-hook";
@@ -122,26 +123,55 @@ describe("a worktree git did not finish making", () => {
 });
 
 describe("the hooks of a making", () => {
-  it.each(["by every checkout's configuration", "where an include names a branch"])("are the main checkout's where the hooks folder is named by a relative path, %s, and no hook that the commit's tree holds runs", async (how) => {
+  type Made = ReturnType<typeof making>;
+  const MAKING = ["reference-transaction", "post-index-change", "post-checkout"];
+  const FILES = ["hk/post-checkout", "hk/post-index-change", "hk/reference-transaction"];
+  const OWN = [".git/hooks/post-checkout", ".git/hooks/post-index-change", ".git/hooks/reference-transaction"];
+  const marksOf = ({ base }: Made): string => join(base, "marks.txt");
+  /** A file of settings beside the repository, which an include takes in. */
+  const included = (made: Made, text: string): string => {
+    const file = join(made.base, "included");
+    writeFileSync(file, text);
+    return file;
+  };
+  const path = (folder: string): string => `[core]\n\thooksPath = "${folder}"\n`;
+  const hook = (command: string, events: readonly string[]): string => `[hook "x"]\n\tcommand = "${command}"\n${events.map((event) => `\tevent = ${event}\n`).join("")}`;
+  const marks = (made: Made, by: string): string => `echo '${by}' >> '${marksOf(made)}'; true`;
+
+  it.each<[how: string, sets: (made: Made) => [key: string, value: string][], runs: readonly string[]]>([
+    ["a relative path", () => [["core.hooksPath", "hk"]], FILES],
+    ["a relative path, beside an include for another branch", ({ base }) => [["core.hooksPath", "hk"], ["includeIf.onbranch:elsewhere.path", join(base, "none")]], FILES],
+    ["a relative path that git may miss", () => [["core.hooksPath", ":(optional)hk"]], FILES],
+    ["an include for the branch", (made) => [["includeIf.onbranch:theirs.path", included(made, path("hk"))]], OWN],
+    ["an include for each linked worktree", (made) => [["includeIf.gitdir:**/worktrees/**.path", included(made, path("hk"))]], OWN],
+    ["an include for a folder of many repositories", (made) => [[`includeIf.gitdir:${made.base}/.path`, included(made, path("hk"))]], FILES],
+    ["an include for a remote", (made) => [["remote.origin.url", "https://host.invalid/a.git"], ["includeIf.hasconfig:remote.*.url:https://host.invalid/**.path", included(made, path("hk"))]], FILES],
+    ["an include for the main checkout", (made) => [[`includeIf.gitdir:${made.repo}/.git.path`, included(made, path("hk"))]], FILES],
+    ["a hook's setting in an include for the branch", (made) => [["includeIf.onbranch:theirs.path", included(made, hook("./hk/post-index-change", ["post-index-change"]))]], OWN],
+    ["a hook's setting that such an include gives another command and another event", (made) => [["hook.x.event", "post-checkout"], ["hook.x.command", marks(made, "hook.x.command")], ["includeIf.onbranch:theirs.path", included(made, hook("./hk/post-index-change", ["post-index-change"]))]], [...OWN, "hook.x.command"]],
+    ["a hook's setting that such an include turns on", (made) => [["hook.x.event", "post-index-change"], ["hook.x.command", marks(made, "hook.x.command")], ["hook.x.enabled", "false"], ["includeIf.onbranch:theirs.path", included(made, '[hook "x"]\n\tenabled = true\n')]], OWN],
+    ["a hook's setting that such an include turns off", (made) => [["hook.x.event", "post-index-change"], ["hook.x.command", marks(made, "hook.x.command")], ["includeIf.onbranch:theirs.path", included(made, '[hook "x"]\n\tenabled = false\n')]], [...OWN, "hook.x.command"]],
+  ])("are those a person is told of, the main checkout's, and none that the commit's tree holds, where what names them is %s", async (_, sets, runs) => {
     const made = making();
-    const marks = join(made.base, "marks.txt");
-    const hooks = (folder: string, by: string, names: readonly string[]): void => {
-      mkdirSync(join(folder, "hk"), { recursive: true });
-      for (const name of names) standIn(join(folder, "hk", name), `echo '${by} ${name}' >> '${marks}'`);
+    const plants = (folder: string, by: string): void => {
+      mkdirSync(folder, { recursive: true });
+      for (const name of MAKING) standIn(join(folder, name), marks(made, `${by}/${name}`));
     };
-    // The branch holds each hook that git starts with the new worktree as its folder.
-    const MAKING = ["post-checkout", "post-index-change", "reference-transaction"];
     git(made.repo, "checkout", "--quiet", "-b", "theirs");
-    hooks(made.repo, "branch", MAKING);
+    plants(join(made.repo, "hk"), "branch");
     git(made.repo, "add", "--force", "hk");
     git(made.repo, "commit", "--quiet", "-m", "hooks");
     git(made.repo, "checkout", "--quiet", "main");
-    hooks(made.repo, "main", ["post-checkout"]);
-    git(made.repo, "config", "core.hooksPath", "hk");
-    if (how.startsWith("where")) git(made.repo, "config", "includeIf.onbranch:elsewhere.path", join(made.base, "none"));
-    await addWorktree(made.repo, made.folder, ["--detach"], "theirs");
+    plants(join(made.repo, "hk"), join(made.repo, "hk"));
+    plants(join(made.repo, ".git", "hooks"), join(made.repo, ".git", "hooks"));
+    for (const [key, value] of sets(made)) git(made.repo, "config", key, value);
+    const told = await hooksNamed({ cwd: made.repo, env: { ...process.env } as Record<string, string>, limitMs: 60_000 }, MAKING);
+    rmSync(marksOf(made), { force: true });
+    await addWorktree(made.repo, made.folder, [], "theirs");
+    const ran = [...new Set(readFileSync(marksOf(made), "utf8").trim().split("\n"))].sort();
+    expect(ran).toEqual(runs.map((name) => (name.includes("/") ? join(made.repo, name) : name)).sort());
+    expect(told.map((name) => name.split(" = ")[0]).sort()).toEqual(ran);
     expect(existsSync(join(made.folder, "hk", "post-index-change"))).toBe(true);
-    expect(readFileSync(marks, "utf8")).toBe("main post-checkout\n");
   });
 });
 

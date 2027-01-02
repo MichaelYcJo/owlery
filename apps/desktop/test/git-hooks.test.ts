@@ -19,7 +19,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { commitRunner, endedAtClose, setGitLimit } from "../src/daemon/bounded-git";
 import { sourceFiles } from "../src/daemon/diff-reads";
 import { earlierReleases } from "../src/daemon/earlier-releases";
-import { CONFIG_OF_HOOKS, configurationSources, hookEnvironment, relativeHooks } from "../src/daemon/git-hooks";
+import { CONFIG_OF_HOOKS, configurationSources, hookEnvironment, withHooksOf } from "../src/daemon/git-hooks";
 import { pushCommit, remoteBranchHead } from "../src/daemon/github";
 import { hooksNamed } from "../src/daemon/hook-stands";
 import { commitStaged } from "../src/daemon/hand-commit";
@@ -332,17 +332,24 @@ describe("the hooks a git of the main checkout runs, as a person is told of them
     await expect(asks(on)).rejects.toThrow(/^Owlery could not read which hooks git runs: fatal: 'hook\.lint\.command' must be configured/u);
   });
 
-  it.each([
-    ["hooks", "hooks"],
-    ["./../shared", "../shared"],
-    ["~/hooks", null],
-    ["%(prefix)/hooks", null],
-    ["/elsewhere/hooks", null],
-  ])("come from a hooks folder that is given to git whole where the configuration names it by a path from the checkout: %s", async (value, whole) => {
+  it.each<[value: string, folder: (repo: string, home: string) => string]>([
+    ["hooks", (repo) => join(repo, "hooks")],
+    ["./../shared", (repo) => join(dirname(repo), "shared")],
+    ["~/hooks", (_, home) => join(home, "hooks")],
+    ["/elsewhere/hooks", () => "/elsewhere/hooks"],
+    [":(optional)none", (repo) => join(repo, ".git", "hooks")],
+    ["", () => "/"],
+  ])("come from the folder git itself finds for the path that the configuration names, which a git that makes a worktree is given whole: %j", async (value, folder) => {
     const on = item();
     git(on.repo, "config", "core.hooksPath", value);
-    const given = await relativeHooks(on.repo);
-    expect(given === null ? null : resolve(given)).toBe(whole === null ? null : join(realpathSync(on.repo), whole));
+    const given = await withHooksOf(on.repo, null, { ...process.env, HOME: on.base, GIT_CONFIG_COUNT: "0" });
+    expect([given.GIT_CONFIG_COUNT, given.GIT_CONFIG_KEY_0, given.GIT_CONFIG_VALUE_0]).toEqual(["1", "core.hooksPath", folder(realpathSync(on.repo), on.base)]);
+  });
+
+  it("come from git's own folder with no setting, where the configuration names none", async () => {
+    const on = item();
+    const env = { ...process.env };
+    expect(await withHooksOf(on.repo, null, env)).toBe(env);
   });
 });
 
