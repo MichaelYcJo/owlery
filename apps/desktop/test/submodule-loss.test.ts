@@ -62,7 +62,7 @@ describe("the files that go with a submodule", () => {
     expect([losesWork(ignored), ignored.ignored, ignored.stamp === clean.loss.stamp]).toEqual([false, ["sub/out/"], false]);
   });
 
-  it("hold one the submodule's index has git pass over, and a removal git does not refuse runs nothing its configuration names", async () => {
+  it("hold one the submodule's index has git pass over, and neither a removal git refuses nor one by force runs anything its configuration names", async () => {
     const { repo, sub, worktree, toRemove } = await world();
     const ran = plants(cleanups, sub);
     git(sub, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "update-index", "--assume-unchanged", "a.txt");
@@ -73,6 +73,7 @@ describe("the files that go with a submodule", () => {
     const { loss, forced } = await toRemove();
     expect([loss.uncommitted, loss.untracked, forced]).toEqual([["sub/.gitignore", "sub/a.txt"], [], true]);
     expect(losesWork(loss)).toBe(true);
+    await expect(removeWorktree(repo, worktree, false)).rejects.toThrow("submodules cannot be moved or removed");
     await removeWorktree(repo, worktree, true);
     expect(ran()).toEqual([]);
     expect(existsSync(worktree)).toBe(false);

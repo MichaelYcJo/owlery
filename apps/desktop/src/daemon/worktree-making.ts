@@ -16,10 +16,13 @@
 // configuration is read in it, it is removed, and git makes it whole with what
 // was read. The files are not written into the first one, by a `git reset`,
 // for two reasons. Git runs `post-checkout` only where `git worktree add`
-// writes the files, and then the hook a relative hooks folder names is the
-// main checkout's (`git-hooks.ts#relativeHooks`), where a git started in the worktree would run the one a
-// stage wrote. And a `git worktree add` that is ended takes back what it
+// writes the files, and a `git worktree add` that is ended takes back what it
 // wrote, which the daemon's stop waits for (`under-way.ts`).
+//
+// Git runs a part of the making in the new worktree, and a hook of a folder
+// named by a relative path would there be a file of the commit, which a stage
+// can have written. So the making is given the main checkout's folder whole
+// (`git-hooks.ts#relativeHooks`).
 import { existsSync } from "node:fs";
 import { type BoundedGit, commandOf, commitRunner, type CommitBounds, endedAtClose, gitLimitMs, overdue } from "./bounded-git";
 import { HooksUnread, hookEnvironment, includesByWorktree, relativeHooks, withoutHooks, withSetting } from "./git-hooks";
@@ -58,7 +61,6 @@ export async function runAdd(repo: string, folder: string, options: readonly str
   let as: Parameters<typeof run>[3];
   try {
     const own = hooks === "none" ? null : await relativeHooks(repo, env, left());
-    // The `git reset` of the making runs in the new worktree, whose files a stage can have written.
     if (own !== null) env = withSetting(env ?? process.env, "core.hooksPath", own);
     as = { env, hooks };
     if (await includesByWorktree(repo, env, left())) {
