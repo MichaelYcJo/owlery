@@ -66,6 +66,21 @@ state: closed
 closure: ran `agentic mutate apps/desktop/src/daemon/session-worktrees.ts --replace ', env, hooks: "none" })(repo' ', env })(repo' --cwd apps/desktop --tests 'node scripts/test-in-electron.mjs test/judgment-worktree.test.ts --bail 1'` at `f657d4ce0`: the break is red in the case "is removed also where the daemon's close ends its reads while the removal reads the configuration for the hooks it turns off (S24)" of `apps/desktop/test/judgment-worktree.test.ts`, which passes without it.
 ```
 
+```aicd
+unverified: 9
+item: S23 and S24 with Claude Code over the merge of #2287, which changed how the session's `claude`, its `git` and its `PATH` are found: `pnpm run role:run:proposal` in `apps/desktop`, with `OWLERY_PROPOSAL_ISSUES` naming open issues, 20 minutes
+answerer: before the preflight: the orchestrator takes the run, as round 24 asks
+state: closed
+closure: ran `pnpm run role:run:proposal` at `10a89119cef1aee3c044307c3d4f0470e140c357`: on 2027-01-02 by the orchestrator, over #2247, #2227 and #2239, with a real session: 2 of 2 cases, 37 s. The session read the word of the commit's file alone. The ignored and the unknown file stood nowhere in its worktree, and its calls on the main checkout's two files were refused
+```
+
+```aicd
+unverified: 10
+item: The suite, the lint and the typecheck of the repository over the merge of #2287
+answerer: the broad run: the orchestrator
+state: open
+```
+
 ## Not done
 
 Phase 1:
