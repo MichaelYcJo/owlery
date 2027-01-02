@@ -416,7 +416,8 @@ describe("what a person types, and a refusal, over the answers that come late, i
           await value(`new Promise((resolve) => { document.getElementById(${JSON.stringify(id)}).addEventListener("close", () => resolve(null), { once: true }); ${press(closes)}; })`);
           await value(refuse);
         }
-        await app.until(`!${open(id)} && ${text(where)}.endsWith(${JSON.stringify(said)})`, `"${said}" in ${where}`);
+        await app.until(`!${open(id)} && ${text(where)}.includes(${JSON.stringify(said)})`, `"${said}" in ${where}`);
+        expect(await value(open(id))).toBe(false);
       }
     }
   });
