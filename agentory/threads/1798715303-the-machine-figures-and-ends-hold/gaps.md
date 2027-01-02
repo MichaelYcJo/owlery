@@ -63,6 +63,13 @@ answerer: before the preflight: the orchestrator, by `pnpm --filter @owlery/desk
 state: open
 ```
 
+```aicd
+unverified: 9
+item: S11's run on Claude Code itself since round 8's fix changed how it counts a command as ended
+answerer: before the preflight: the orchestrator, by `pnpm --filter @owlery/desktop run role:run:left` within 15 minutes, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* has it; H5 does not stand on the changed count
+state: open
+```
+
 ## Not done
 
 Phase 1: no run started the chain command under the sandbox setting of Claude Code itself. The real path the frame gives S1 is a sandbox that forbids nothing, which refuses `/bin/ps` too, and a run under Claude Code would start an agent.
