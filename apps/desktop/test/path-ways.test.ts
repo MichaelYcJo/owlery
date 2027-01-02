@@ -177,29 +177,46 @@ it.each(WAYS)("a start sees a link put in the place of another within one time o
   expect(await READS[then](on, on.bin)).toBe("/usr/bin");
 });
 
+it.each(WAYS)("a start sees a link put in the place of the program that a link in a folder leads to, on a disk that writes times far apart, %s and then %s", async (first, then) => {
+  const on = scene();
+  const far = join(on.base, "far");
+  mkdirSync(far);
+  writeFileSync(join(far, "git"), "");
+  symlinkSync(join(far, "git"), join(on.bin, "git"));
+  disk.kinds.set(far, -1);
+  for (const path of [far, join(far, "git")]) says(path, { dev: 99n, ctimeNs: 1n });
+  expect((await settled(on, on.bin, first))[0]).toBe(given(on.bin));
+  rmSync(join(far, "git"));
+  symlinkSync(on.leads, join(far, "git"));
+  expect(await READS[then](on, on.bin)).toBe("/usr/bin");
+});
+
 it.each(Object.keys(READS) as (keyof typeof READS)[])("a start walks a folder of `PATH` it cannot tell of alone, and keeps one that was young once it is not, %s", async (how) => {
   const on = scene();
-  const shut = join(on.base, "shut");
-  const young = join(on.base, "young");
-  for (const folder of [shut, young]) mkdirSync(folder);
+  const [shut, young] = [join(on.base, "shut"), join(on.base, "young")];
+  for (const folder of [shut, join(young, "deep")]) mkdirSync(folder, { recursive: true });
   disk.looks.set(join(shut, ".git"), () => {
     throw Object.assign(new Error("permission denied"), { code: "EACCES" });
   });
   says(young, { ctimeNs: BigInt(Date.now()) * 1_000_000n });
-  const folders = [on.bin, shut, young].join(":");
-  const walked = (): string[] => [shut, young, on.bin].filter((folder) => asks.includes(join(folder, "git")));
-  let [path, asks] = await settled(on, folders, how);
-  expect([path, walked()]).toEqual([given(folders), [shut, young]]);
+  const folders = [on.bin, shut, join(young, "deep")];
+  /** Starts twice, and gives the `PATH` with the folders the second start looked into, and how often it looked at the young one's. */
+  const walked = async (): Promise<[string | undefined, string[], number]> => {
+    const [path, asked] = await settled(on, folders.join(":"), how);
+    return [path, folders.filter((folder) => asked.includes(join(folder, "git"))), disk.asked.filter((at) => at === folders[2]).length];
+  };
+  expect(await walked()).toEqual([given(folders.join(":")), folders.slice(1), 1]);
   disk.looks.delete(young);
-  await READS[how](on, folders);
-  [path, asks] = await settled(on, folders, how);
-  expect([path, walked()]).toEqual([given(folders), [shut]]);
-  // The one kept since still answers for what is changed in it.
-  symlinkSync(on.leads, join(young, "git"));
-  expect(await READS[how](on, folders)).toBe(given([on.bin, shut].join(":")));
+  await READS[how](on, folders.join(":"));
+  expect(await walked()).toEqual([given(folders.join(":")), [shut], 1]);
+  // The one kept first still answers for what is changed in it, and so does the one kept since.
+  symlinkSync(on.leads, join(on.bin, "git"));
+  expect(await READS[how](on, folders.join(":"))).toBe(given(folders.slice(1).join(":")));
+  symlinkSync(on.leads, join(young, "deep", "git"));
+  expect(await READS[how](on, folders.join(":"))).toBe(given(shut));
 });
 
-it.each(WAYS)("a start sees what comes into `/`, whose time says nothing of it, and what a folder did not say, %s and then %s", async (first, then) => {
+it.each(WAYS)("a start sees what comes into `/`, whose time says nothing of it, and what the system did not say, %s and then %s", async (first, then) => {
   const on = scene();
   const folder = "/owlery-stands-nowhere";
   expect((await settled(on, folder, first))[0]).toBe(given(folder));
@@ -210,12 +227,14 @@ it.each(WAYS)("a start sees what comes into `/`, whose time says nothing of it, 
   expect(await READS[then](on, folder)).toBe(given(on.repo));
 
   symlinkSync(on.leads, join(on.bin, "git"));
-  disk.looks.set(join(on.bin, "git"), () => {
-    throw Object.assign(new Error("not permitted"), { code: "EPERM" });
-  });
-  expect((await settled(on, on.bin, first))[0]).toBe(given(on.bin));
-  disk.looks.delete(join(on.bin, "git"));
-  expect(await READS[then](on, on.bin)).toBe("/usr/bin");
+  for (const refused of [join(on.bin, "git"), on.bin]) {
+    disk.looks.set(refused, () => {
+      throw Object.assign(new Error("not permitted"), { code: "EPERM" });
+    });
+    expect((await settled(on, on.bin, first))[0]).toBe(given(on.bin));
+    disk.looks.delete(refused);
+    expect(await READS[then](on, on.bin)).toBe("/usr/bin");
+  }
 });
 
 it("a start sees what was changed while two before it read", async () => {
