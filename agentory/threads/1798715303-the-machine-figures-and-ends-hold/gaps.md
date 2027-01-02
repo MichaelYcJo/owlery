@@ -34,6 +34,20 @@ state: closed
 closure: ran `agentic gate` at `c95facaf4fc6f0d91fa557e4c0f544a533971922`: exit 0, as `trail/gate.md` says
 ```
 
+```aicd
+unverified: 5
+item: S11 on the real path: what a real Claude Code session does once the process of its daemon alone was killed
+answerer: before the preflight: the orchestrator, by `pnpm --filter @owlery/desktop run role:run:left` within 15 minutes, before phase 4 is spawned, as `trail/phases/phase-3.md` says and `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* has it; the line it prints is H5
+state: open
+```
+
+```aicd
+unverified: 6
+item: The whole suite, the repository-wide lint and the built-app files over phase 3
+answerer: the broad run: the narrow runs of the phase stand in `trail/phases/phase-3.md`
+state: open
+```
+
 ## Not done
 
 Phase 1: no run started the chain command under the sandbox setting of Claude Code itself. The real path the frame gives S1 is a sandbox that forbids nothing, which refuses `/bin/ps` too, and a run under Claude Code would start an agent.
@@ -53,3 +67,7 @@ Phase 5: Owlery sets no limit over the waits themselves, as `frame/plan.md` *Alt
 Phase 5: what a sleep of the Mac during a wait does to the limit is `unverified`, since no run put the Mac to sleep. The line that spans the sleep is longer than 30 seconds and counts for nothing, so where the clock the limit reads goes on through the sleep, the gate can be stopped early. A person answers it, by a gate that waits while their Mac sleeps.
 
 Phase 5: a role session's 60 minutes still count the time its commands wait for the machine, as `frame/design.md` *What the daemon could do beyond the issue* leaves it, and so does the limit of `agentic red` and `agentic mutate`, which are no commands of Owlery's.
+
+Phase 3: the run shows a session whose command is under way at the kill. One cut while it waits for the model, and one whose own agents are at work, are not shown, and neither is another version of Claude Code than the one installed.
+
+Phase 3: the crash cases of `pnpm run role:stopped` start through the helper this phase made, and were run with a stand-in for `claude` alone, as far as the read of Claude Code's own log. The next run of that command on Claude Code itself shows the rest.
