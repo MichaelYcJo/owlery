@@ -38,6 +38,11 @@ apps/desktop/src/daemon/withheld-findings.ts
 +const namesIn = (text: string): string[] => [...[...text.matchAll(NAME)].map(([name]) => name.toLowerCase()), ...PROSE.flatMap((spelling) => [...text.replace(/\s+/gu, " ").matchAll(spelling)].flatMap(({ groups }) => (groups?.numbers?.match(/[0-9]+/gu) ?? []).map((finding) => nameOf(Number(groups?.round), Number(finding)))))];
 ```
 
+```aicd
+verdict: deferred #2088
+answer: the chain that round 53 ended stops the fixes of a `should` in this work item. A fix was made and run, and stands on a branch of its own; `gaps.md` and the changelog name the spellings that pass until then
+```
+
 ### 2. The note of a release leaves out what was mended, as a finding "the person reads", and the dialog does not say that a part is missing
 
 ```aicd
@@ -113,6 +118,11 @@ It leaves out 1 part, which names a finding put off to you that nobody has fixed
 
 The settler's account and the grounds of a release's number keep `ANY_FINDING`: a session wrote them over many work items, and nothing ties a name in them to one.
 
+```aicd
+verdict: deferred #2088
+answer: as finding 1. The notes of six releases lose no part by it, and the changelog says what the note leaves out
+```
+
 ### 3. The case that should go red where a new module posts a text stays green for a comment, for an edited body and for a module in a folder below
 
 ```aicd
@@ -143,6 +153,11 @@ apps/desktop/test/public-text-composers.test.ts
 ```
 
 It still reads the import lines for the raw readers, so a listed composer that imports a whole module passes it. No composer does.
+
+```aicd
+verdict: deferred #2088
+answer: as finding 1. The case holds the composers the daemon has today
+```
 
 ## Confirmations
 
