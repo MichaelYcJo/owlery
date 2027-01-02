@@ -199,21 +199,30 @@ it("a start sees what was changed while two before it read", async () => {
   expect(await READS["waited for"](on, on.bin)).toBe("/usr/bin");
 });
 
-it("a disk of another kind that does not answer is asked one thing at a start, which its caller can end", async () => {
+it.each<[string, (on: Scene, folders: string) => Promise<unknown>]>([
+  ["at the first start", async () => undefined],
+  ["at a later one, put over a folder of the Mac's own disk", (on, folders) => READS["waited for"](on, folders)],
+  ["at a later one, whose folders it held before", async (on, folders) => {
+    for (const at of ["", "/one", "/one/deep", "/two", "/three"]) says(`${on.bin}${at}`, { dev: 99n });
+    disk.kinds.set(on.bin, -1);
+    await READS["waited for"](on, folders);
+  }],
+])("a disk that does not answer holds one look of a start, %s", async (_, before) => {
   const on = scene();
-  const folder = join(on.bin, "one/two");
-  mkdirSync(folder, { recursive: true });
-  for (const at of [on.bin, dirname(folder), folder]) says(at, { dev: 99n });
-  disk.kinds.set(on.bin, -1);
-  await READS["waited for"](on, folder);
+  const folders = ["one/deep", "two", "three"].map((name) => join(on.bin, name));
+  for (const folder of folders) mkdirSync(folder, { recursive: true });
+  await before(on, folders.join(":"));
   disk.hung.push(on.bin);
   disk.asked.length = 0;
   const ends = new AbortController();
-  const start = expect(hookEnvironment(on.repo, { PATH: `${folder}:/usr/bin` }, { ended: ends.signal })).rejects.toMatchObject({ by: "signal" });
-  await until(() => disk.asked.includes(on.bin) || undefined, "the look at the folder that does not answer");
+  const start = expect(hookEnvironment(on.repo, { PATH: `${folders.join(":")}:/usr/bin` }, { ended: ends.signal })).rejects.toMatchObject({ by: "signal" });
+  await until(() => disk.asked.find((asked) => asked.startsWith(on.bin)), "the look at the disk that does not answer");
+  // A whole start beside it gives the held one the turns in which it would ask for more.
+  await READS["waited for"](on, join(on.base, "elsewhere"));
+  const held = disk.asked.filter((asked) => `${asked}/`.startsWith(`${on.bin}/`));
   ends.abort();
   await start;
-  expect(disk.asked.filter((asked) => `${asked}/`.startsWith(`${on.bin}/`))).toEqual([on.bin]);
+  expect(held).toHaveLength(1);
 });
 
 it("the oldest ways are given up once many are kept", () => {

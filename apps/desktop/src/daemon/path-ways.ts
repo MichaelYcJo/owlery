@@ -38,10 +38,9 @@ const onKindOfRoot = (path: string): Step<boolean> => ({
 /** What stands at a path: nothing, a folder, the text of a link, or something else. */
 type Entry = "nothing" | "folder" | "other" | { link: string };
 
-/** A folder a way comes to: what stands in it by the name `.git`; whether its disk is of the kind of `/`; and whether what it is says what it holds (`Kept`). */
+/** A folder a way comes to: what stands in it by the name `.git`, and whether what it is says what it holds (`Kept`). */
 interface Folder {
   mark: Entry;
-  near: boolean;
   tells: boolean;
 }
 
@@ -51,11 +50,8 @@ interface There {
   folder: Folder | null;
 }
 
-/** What was looked at once: null where nothing stood, and otherwise the disk it stood on and its time there. Another thing in its place has one or the other of its own, or the folder that holds it a new time. `near` says that the system reads it from a disk of the kind of `/`. */
-interface Stood {
-  was: Pick<BigIntStats, "dev" | "ctimeNs"> | null;
-  near: boolean;
-}
+/** What was looked at once: null where nothing stood, and otherwise the disk it stood on and its time there. Another thing in its place has one or the other of its own, or the folder that holds it a new time. */
+type Stood = Pick<BigIntStats, "dev" | "ctimeNs"> | null;
 
 /** One reading of some ways: what it looked at that the ways stand on, whether the system said of everything what stands there, and each path and each disk it asked for, which it asks once. */
 interface Reading {
@@ -65,39 +61,35 @@ interface Reading {
   disks: Map<bigint, Step<boolean>>;
 }
 
-/** What stands at the path. It is noted for the reading where the folder `above`, which holds it, does not say it. */
-function* entryAt(path: string, above: Pick<Folder, "near" | "tells">, reading: Reading): Steps<{ is: Entry; look: Look }> {
+/** What stands at the path. It is noted for the reading where the folder that holds it does not tell it. */
+function* entryAt(path: string, tells: boolean, reading: Reading): Steps<{ is: Entry; look: Look }> {
   const [look] = yield* take(looksAt([path]));
   const link = look?.isSymbolicLink() === true ? yield* take(linkAt(path)) : null;
   if (look === undefined || (look?.isSymbolicLink() === true && link === null)) {
     reading.whole = false;
     return { is: "nothing", look };
   }
-  if (!above.tells) reading.stood.set(path, { was: look && { dev: look.dev, ctimeNs: look.ctimeNs }, near: above.near });
+  if (!tells) reading.stood.set(path, look && { dev: look.dev, ctimeNs: look.ctimeNs });
   return { is: look === null ? "nothing" : link !== null ? { link } : look.isDirectory() ? "folder" : "other", look };
 }
 
 /** How long a folder has to have stood as it is before what it is says what it holds. */
 const SETTLED_MS = 2000;
 
-/** What `/` says of what it holds, which is nothing (`Kept`). */
-const ROOT = { near: true, tells: false };
-
 /** What stands at the path, which is `/` or stands in the folder `above`. */
 function* thereAt(path: string, above: Folder | null, reading: Reading): Steps<There> {
-  if (path === "/") return { is: "folder", folder: { ...ROOT, mark: (yield* entryAt("/.git", ROOT, reading)).is } };
+  if (path === "/") return { is: "folder", folder: { tells: false, mark: (yield* entryAt("/.git", false, reading)).is } };
   if (above === null) return { is: "nothing", folder: null };
   // The time is read before the look, so a look that is heard of late does not count as a later one.
   const now = Date.now();
-  const { is, look } = yield* entryAt(path, above, reading);
+  const { is, look } = yield* entryAt(path, above.tells, reading);
   if (is !== "folder" || !look) return { is, folder: null };
   const { dev, ctimeNs } = look;
   const kind = reading.disks.get(dev) ?? once(take(onKindOfRoot(path)));
   reading.disks.set(dev, kind);
-  const near = yield* take(kind);
-  const folder = { near, tells: near && now - Number(ctimeNs / 1_000_000n) > SETTLED_MS };
-  reading.stood.set(path, { was: { dev, ctimeNs }, near });
-  return { is, folder: { ...folder, mark: (yield* entryAt(join(path, ".git"), folder, reading)).is } };
+  const tells = now - Number(ctimeNs / 1_000_000n) > SETTLED_MS && (yield* take(kind));
+  reading.stood.set(path, { dev, ctimeNs });
+  return { is, folder: { tells, mark: (yield* entryAt(join(path, ".git"), tells, reading)).is } };
 }
 
 /** The way the system takes along a full path: each folder it comes to that holds something by the name `.git`, `/` first, with what that is and the parts of the path still to go, those of each link followed so far among them; the place the way ends at; whether anything stands there; and the way to each link and each folder that stands there by one of the names asked for with the path. The part of a path that does not stand is taken as it is written. */
@@ -143,7 +135,7 @@ function* along(path: string, names: readonly string[], reading: Reading): Steps
   const end = here;
   if (end.folder !== null) {
     for (const name of names) {
-      const { is } = yield* entryAt(join(end.at, name), end.folder, reading);
+      const { is } = yield* entryAt(join(end.at, name), end.folder.tells, reading);
       if (is === "folder" || typeof is === "object") below.push(yield* along(`${path}/${name}`, [], reading));
     }
   }
@@ -170,7 +162,7 @@ function* along(path: string, names: readonly string[], reading: Reading): Steps
  * was changed before it.
  */
 interface Kept {
-  stood: ReadonlyMap<string, Stood>;
+  turns: readonly (readonly [string, Stood])[][];
   ways: readonly Way[];
 }
 
@@ -181,14 +173,39 @@ const kept = new Map<string, Kept>();
 const KEPT_WAYS = 256;
 
 /** Whether what stands at a path is what stood there. */
-const isStill = ({ was }: Stood, is: Look): boolean => (was && is ? was.ctimeNs === is.ctimeNs && was.dev === is.dev : was === null && is === null);
+const isStill = (was: Stood, is: Look): boolean => (was && is ? was.ctimeNs === is.ctimeNs && was.dev === is.dev : was === null && is === null);
 
-/** Whether each of it is what it was. What stands on a disk of another kind than that of `/` is asked one after another, since each ask of a disk that does not answer holds one of the few threads that every read of the daemon takes. */
-function* areStill(stood: Kept["stood"]): Steps<boolean> {
-  const near = [...stood].filter(([, one]) => one.near);
-  const looks = yield* take(looksAt(near.map(([path]) => path)));
-  if (!near.every(([, one], at) => isStill(one, looks[at]))) return false;
-  for (const [path, one] of stood) if (!one.near && !isStill(one, (yield* take(looksAt([path])))[0])) return false;
+/**
+ * What ways stood on, parted into the turns it is asked in. Each ask of a disk
+ * that does not answer holds one of the few threads that every read of the
+ * daemon takes, and a disk can be put over any folder of a way. So one path
+ * alone is asked below a folder that has not answered: a deepest one, whose
+ * answer says that each folder above it answers. Those are asked in the next
+ * turn, with one path of each branch that leaves them.
+ */
+function turnsOf(stood: ReadonlyMap<string, Stood>): [string, Stood][][] {
+  const turns: [string, Stood][][] = [];
+  const answers = new Map<string, number>();
+  const deepest = [...stood].map(([path]) => ({ path, depth: path.split("/").length })).sort((a, b) => b.depth - a.depth);
+  for (const { path } of deepest) {
+    const above: string[] = [];
+    for (let at = path; at !== "/" && !answers.has(at); at = dirname(at)) above.push(at);
+    const turn = (answers.get(dirname(above.at(-1) ?? "/")) ?? -1) + 1;
+    for (const at of above) {
+      const was = stood.get(at);
+      answers.set(at, turn);
+      if (was !== undefined) (turns[at === path ? turn : turn + 1] ??= []).push([at, was]);
+    }
+  }
+  return turns;
+}
+
+/** Whether each of it is what it was. */
+function* areStill(turns: Kept["turns"]): Steps<boolean> {
+  for (const turn of turns) {
+    const looks = yield* take(looksAt(turn.map(([path]) => path)));
+    if (!turn.every(([, was], at) => isStill(was, looks[at]))) return false;
+  }
   return true;
 }
 
@@ -196,12 +213,12 @@ function* areStill(stood: Kept["stood"]): Steps<boolean> {
 export function* waysOf(paths: readonly string[], names: readonly string[] = []): Steps<readonly Way[]> {
   const key = JSON.stringify([paths, names]);
   const before = kept.get(key);
-  if (before !== undefined && (yield* areStill(before.stood))) return before.ways;
+  if (before !== undefined && (yield* areStill(before.turns))) return before.ways;
   const reading: Reading = { stood: new Map(), whole: true, asked: new Map(), disks: new Map() };
   const each = paths.map((path) => once(along(path, names, reading)));
   const ways = yield* take({ wait: (ended) => Promise.all(each.map((way) => way.wait(ended))), now: (limitMs) => each.map((way) => way.now(limitMs)) });
   kept.delete(key);
-  if (reading.whole) kept.set(key, { stood: reading.stood, ways });
+  if (reading.whole) kept.set(key, { turns: turnsOf(reading.stood), ways });
   for (const oldest of kept.keys()) {
     if (kept.size <= KEPT_WAYS) break;
     kept.delete(oldest);
