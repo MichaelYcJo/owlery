@@ -30,7 +30,8 @@ closure: ran `node scripts/test-in-electron.mjs test/screenshots.test.ts` at `05
 unverified: 4
 item: The whole suite, the repository-wide lint and the built-app files over phase 5
 answerer: the broad run: the narrow runs of the phase stand in `trail/phases/phase-5.md`
-state: open
+state: closed
+closure: ran `agentic gate` at `c95facaf4fc6f0d91fa557e4c0f544a533971922`: exit 0, as `trail/gate.md` says
 ```
 
 ## Not done
