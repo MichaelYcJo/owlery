@@ -51,7 +51,7 @@ async function endsAll(kept: string): Promise<void> {
 }
 
 /** A build that works: its daemon's process, the lines that process printed, its stage with the id of its session's process, its work item, its repository, whose `base` is the run's own folder, and the environment, the config folder, the folder for Claude Code's temporary files and the run folder its daemon was given. */
-export interface BuildApart {
+interface BuildApart {
   first: ChildProcess;
   said: Record<string, unknown>[];
   stage: ChainStage;
