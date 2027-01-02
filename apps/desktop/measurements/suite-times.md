@@ -1,6 +1,6 @@
-# The suite's times, from before issue #200 to issue #1045
+# The suite's times, from before issue #200 to issue #2073
 
-**One whole run of the desktop app's suite on the owner's Mac took 789 s before issue #200 and 283 s at whole run M3, after its phases 1 to 4 and 7, and the three layers before the built app ended at 576 s and at 96 s.** The sum of those layers' file times fell from 1,707 s to 712 s, and the built-app layer, which the work did not cut, from 210 s to 185 s. On GitHub's runner the step `pnpm -r run check` of `check`'s one job took 826 s before the work. The runner's times after it come from the pull request's own `check` run, which no commit of the branch can hold, and the orchestrator writes them on issue #200. Issue #377 cut the git processes of the daemon's reads, and whole run W1 after it took 279 s, against 293 s at W0 before it, with the three layers ending at 90 s against 101 s. Issue #376 ran the built-app files three at a time and cut the waits of their longest file, and the layer run alone took 189.1 s and 186.4 s before it and 56.2 s and 56.4 s after it. The targets these runs are read against stand in [docs/testing.md *The budget*](../../../docs/testing.md#the-budget). On 2026-12-08 issue #1030 ran the built-app files six at once on the owner's Mac of 12 cores, where they had run three at once, and two whole runs took 296.1 s and 306.9 s against 396.0 s and 389.2 s before; *What set the wall time, before and after issue #1030* holds those runs, what set each one's wall time, and the runs that chose the counts. On 2026-12-09 two whole runs after issue #1045 moved the slowest cases' setup into worlds built once took 301.3 s and 282.4 s by the account against 306.1 s and 283.4 s before, a change inside the runs' spread; *The slowest cases' setup, before and after issue #1045* holds them, the case bodies' and hooks' sums, and what the slowest files' time is made of.
+**One whole run of the desktop app's suite on the owner's Mac took 789 s before issue #200 and 283 s at whole run M3, after its phases 1 to 4 and 7, and the three layers before the built app ended at 576 s and at 96 s.** The sum of those layers' file times fell from 1,707 s to 712 s, and the built-app layer, which the work did not cut, from 210 s to 185 s. On GitHub's runner the step `pnpm -r run check` of `check`'s one job took 826 s before the work. The runner's times after it come from the pull request's own `check` run, which no commit of the branch can hold, and the orchestrator writes them on issue #200. Issue #377 cut the git processes of the daemon's reads, and whole run W1 after it took 279 s, against 293 s at W0 before it, with the three layers ending at 90 s against 101 s. Issue #376 ran the built-app files three at a time and cut the waits of their longest file, and the layer run alone took 189.1 s and 186.4 s before it and 56.2 s and 56.4 s after it. The targets these runs are read against stand in [docs/testing.md *The budget*](../../../docs/testing.md#the-budget). On 2026-12-08 issue #1030 ran the built-app files six at once on the owner's Mac of 12 cores, where they had run three at once, and two whole runs took 296.1 s and 306.9 s against 396.0 s and 389.2 s before; *What set the wall time, before and after issue #1030* holds those runs, what set each one's wall time, and the runs that chose the counts. On 2026-12-09 two whole runs after issue #1045 moved the slowest cases' setup into worlds built once took 301.3 s and 282.4 s by the account against 306.1 s and 283.4 s before, a change inside the runs' spread; *The slowest cases' setup, before and after issue #1045* holds them, the case bodies' and hooks' sums, and what the slowest files' time is made of. On 2027-01-02 the four shards of a release's check, run after issue #2073 made the chains of 21 test files shorter, took 10,964 s for the files that had taken 12,281 s in release 0.22.0's check and 10,857 s in release 0.23.0's, each on other runners, and 1,048 s for the files added since release 0.22.0. A shard of that tree, dealt evenly, still passes its limit of 30 minutes on a runner about 15 percent slower than that run's; *The release's check, before and after issue #2073* holds the runs and what one run can say.
 
 ## What was measured
 
@@ -327,3 +327,62 @@ Issue #1030's `frame/design.md` *Scope* item 12 hands these runs to this record.
 | 48069375180 | run 48066899725's records, dealt into 995.0 s, 994.9 s and 995.0 s of files | 984.2 s across 503.2 s, 9 min 39 s | 966.6 s across 496.2 s, 8 min 56 s | 1,046.8 s across 535.1 s, 9 min 43 s, one case of `suite-turn.test.ts`, R11, failed, issue #1062's | 6 min 43 s | 21 min 35 s in its first attempt, since `unit (1)` and `unit (3)` waited about 11 minutes for a macOS runner and `unit (2)` got none |
 
 In the second run the shards' records together hold each of the 346 files of those layers once. The same deal would give two shards 1,492.4 s each and four shards 746.2 s each, and the count stayed three then, inside GitHub's five macOS jobs at once with the `app` job, by the owner's answer of 2026-12-09. `docs/testing.md` *`check` on GitHub* holds what has moved the count since.
+
+## The release's check, before and after issue #2073
+
+The job `unit` of `check` runs the files of the layers before the built app in four shards on GitHub's macOS runners, and GitHub ends each shard at 30 minutes. Shards of release 0.23.0's pull request were cancelled there with the work of their files unfinished. Issue #2073 answered with a daemon that reads each commit's records once (#2238) and with shorter chains in the cases of 21 test files (#2252 and #2264). The run after it is one run, on a draft pull request into `main` that was closed unmerged. Every figure below comes from the runs' jobs and from the times records they kept, the artifacts `test-times-unit-*`.
+
+### The runs of the check
+
+| Run | The tree | Files, and their time summed | `unit (1)` | `unit (2)` | `unit (3)` | `unit (4)` |
+|---|---|---|---|---|---|---|
+| 52478716764, 2026-12-29 | release 0.22.0, `55d84ef6` | 848 files, 12,281 s | 3,246 s, 29 min 33 s | 2,936 s, 25 min 36 s | 3,110 s, 26 min 56 s | 2,988 s, 25 min 59 s |
+| 52954191084, 2026-12-31 | release 0.23.0 as first run, `ae267753` | no record of the second shard | 2,474 s, 14 min 57 s, on 5 cores | cancelled three times | 2,723 s, 23 min 40 s | 3,085 s, 26 min 40 s, after one cancelled attempt |
+| 53024113339, 2027-01-01 | release 0.23.0, with #2238, `d5be11ca` | 904 files, 11,591 s | 2,852 s, 24 min 53 s | 2,374 s, 20 min 41 s | 3,157 s, 27 min 23 s | 3,207 s, 27 min 51 s, after one cancelled attempt |
+| 53175482826, 2027-01-02 | with #2238, #2252 and #2264, `317cb60c` | 929 files, 12,013 s | 2,729 s, 23 min 46 s | 3,211 s, 27 min 50 s | 3,208 s, 27 min 58 s | 2,865 s, 25 min 2 s |
+
+Each shard ran on 3 cores but the one the table names. A shard's minutes are its whole job's, and the first shard of the first two runs also ran the typecheck, 72 s and 26 s, which the job `app` has run since #2238. Run 52996508655 of release 0.23.0's pull request, between the second and the third, ended with shards cancelled and is not read here. In the last run `unit (3)` and `unit (4)` got no runner in the first attempt and ran in the second, and `app` failed in each attempt in the same case, which is no figure of this section.
+
+### What the files took
+
+Run 53024113339 holds #2238 and no shorter chain, so it stands between the other two. Each ratio is against run 52478716764.
+
+| Files | Count | 52478716764 | 53024113339 | 53175482826 |
+|---|---|---|---|---|
+| the files whose cases run shorter chains in the last run | 21 | 2,694 s | 2,202 s, 0.82 | 1,699 s, 0.63 |
+| the other files whose names open with `chain`, `daemon` or `watch` | 223 | 6,093 s | 5,589 s, 0.92 | 5,977 s, 0.98 |
+| the files of other names | 604 | 3,493 s | 3,066 s, 0.88 | 3,288 s, 0.94 |
+| the files the three runs hold | 848 | 12,281 s | 10,857 s, 0.88 | 10,964 s, 0.89 |
+| the files added since run 52478716764 | 56, then 81 | none | 734 s | 1,048 s |
+
+The 21 files fell furthest, by 995 s, and 492 s of that had gone before any chain was shorter. From run 53024113339 to the last one they fell to 0.77 of their time, while the other files of both groups took 1.07 times theirs. That step points to shorter chains taking less time, and it does not give how much less. In each step the runners' speed, #2238 or the shorter chains, and other work on the same files may each have moved the times, and nothing here tells them apart. Nor do the runs show a saving of #2238: in run 53024113339 the 21 files stood at 0.82 and the other `chain`, `daemon` and `watch` files at 0.92, and the files of other names at 0.88 between them. All the files of a run took 12,281 s, 11,591 s and 12,013 s, so the last run holds 268 s less than the first and 422 s more than the second.
+
+The 636 files that run 52954191084 kept a time for as well took 9,210 s in run 52478716764, 7,846 s in run 52954191084, whose first shard had 5 cores, and 8,396 s in run 53175482826.
+
+**The 13,355 s that release 0.23.0's deal counted is not the sum of a run.** It is the 12,281 s of run 52478716764 and 1,074 s for the 54 files that had no time yet, each dealt at its layer's mean. Those 54 files took 776 s in run 53175482826. So 12,281 s is what the files of both trees are compared with, and a sum for all the files of a tree is the one to hold against what four shards can end.
+
+### What the runners' speed does to the figure
+
+Hosted runners differ in speed, so each shard's sum was divided by how its own `pr-check*` files ran against run 52478716764.
+
+| Shard | Its `pr-check*` files in both runs | 52478716764 | 53175482826 | Ratio | The single files' ratios |
+|---|---|---|---|---|---|
+| 1 | 5 | 142 s | 173 s | 1.22 | 0.74 to 1.49 |
+| 2 | 6 | 193 s | 152 s | 0.79 | 0.52 to 0.92 |
+| 3 | 5 | 190 s | 204 s | 1.07 | 0.67 to 1.23 |
+| 4 | 3 | 125 s | 127 s | 1.02 | 0.91 to 1.15 |
+
+Divided so, the files both runs hold sum to 11,066 s and all the files to 12,129 s. A ratio stands on three to six files whose own ratios lie far apart, and the files it compares with ran on four runners of unlike speed themselves, so the figure is worth no more than a direction. Other ways to read the speed move it: one `pr-check*` ratio for the whole run, 1.01, gives 10,865 s for the files both runs hold, and the 474 test files of other names whose text is the same in both trees, taken by shard, give 11,584 s. For all the files the same two readings give 11,904 s and 12,697 s. So the files both runs hold take 6 to 12 percent less than in run 52478716764, and every one of these readings is above the 10,390 s that the slowest runner seen asks for.
+
+### How slow a runner may be
+
+Two files run at once on 3 cores, 1.97 over a whole shard, so a shard ends about 3,480 s of files in its 30 minutes and four shards 13,920 s. A job also spends 37 to 49 s outside the step that runs its files, 16 to 21 s of it the install.
+
+| Shard of run 53175482826 | The step that runs the files | The rest of the job | The job passes 30 minutes where its files take |
+|---|---|---|---|
+| 1 | 1,389 s | 37 s | 1.27 times as long |
+| 2 | 1,629 s | 41 s | 1.08 times as long |
+| 3 | 1,629 s | 49 s | 1.07 times as long |
+| 4 | 1,458 s | 44 s | 1.20 times as long |
+
+The deal balances the shards by times of earlier runs, and here it gave each 2,964 to 2,976 s, which ran 2,729 to 3,211 s. Dealt evenly by this run's own times, each shard holds 3,003 s, ends in about 26 minutes and passes its limit on a runner 1.15 times as slow as this run's together. Against run 52478716764 the room of such a deal is 1.10 to 1.17, which is 13,920 s over the 12,697 s to 11,904 s of the readings above. The cancelled attempts of run 52954191084 ran at 1.06, 1.15, 1.16 and 1.34 of that run's times. So by each reading a shard dealt evenly ends on the first of those runners and is cancelled on the last, and the readings do not agree on the two between. For the last one the files of the whole tree would have to sum to 10,390 s, 1,500 to 2,300 s less than they do by the same readings.

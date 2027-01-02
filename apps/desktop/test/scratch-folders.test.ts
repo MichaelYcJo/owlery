@@ -13,6 +13,7 @@ import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MachineProcess, ProcessesRead } from "../src/daemon/gate-leftovers";
 import { ScratchFolders, type ScratchOptions } from "../src/daemon/scratch-folders";
+import { REFUSED, psStandsIn } from "./ps-stand-in";
 import { removeFolder } from "./remove-folder";
 
 const cleanups: (() => void)[] = [];
@@ -102,6 +103,15 @@ describe("a look for the scratch folders an earlier daemon left", () => {
     answer = running("/sbin/launchd");
     await made.look();
     expect(readdirSync(join(runDir, "scratch"))).toEqual([]);
+  });
+
+  it("removes nothing and says why where macOS refuses to start `/bin/ps` (S2 of #402)", async () => {
+    const runDir = folder();
+    const kept = left(runDir, "1-aB3dE6");
+    psStandsIn(cleanups, () => REFUSED);
+    const { made, lines } = folders(runDir, { readProcesses: undefined });
+    await made.look();
+    expect([existsSync(kept), lines]).toEqual([true, [`the scratch folders an earlier daemon left in ${join(runDir, "scratch")} were not removed, since the processes were not read: \`/bin/ps\` did not start, since macOS refuses it, as it does inside a sandbox: spawn EPERM`]]);
   });
 
   it("touches no folder a session of this daemon was given, one given while the processes are read among them, and reads no process where it finds no other (L4 of #1258)", async () => {

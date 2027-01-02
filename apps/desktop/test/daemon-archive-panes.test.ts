@@ -2,22 +2,24 @@
 // The archive that removes a work item's folder and its restore, where a
 // case reads a pane (`src/daemon/daemon-archive.ts`): the restore whose setup
 // pane runs and ends, a refused archive that leaves the work item's pane
-// running, two restores at once that start one setup pane, and the block a
-// restore's setup pane is started with or without. Each case reads a pane's
+// running, two restores at once that start one setup pane, the pane that runs
+// on while an archive waits for what Owlery does in the worktree, and the
+// block a restore's setup pane is started with or without. Each case reads a pane's
 // output, its exit, its start or that it still runs, so it needs this layer;
 // the cases of the archive with no pane stand in `daemon-archive.test.ts`,
 // and the refusals the archive and the restore decide from what they read
 // (`src/daemon/archive-delete.ts`) are called in `archive-delete.test.ts`.
 // Every daemon runs on the fake adapter, on a temporary repository it is
 // sent over its WebSocket, and no case starts an agent.
-import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ARCHIVE_CHANGED } from "../src/daemon/archive-delete";
 import { readSetup } from "../src/daemon/worktree-setup";
 import { noBlockSaid } from "../src/daemon/worktree-ports";
 import { git } from "./repositories";
-import { FIRST_BLOCK, PORTS_FREE, SECOND_BLOCK, approveSetup, client, daemon, logged } from "./daemon-run";
-import { silent, withWorkItem } from "./daemon-work-items-cases";
+import { FIRST_BLOCK, PORTS_FREE, SECOND_BLOCK, approveSetup, client, daemon, logged, sentBehind } from "./daemon-run";
+import { deaf, heldHook, paneSaid, panesOf, silent, withWorkItem } from "./daemon-work-items-cases";
 import { PRINTS_PORTS, answerTo, archivePlanOf, filesOf, gitSays, repositoryPrintingPorts, repositoryWithSetup, restorePlanOf, runningOf, setupCommandFor, withPorts, withWork } from "./daemon-archive-cases";
 
 describe("the archive that removes a work item's folder and its restore", () => {
@@ -89,6 +91,44 @@ describe("the archive that removes a work item's folder and its restore", () => 
     const ended = await c.message("inbox", (m) => m.workItems.some((w) => w.id === workItem.id && w.setup?.paneId === paneId && w.setup.state !== "running"));
     expect(ended.workItems.find((w) => w.id === workItem.id)?.setup).toMatchObject({ state: "succeeded" });
     expect(readFileSync(join(workItem.worktree, "setup-runs.txt"), "utf8")).toBe("ran\n");
+  });
+});
+
+describe("the archive that removes the folder, while Owlery works there", () => {
+  it("lets a pane run on while the archive waits for the person's push under way, and refuses the archive where a file came to stand there meanwhile (#2198, round 5 finding 1)", async () => {
+    const made = repositoryWithSetup();
+    const { daemon: d, c, url, workItem, session } = await withWorkItem(made);
+    git(made.repo, "init", "--quiet", "--bare", join(made.base, "remote.git"));
+    git(made.repo, "remote", "add", "origin", join(made.base, "remote.git"));
+    const hook = heldHook(made, "pre-push");
+    c.send({ type: "pushWorkItem", requestId: 1, workItemId: workItem.id });
+    await hook.reached();
+    const { stamp } = await archivePlanOf(c, workItem.id);
+    expect(await sentBehind(d, c, workItem.worktree, { type: "archiveWorkItem", requestId: 2, id: workItem.id, running: { panes: [session.id], headless: [] }, removeFolder: { stamp, keep: [] } })).toBe("waits");
+    expect(await panesOf(url)).toEqual([[session.id, true]]);
+    writeFileSync(join(workItem.worktree, "meanwhile.txt"), "written while the archive waited\n");
+    hook.ends(0);
+    expect(await c.message("error", (m) => m.requestId === 2)).toEqual({ type: "error", requestId: 2, message: ARCHIVE_CHANGED });
+    expect([await panesOf(url), existsSync(workItem.worktree)]).toEqual([[[session.id, true]], true]);
+  });
+
+  it("waits, once the archive ended the sessions, for what began in the worktree while they ended, and removes nothing where that wrote a file the person did not read of (#2198 S9)", async () => {
+    const { daemon: d, c, url, workItem, session } = await withWorkItem(repositoryWithSetup(), { endWaitMs: 60_000, commandFor: deaf });
+    await paneSaid(c, session.id, "deaf");
+    const { stamp } = await archivePlanOf(c, workItem.id);
+    c.send({ type: "archiveWorkItem", requestId: 1, id: workItem.id, running: { panes: [session.id], headless: [] }, removeFolder: { stamp, keep: [] } });
+    await paneSaid(c, session.id, "hung up");
+    // The work of a chain's stage that ends as its session does: it takes the turn while the pane still ends.
+    let ends = (): void => {};
+    void d["parts"].word.inWorktree(workItem.worktree, async () => {
+      await new Promise<void>((resolve) => { ends = resolve; });
+      writeFileSync(join(workItem.worktree, "written-as-it-ended.txt"), "late\n");
+    });
+    expect(await sentBehind(d, c, workItem.worktree, { type: "input", requestId: 1, id: session.id, data: "go\ngo\n" })).toBe("waits");
+    expect([await panesOf(url), existsSync(workItem.worktree)]).toEqual([[[session.id, false]], true]);
+    ends();
+    expect(await c.message("error", (m) => m.requestId === 1)).toEqual({ type: "error", requestId: 1, message: ARCHIVE_CHANGED });
+    expect(existsSync(join(workItem.worktree, "written-as-it-ended.txt"))).toBe(true);
   });
 });
 

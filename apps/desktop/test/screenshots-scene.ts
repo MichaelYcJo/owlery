@@ -84,6 +84,8 @@ export const MERGE_LEFT_PULL_REQUEST_ADDRESS = "https://github.com/owner/project
 export const WAITS = "Chart the export's totals";
 export const WAITS_RECORDS = "1795396370-chart-the-exports-totals";
 export const WAITED_ISSUES = [51, 52] as const;
+/** The question its frame asked and the person answered, which its path shows with the answer (./screenshots-path.ts). */
+export const WAITS_ASKED = { asks: "Bars or a line for the totals?", answer: "Bars" };
 /**
  * The work items of the run, which are invented examples, each with the kind
  * of its pane, the events its pane's hook is fed, as the hook's own input,

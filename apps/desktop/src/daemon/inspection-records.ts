@@ -6,7 +6,8 @@
 // for its run's section, and reads the blocks both files hold. The pull
 // request check reads the same files in Python
 // (`pr-check/skills/code-review/scripts/chain_check.py#broad_gate` and
-// `#inspection`), and `record-blocks.ts` holds the grammar the two share.
+// `#inspection`), and `record-blocks.ts` holds the grammar the two share. An
+// inspection is read run by run, through `inspection-runs.ts`.
 //
 // An inspector writes the lines of a verdict block it can judge: `target:`,
 // a `confirms:` line for each finding of the last round record whose close
@@ -29,7 +30,9 @@
 // no capital and no full stop, as a `ChainStop`'s is.
 import { join } from "node:path";
 import { RAN_IN_WORKTREE, namesNothing } from "./gate-where";
-import { BUILDERS_JOIN, RUN_BLOCK, VERDICT_BLOCK, assemble, builders, field, read, type Block, type Notice } from "./record-blocks";
+import { commentsEnded, readRuns, runHeadings } from "./inspection-runs";
+import { gfmLines } from "./markdown-walk";
+import { BUILDERS_JOIN, RUN_BLOCK, assemble, builders, field, read, type Block, type Notice } from "./record-blocks";
 
 /** The file of a work item's directory that holds the recorded runs of the checks of its inspector module, the broad gate's among them: each run Owlery writes passed, and a run the plugin's gate wrote may have failed (`Run.failedAtBase`). */
 export const GATE_FILE = join("trail", "gate.md");
@@ -181,9 +184,9 @@ export function newestRunOf(runs: readonly Run[], check: string | null): Run | u
   return runs.findLast((run) => run.check === check);
 }
 
-/** Reads an inspection's text. */
+/** Reads an inspection's text, run by run (`inspection-runs.ts`). */
 export function readInspection(text: string): InspectionFile {
-  const got = read(text, [VERDICT_BLOCK]);
+  const got = readRuns(text);
   return { verdicts: got.blocks.map(verdictOf), refusals: got.refusals.map(({ line, why }) => ({ line, why })), notices: got.notices };
 }
 
@@ -229,7 +232,7 @@ export function gateText(before: string | null, workItem: string, run: { head: s
     if (forged !== undefined) throw new Error(`the notes the broad gate's command left hold a run block, line ${String(forged.line)}, and Owlery alone writes a run`);
   }
   const text = `${above(before ?? `# Broad gate: ${workItem}\n`)}${earlier === null ? "" : above(earlier)}${noted === "" ? "" : above(noted)}${left === null ? "" : above(left)}${above(where)}${assemble([["run:", `${run.head} against ${run.base}`], ...(run.check == null ? [] : [["check:", run.check] as const])], [RUN_BLOCK])}`;
-  // Below a line that leaves the reader unsure, the run's own fences are refused, and a run nobody reads is not written.
+  // The lines above the run can leave a block in a comment or in a fence that may quote it, and a record the reader refuses is not written.
   const unread = refusedAt(readGate(text).refusals, `the run appended to ${GATE_FILE} would not be read`);
   if (unread !== null) throw new Error(unread);
   return text;
@@ -271,9 +274,12 @@ export function runHeading(run: number): string {
   return `## Run ${String(run)}`;
 }
 
-/** The one verdict block of a run's section, which holds none of the six lines Owlery writes: the daemon in its own chain, and the chain command in a pane. It throws, saying which, where the reader refuses a line, and where the section holds no such block, two, or one with a line Owlery writes. */
+/** The one verdict block of a run's section, which holds none of the six lines Owlery writes: the daemon in its own chain, and the chain command in a pane. It throws, saying which, where a second line of the section is a run's heading, at which the inspection would be cut, where the reader refuses a line, and where the section holds no such block, two, or one with a line Owlery writes. */
 function inspectorsBlock(section: string): Block {
-  const got = read(section, [VERDICT_BLOCK]);
+  const lines = gfmLines(section);
+  const cut = runHeadings(lines).find((index) => index > 0);
+  if (cut !== undefined) throw new Error(`its section holds a second heading of a run, \`${lines[cut] ?? ""}\` at line ${String(cut + 1)}, and Owlery begins another run's section at each such line, in a quotation too: write something before it on its line, such as \`>\``);
+  const got = readRuns(section);
   const refused = refusedAt(got.refusals, "its section holds a line Owlery cannot read");
   if (refused !== null) throw new Error(refused);
   const [block] = got.blocks;
@@ -285,9 +291,12 @@ function inspectorsBlock(section: string): Block {
 
 /**
  * The run's section an inspector's answer holds: the answer from its first line
- * that opens with `## Run ` to its end, unchanged. It throws, saying which,
+ * that opens with `## Run ` to its end, unchanged but that each comment it
+ * leaves open is ended on its own line (`inspection-runs.ts#commentsEnded`),
+ * since a comment left open would hold the runs below it. It throws, saying which,
  * where the answer holds no such line, where that heading is not this run's,
- * where the reader refuses a line of the section, where the section holds no
+ * where the section holds a second heading of a run, where the reader refuses
+ * a line of the section, where the section holds no
  * verdict block or more than one, where the block's `target:` line is not
  * the one the prompt gave, where the block holds a line the daemon
  * writes, where a `confirms:` line names no finding of `confirmable`, the
@@ -307,7 +316,7 @@ export function sectionOf(answer: string, given: { run: number; target: string; 
   if (at === -1) throw new Error(`its answer holds no section of the inspection: no line of it reads \`${heading}\``);
   const headed = (lines[at] ?? "").replace(/\r$/u, "");
   if (headed !== heading) throw new Error(`its section is headed \`${headed}\`, and the run was given \`${heading}\``);
-  const section = lines.slice(at).join("\n");
+  const section = commentsEnded(lines.slice(at).join("\n"));
   const block = inspectorsBlock(section);
   const target = field(block, "target:")?.value ?? "";
   if (target !== given.target) throw new Error(`its verdict's target line reads \`${target}\`, and the run was given \`${given.target}\``);
@@ -333,7 +342,8 @@ function lineStart(text: string, line: number): number {
 /**
  * The text of a work item's `inspection.md` with one run's section more: the
  * heading `# Inspection: <work item>` where no inspection stands, then what
- * stands, unchanged, and below it the section, changed in its verdict block
+ * stands, unchanged but that a comment left open below its last verdict is
+ * ended on its own line, and below it the section, changed in its verdict block
  * alone, where the daemon's six lines stand before the closing fence.
  * `before` is the file as it stands, or null, and `section` is what
  * `sectionOf` gave. It throws, saying which, where the reader refuses a line
@@ -354,7 +364,7 @@ export function inspectionText(before: string | null, workItem: string, section:
   const lines = [`built-by: ${parties.builtBy.join(BUILDERS_JOIN)}`, `inspected-by: ${parties.inspectedBy}`, `model: ${parties.model}`, `rules: owlery ${parties.version}`, `workflow: ${parties.workflow}`, `inspector: ${parties.inspector}`];
   const closer = lineStart(section, block.end);
   const ended = `${section}${/[\r\n]$/u.test(section) ? "" : "\n"}`;
-  const text = `${above(before ?? `# Inspection: ${workItem}\n`)}${ended.slice(0, closer)}${lines.map((line) => `${line}\n`).join("")}${ended.slice(closer)}`;
+  const text = `${above(commentsEnded(before ?? `# Inspection: ${workItem}\n`))}${ended.slice(0, closer)}${lines.map((line) => `${line}\n`).join("")}${ended.slice(closer)}`;
   const got = readInspection(text);
   const unread = refusedAt(got.refusals, `the section appended to ${INSPECTION_FILE} would not be read`);
   if (unread !== null) throw new Error(unread);

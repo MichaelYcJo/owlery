@@ -16,8 +16,11 @@ export const LINE_AGAIN_MS = 10_000;
 /** How long a run waits before it binds again where a port was held and nothing answered on it, in milliseconds. */
 export const RETRY_MS = 20;
 
+/** How long a run asks again about a held port it cannot connect to before it takes its holder for a suspended run, in milliseconds. It is four times the 30 s for which macOS keeps the port of a closed connection, so a shortage of ports has the time to pass, and an error that stays holds a run up no longer. A run waits as long in all where the system is too short to bind a port (`isShort`). */
+export const UNASKED_MS = 120_000;
+
 /** @typedef {{ pid: number; folder: string; words: string[] }} Holder */
-/** @typedef {Holder & { is: "suite-turn"; since: number; turn?: number }} HolderLine a holder's line, with the port of the turn it waits for where the port is a place of the line */
+/** @typedef {Holder & { is: "suite-turn"; since: number; turn?: number; asked?: number; spare?: number[] }} HolderLine a holder's line, with the port of the turn it waits for and how many slots it asks where the port is a place of the line, and with the slots it does not need where the port is the turn's (`suite-spare.mjs`) */
 
 /** The holder's line `text` holds, or null where it is no line of a run of this suite. */
 function holderOf(/** @type {string} */ text) {
@@ -84,9 +87,34 @@ export function bind(/** @type {import("node:net").Server} */ server, /** @type 
   );
 }
 
+/** Whether the error `code` of a bind says that the whole system is short of memory or open files, which passes and says nothing about the port. */
+export function isShort(/** @type {string} */ code) {
+  return ["ENOBUFS", "ENOMEM", "ENFILE"].includes(code);
+}
+
+/**
+ * Whether a program listens on `port`, where the port cannot be asked: a bind
+ * through `listen` needs no connection. A port nobody holds is let go again
+ * before the answer.
+ */
+export async function isHeld(/** @type {number} */ port, /** @type {(server: import("node:net").Server, port: number) => void} */ listen) {
+  const server = createServer((socket) => socket.destroy());
+  if ((await bind(server, port, listen)) !== null) return true;
+  await new Promise((done) => server.close(done));
+  return false;
+}
+
 /** @typedef {{ kind: "holder"; line: HolderLine; closed: Promise<void>; socket: import("node:net").Socket }} Held */
 /** @typedef {{ kind: "silent"; late: Promise<void>; socket: import("node:net").Socket }} Silent */
-/** @typedef {Held | Silent | { kind: "foreign" } | { kind: "gone" }} Answer */
+/** @typedef {Held | Silent | { kind: "foreign" } | { kind: "gone"; refused: boolean } | { kind: "unasked"; code: string }} Answer */
+
+/** The errors of a connection that say nobody listens on the port, or that whoever did is ending. */
+const ABSENT = ["ECONNREFUSED", "ECONNRESET"];
+
+/** Opens a connection to `port` of the loopback address, the one connect of every question. */
+export function connectTo(/** @type {number} */ port) {
+  return createConnection({ port, host: "127.0.0.1" });
+}
 
 /**
  * Asks whoever holds `port` for its line: a run of this suite, with a
@@ -95,14 +123,20 @@ export function bind(/** @type {import("node:net").Server} */ server, /** @type 
  * the time `deadline` has passed, which is no run of this suite; one that
  * took the connection and has given no line by `deadline`, a suspended run
  * among them, with a promise that settles once it gives one on the same
- * connection or the connection closes; or nobody, where the connection closed with no line before then, as a holder's
- * that is ending does. The caller closes the connection of the first and the
- * third.
+ * connection or the connection closes; or nobody, where the connection was
+ * refused or closed with no line before then, as a holder's that is ending
+ * does, with whether it was refused, which alone says that nobody listens
+ * there now. Where the connection fails with another error, as where the system has
+ * no port left to connect from, the answer is "unasked" with the error's code
+ * and says nothing about who holds the port. The caller closes the connection
+ * of the first and the third. `connect` opens the connection, and a case gives
+ * one that fails.
  */
-export function ask(/** @type {number} */ port, /** @type {number} */ deadline) {
+export function ask(/** @type {number} */ port, /** @type {number} */ deadline, /** @type {(port: number) => import("node:net").Socket} */ connect = connectTo) {
   return new Promise(
     /** @param {(answer: Answer) => void} give */ (give) => {
-      const socket = createConnection({ port, host: "127.0.0.1" });
+      const socket = connect(port);
+      let failed = /** @type {string | null} */ (null);
       let text = "";
       let ended = false;
       /** @type {() => void} */
@@ -125,7 +159,7 @@ export function ask(/** @type {number} */ port, /** @type {number} */ deadline) 
         Math.max(0, deadline - Date.now()),
       );
       socket.setEncoding("utf8");
-      socket.on("error", () => {});
+      socket.on("error", (/** @type {NodeJS.ErrnoException} */ error) => (failed = error.code ?? error.message));
       socket.on("data", (/** @type {string} */ chunk) => {
         if (ended) return;
         text += chunk;
@@ -139,11 +173,42 @@ export function ask(/** @type {number} */ port, /** @type {number} */ deadline) 
       });
       socket.on("close", () => {
         close();
+        if (failed !== null && !ABSENT.includes(failed)) {
+          end({ kind: "unasked", code: failed });
+          return;
+        }
         // A refused connection can close before the timer runs, so the time is read here as well.
-        end(Date.now() >= deadline ? { kind: "foreign" } : { kind: "gone" });
+        end(Date.now() >= deadline ? { kind: "foreign" } : { kind: "gone", refused: failed === "ECONNREFUSED" });
       });
     },
   );
+}
+
+/**
+ * How long a run has tried each port with no answer, for a wait that is to
+ * end. `since` gives when the tries of a port began, and counts one more. A
+ * break of more than `breakMs` since the last one, in which the run waited for
+ * another run or was suspended itself, begins them anew: a time in which
+ * nobody asked says nothing about the port. `tried` says that a try ended just
+ * now, where its question took time, and `end` forgets the port.
+ */
+export function triesOf(/** @type {number} */ breakMs) {
+  /** @type {Map<number, { since: number; last: number }>} */
+  const times = new Map();
+  return {
+    since: (/** @type {number} */ port) => {
+      const now = Date.now();
+      const time = times.get(port);
+      const since = time === undefined || now - time.last > breakMs ? now : time.since;
+      times.set(port, { since, last: now });
+      return since;
+    },
+    tried: (/** @type {number} */ port) => {
+      const time = times.get(port);
+      if (time !== undefined) time.last = Date.now();
+    },
+    end: (/** @type {number} */ port) => void times.delete(port),
+  };
 }
 
 /** Settles once `woken` does or `ms` milliseconds have passed, and leaves no timer behind. */
@@ -160,19 +225,24 @@ export async function within(/** @type {Promise<void>} */ woken, /** @type {numb
  * asked again and gives no line within `lineAgainMs`, as a suspended run does.
  * It is asked every `readAgainMs`, each time on a connection of its own, and
  * the one of `held` stays, on which a port let go between two questions is
- * heard at once. The caller closes that connection, which ends the watch as a
- * port let go does, and the connection of a silent answer.
+ * heard at once. The first question comes after `firstMs`. A question that
+ * cannot be asked changes nothing, since the connection of `held` stands. The
+ * caller closes that connection, which ends the watch as a port let go does,
+ * and the connection of a silent answer. `asks` asks the port, and is `ask`
+ * where none is given. `heard` is handed the line of each answer while the
+ * holder stands.
  */
-export async function watch(/** @type {number} */ port, /** @type {Held} */ held, /** @type {number} */ readAgainMs, /** @type {number} */ lineAgainMs) {
+export async function watch(/** @type {number} */ port, /** @type {Held} */ held, /** @type {number} */ readAgainMs, /** @type {number} */ lineAgainMs, firstMs = readAgainMs, /** @type {(port: number, deadline: number) => Promise<Answer>} */ asks = ask, /** @type {(line: HolderLine) => void} */ heard = () => {}) {
   let free = false;
   held.closed.then(() => (free = true));
-  for (;;) {
-    await within(held.closed, readAgainMs);
+  for (let ms = firstMs; ; ms = readAgainMs) {
+    await within(held.closed, ms);
     if (free) return null;
-    const again = await ask(port, Date.now() + lineAgainMs);
+    const again = await asks(port, Date.now() + lineAgainMs);
     if (again.kind === "silent" && !free) return again;
     if ("socket" in again) again.socket.destroy();
     if (free) return null;
+    if (again.kind === "holder") heard(again.line);
   }
 }
 

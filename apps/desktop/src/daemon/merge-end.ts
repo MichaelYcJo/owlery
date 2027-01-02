@@ -136,6 +136,12 @@ export class MergeCalls {
     return url === undefined ? null : (this.calls.get(url)?.unread ?? null);
   }
 
+  /** Whether GitHub may have merged the pull request, or may merge it yet, on a call of Owlery's: no read has said what became of the call, or GitHub took it and no read found it let go. */
+  mayMerge(url: string): boolean {
+    const call = this.calls.get(url);
+    return call !== undefined && (call.unread !== null || (call.took && call.letGo !== true));
+  }
+
   /** Whether GitHub took a merge of the pull request at the head and the checks `asks` names (`asksAt`). */
   took(url: string, asks: string): boolean {
     const call = this.calls.get(url);

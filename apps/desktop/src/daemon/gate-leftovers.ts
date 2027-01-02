@@ -13,11 +13,11 @@
 // a pane, and ends the processes that are shown to come from a run that has
 // ended (docs/architecture.md, "Code runs the order, the orchestrator
 // judges").
-import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { listed } from "./chain/says";
 import { GATE_FOLDER_PREFIX, HEAVY_FOLDER_PREFIX, runEnded } from "./gate-folder";
+import { PS_LATE, type PsFailure, runPs } from "./process-list";
 import { type RunState, runState, runningMakers } from "./run-makers";
 
 /** The arguments `/bin/ps` reads every process of the machine with: on each line the id, the parent's id, the group, the state, the age, the CPU time, the share of a core used and the start, and the whole command line last. */
@@ -26,14 +26,8 @@ export const PROCESSES_ARGS: readonly string[] = ["-axww", "-o", "pid=,ppid=,pgi
 /** The arguments `/bin/ps` reads the environments with: on each line the id, the start, and the whole command line followed by the environment, where the system shows one. macOS shows none for its own programs, such as `/bin/sh`, where System Integrity Protection is on, and shows theirs where it is off, as on GitHub's runner. */
 export const ENVIRONMENTS_ARGS: readonly string[] = ["-axwwE", "-o", "pid=,lstart=,command="];
 
-/** How long the reading may run before it is ended. */
-const READ_LIMIT_MS = 10_000;
-
 /** How often one reading runs `/bin/ps` again where a signal ended it: once for each signal a chain command can meet and go on, which are the first one that ends it and the two hang-ups of a terminal that closes (`chain-command-signals.ts#signalEnds`). */
 const RUNS_AGAIN = 3;
-
-/** How many bytes of the reading are read: far more than the processes of a machine print, so the bound ends no reading but a broken one. */
-const READ_BYTES = 64 * 1024 * 1024;
 
 /** How many leftovers a paragraph or a clause names one by one: the count of the rest follows them. */
 export const LEFTOVERS_NAMED = 10;
@@ -145,17 +139,19 @@ function plain(text: string): string {
 }
 
 /**
- * What a run of `/bin/ps` gave, from what `execFile` handed its callback:
- * the processes it printed, or why they were not read: it did not start, it
- * exited with another code, a signal ended it, it printed more than the
- * bound, or it printed no line that reads as a process.
+ * What a run of `/bin/ps` gave (`process-list.ts#runPs`): the processes it
+ * printed, or why they were not read: it did not start, it exited with
+ * another code, a signal ended it, it passed its limit, it printed more than
+ * the bound, or it printed no line that reads as a process.
  */
-export function processesRead(error: (Error & { code?: unknown; signal?: unknown }) | null, stdout: string): ProcessesRead {
+export function processesRead(error: PsFailure | null, stdout: string): ProcessesRead {
   if (error !== null) {
     if (typeof error.code === "number") return { unread: `\`/bin/ps\` exited with code ${String(error.code)}` };
     if (typeof error.signal === "string" && error.signal !== "") return { unread: `the signal ${error.signal} ended \`/bin/ps\`` };
     if (error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return { unread: "`/bin/ps` printed more than Owlery reads" };
-    return { unread: `\`/bin/ps\` did not start: ${plain(error.message).replace(/\.+$/u, "")}` };
+    if (error.code === PS_LATE) return { unread: error.message };
+    const refused = error.code === "EPERM" ? ", since macOS refuses it, as it does inside a sandbox" : "";
+    return { unread: `\`/bin/ps\` did not start${refused}: ${plain(error.message).replace(/\.+$/u, "")}` };
   }
   const processes = processesOf(stdout);
   return processes.length === 0 ? { unread: "`/bin/ps` printed no line that reads as a process" } : { processes };
@@ -168,21 +164,18 @@ export function readerEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 /**
  * Runs `/bin/ps` and gives what it printed, with the processes that text
- * holds or why it was not read (`processesRead`). Where a signal ended it
- * that this reading's own limit did not send, it runs again, up to
+ * holds or why it was not read (`processesRead`). Where a signal ended it,
+ * which its own limit does not count as, it runs again, up to
  * `RUNS_AGAIN` times (`again`), and what the last run gives stands. An interrupt typed at a terminal and the
  * hang-up of one that closes go to the whole process group, so they end
  * `/bin/ps` beside a pane's chain command, which catches the signal and
  * goes on to end what its run left (`chain-command-run-end.ts`). A group of its own would leave a moment in which `/bin/ps` still
  * stands in the terminal's.
  */
-function ps(args: readonly string[], again = RUNS_AGAIN): Promise<{ read: ProcessesRead; text: string; error: Error | null }> {
-  return new Promise((resolve) => {
-    execFile("/bin/ps", args, { encoding: "utf8", timeout: READ_LIMIT_MS, maxBuffer: READ_BYTES, env: readerEnvironment(process.env) }, (error, stdout) => {
-      if (again > 0 && typeof error?.signal === "string" && error.killed !== true) resolve(ps(args, again - 1));
-      else resolve({ read: processesRead(error, stdout), text: stdout, error });
-    });
-  });
+async function ps(args: readonly string[], again = RUNS_AGAIN): Promise<{ read: ProcessesRead; text: string; error: Error | null }> {
+  const { error, printed } = await runPs(args, { env: readerEnvironment(process.env) });
+  if (again > 0 && typeof error?.signal === "string") return ps(args, again - 1);
+  return { read: processesRead(error, printed), text: printed, error };
 }
 
 /**
@@ -381,7 +374,8 @@ export function sendingSays(processes: readonly Leftover[], whose: "the run" | "
 
 /**
  * The paragraph of `trail/gate.md` that names what a run left, one line
- * long, which no reader of the record reads as a line of its own: for the
+ * long, which the reader of the record's lines knows and takes nothing from
+ * (`gate-lines.ts`): for the
  * run whose block stands below it (`run` "below"), or for the earlier run
  * whose sentence stands above it, the first run of a gate that failed under
  * load and ran again (`run` "earlier"). For a run that a signal to a pane's

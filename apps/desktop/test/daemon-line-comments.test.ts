@@ -36,9 +36,10 @@ import { writeAlone } from "./chain-command-run";
 import { COMMENTS_CALL, PULL_REQUEST_URL, client, heldGit, stageWorld, standing } from "./chain-run";
 import { type Cleanups, DIRECTORY, NAME, TODAY, TRAILER, commitAll, commitsAfterMain, head, status, write } from "./chain-work-item";
 import { BUNDLE } from "./daemon-role-sessions-cases";
+import { sentBehind } from "./daemon-run";
 import { branchOf, git } from "./repositories";
 import { REFUSES, signsThrough } from "./signing-program";
-import { until } from "./waits";
+import { pause, until } from "./waits";
 import { world } from "./worlds";
 
 const cleanups: Cleanups = [];
@@ -212,6 +213,24 @@ describe("the pending line comments over the daemon's socket", () => {
     expect(await commentsOf(c, { type: "editLineComment", workItemId: a.id, commentId: 1, text: "Other." })).toBe(notPendingSays(1));
     expect(await commentsOf(other, { type: "readLineComments", workItemId: a.id })).toEqual([]);
     expect(changed()).toBe(5);
+  });
+
+  it("commits a batch sent while the branch is being renamed on the branch of the new name, once the rename has ended (#2198 S7)", async () => {
+    const { c, d, made, workItems } = await standing(cleanups, ["Cleared work"], { world: clearedWork });
+    const a = workItems[0]!;
+    withRecords(a.worktree, branchOf(a));
+    await add(c, a.id, "feature.txt", 1, 1, "End the greeting with a full stop.");
+    const stood = git(a.worktree, "log", "-1", "--format=%s").trim();
+    const held = heldGit(cleanups, made.base, '[ "$1" = branch ] && [ "$2" = -m ]');
+    c.send({ type: "renameWorkItem", requestId: 1, id: a.id, title: "Renamed meanwhile", branch: true });
+    await until(() => (held.waiting() || c.messages.some((m) => m.type === "error" && m.requestId === 1) ? true : undefined), "the rename's git, held", { read: () => c.messages.findLast((m) => m.type === "error") });
+    expect(await sentBehind(d, c, a.worktree, { type: "sendLineComments", requestId: 2, workItemId: a.id })).toBe("waits");
+    // A wait that measures time on purpose: a batch that waited for no rename is committed within it.
+    await pause(500, "a batch committed beside the rename");
+    expect([c.messages.some((m) => "requestId" in m && m.requestId === 2), git(a.worktree, "log", "-1", "--format=%s").trim()]).toEqual([false, stood]);
+    held.release();
+    expect(await c.until(() => c.messages.find((m) => "requestId" in m && m.requestId === 2))).toMatchObject({ type: "lineCommentsSent", batch: 1 });
+    expect(git(made.repo, "show", `owlery/renamed-meanwhile:${RECORD}`)).toContain("End the greeting with a full stop.");
   });
 
   it("sends three comments on two files as one batch: one commit of the record alone with the send's subject and trailer, the pending list empty, the daemon's chain started, one crafter given the three in one prompt, and the record of the pass's closes committed (acceptance rows 6 and 14)", async () => {

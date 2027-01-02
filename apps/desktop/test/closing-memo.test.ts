@@ -6,7 +6,7 @@
 // settle to keep the work item's directory.
 import { describe, expect, it } from "vitest";
 import { memoKeeps, readClosingMemo, withMemoRowClosed } from "../src/daemon/closing-memo";
-import { COMMENT_LINE, UNCLOSED, UNSURE } from "../src/daemon/record-blocks";
+import { MISPLACED, NO_CLOSER, inCommentSays } from "../src/daemon/record-lines";
 
 const F = "```";
 /** An `aicd` block of those lines. */
@@ -79,23 +79,22 @@ describe("the reader of a closing memo", () => {
     expect(readClosingMemo(memo(...NONE, ...CLOSED))).toEqual({ is: "unread", problems: [{ line: 3, why: "the memo holds a row block, so this `unverified: none` block is not read: a memo holds its rows or says it holds none" }] });
     expect(readClosingMemo(memo(...NONE, ...NONE))).toEqual({ is: "unread", problems: [{ line: 7, why: "a block above reads `unverified: none` too: a memo holds one, so this block is not read" }] });
     // The problems stand in line order, a refusal of the memo's own reader above one of the block reader's among them.
-    expect(readClosingMemo(memo(...NONE, ...NONE, "", "<!-- a note -->"))).toEqual({
+    expect(readClosingMemo(memo(...NONE, ...NONE, "", "<!--", ...OPEN, "-->"))).toEqual({
       is: "unread",
       problems: [
         { line: 7, why: "a block above reads `unverified: none` too: a memo holds one, so this block is not read" },
-        { line: 12, why: COMMENT_LINE },
+        { line: 13, why: inCommentSays(12) },
       ],
     });
   });
 
-  it("keeps its directory where the block reader refuses a line or names one as not read: a fence it cannot place, in a list item or under an HTML heading, a fence that never closes, an HTML comment and a fence like a block, beside a row that reads (A3)", () => {
+  it("keeps its directory where the block reader refuses a block for where it stands, in a list item, inside a comment or with no closing line, or names a fence like a block as not read, beside a row that reads (A3)", () => {
     const like = `not read: \`${F}aicd row\` opens a fence like an \`aicd\` block and is not one, so its lines are no fields; an \`aicd\` block opens with three backticks and \`aicd\` or \`iadd\` alone on the line`;
     // The closed row stands at lines 3 to 9 and a blank line at 10, so the lines of each shape open at line 11.
     const shapes: [string, string[], [number, string][]][] = [
-      ["a fence in a list item", ["- A row:", `  ${F}aicd`, "  unverified: 3", `  ${F}`], [[12, UNSURE], [14, UNSURE]]],
-      ["a fence under an HTML heading", ["<h2>Not verified</h2>", "", ...OPEN], [[13, UNSURE], [18, UNSURE]]],
-      ["a fence that never closes", [`${F}aicd`, "unverified: 3"], [[11, UNCLOSED]]],
-      ["an HTML comment", ["<!-- a row -->"], [[11, COMMENT_LINE]]],
+      ["a block in a list item", ["- A row:", `  ${F}aicd`, "  unverified: 3", `  ${F}`], [[12, MISPLACED]]],
+      ["a block inside a comment", ["<!-- a row", ...OPEN, "-->"], [[12, inCommentSays(11)]]],
+      ["a block that never closes", [`${F}aicd`, "unverified: 3"], [[11, NO_CLOSER]]],
       ["a fence like a block", [`${F}aicd row`, "unverified: 3", F], [[11, like]]],
     ];
     for (const [shape, lines, problems] of shapes) {
@@ -103,6 +102,11 @@ describe("the reader of a closing memo", () => {
       expect(reading, shape).toEqual({ is: "unread", problems: problems.map(([line, why]) => ({ line, why })) });
       expect(memoKeeps(reading), shape).toEqual(problems.map(([line, why]) => `gaps.md cannot be read at line ${String(line)}: ${why}`));
     }
+  });
+
+  it("reads each row below a line of HTML, a comment that holds none and a fence in a list, and keeps its directory for the open one alone (S8, S9 of #2104)", () => {
+    const reading = readClosingMemo(memo("<h2>Not verified</h2>", "", "<!-- a note -->", ...CLOSED, "", "- Ran:", `  ${F}`, "  pnpm test", `  ${F}`, "", ...OPEN));
+    expect(memoKeeps(reading)).toEqual([OPEN_SAYS(19)]);
   });
 
   it("reads a memo that holds the table's head of the form before this one as that form, whatever else it holds, and a memo with no block as one with no row, each keeping its directory with why (A4)", () => {

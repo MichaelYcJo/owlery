@@ -299,7 +299,7 @@ export class CreationSubject {
           this.commitCounts.set(stored.item.id, 0);
           if (place.baseBranch !== null) this.aheadCounts.set(stored.item.id, { ahead: 0, behind: 0 });
           const [prefix, workflow, rootless] = await Promise.all([basePrefix(place.worktree, place.baseBranch), workflowOfNew(stored.item.id, place), rootlessAt(place.worktree, place.baseCommit)]);
-          this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, verdict: null, marks: [], cameBack: null, route: null, reviewed: null, rootless, roles: null, skeleton: null, workflow, took: null, buildCommits: 0, buildTaken: false, built: false, framed: false, buildOwed: false, sinceMerge: null, prefix, directory: null });
+          this.branches.set(stored.item.id, { head: place.baseCommit, commits: [], changes: { files: 0, added: 0, removed: 0, list: [] }, inspection: null, verdict: null, marks: [], cameBack: null, route: null, reviewed: null, rootless, roles: null, skeleton: null, workflow, took: null, buildCommits: 0, buildTaken: false, built: false, framed: false, buildOwed: false, buildAfter: [], sinceMerge: null, prefix, directory: null });
         } else {
           // A branch the person picked holds whatever commits it holds, so git is asked, for its inspection too.
           await this.readBranch(stored);
@@ -549,15 +549,19 @@ export class CreationSubject {
    * release branch (`daemon-releases.ts#ReleasesSubject`). It runs in the
    * queue of changes as a creation does, hands the issues over as `handOver`
    * does, each routing with the sentences of the release `given` names, the setup pane of each work item sized as `given` names it, starts
-   * each chain, and gives the request the work items share. It throws the
+   * each chain, and gives the request the work items share. Once its turn has
+   * come it asks `given.starts`, which throws where the repository was removed
+   * meanwhile, since the hand-over would add it to the lists again (#2194). No
+   * removal runs beside it from then on. It throws the
    * sentence of the issue it failed at, and keeps no work item then.
    */
-  async handOverFrom(socket: WebSocket, given: HandOverGiven): Promise<number> {
+  async handOverFrom(socket: WebSocket, given: HandOverGiven & { starts: () => void }): Promise<number> {
     let request: number | null = null;
     let failure: unknown = null;
     await this.queueChange({ folder: given.repo }, async (unread) => {
       try {
         if (unread !== null) throw unread;
+        given.starts();
         const stored = await this.handIssuesOver(socket, given);
         request = stored[0]?.item.request ?? null;
         for (const held of stored) this.startHandedOver(held.item.id);

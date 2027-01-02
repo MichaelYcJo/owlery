@@ -12,6 +12,7 @@
 // daemon that starts again tries at its first read. The module starts no
 // process: how git is asked and run is `signing-git.ts`'s, and what a stop
 // says is its caller's.
+import { ReleaseLeft } from "./release-removal";
 import { waitAfter } from "./word-tries";
 
 /** A git whose command signs what it makes: it gives what git printed, and throws where git made nothing. */
@@ -49,7 +50,8 @@ export class SignatureTries {
    * that signs, and `stopOf` says what a failure of `make` stops the step
    * with. Whatever fails in a `make` that signs counts as a failed try, a
    * push after the signature among them, since the next try asks the signing
-   * program again. A `make` that signs nothing throws what it throws, and
+   * program again, but for a push that was not started since the repository
+   * is being removed (`ReleaseLeft`), which is thrown on. A `make` that signs nothing throws what it throws, and
    * what `signs` throws counts as no try.
    */
   step(id: number, { signs, git }: { signs: () => Promise<boolean>; git: SigningGit }, stopOf: (error: unknown) => SignatureStop): SigningStep {
@@ -65,6 +67,7 @@ export class SignatureTries {
         this.tries.delete(id);
         return made;
       } catch (error) {
+        if (error instanceof ReleaseLeft) throw error;
         const failures = (tried?.failures ?? 0) + 1;
         const stop = stopOf(error);
         this.tries.set(id, { failures, due: this.now() + waitAfter(failures), stop });

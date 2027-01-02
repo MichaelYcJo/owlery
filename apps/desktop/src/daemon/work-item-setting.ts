@@ -12,7 +12,7 @@ import type { RenamePlan } from "./worktrees";
 /** A work item with its repository, as the decisions read it, each member as `repositories.ts#Held` holds it. */
 export interface SetHeld {
   repository: { folder: string; groups: readonly { id: number }[] };
-  item: { branch: string | null; ownsBranch: boolean; worktree: string };
+  item: { branch: string | null; ownsBranch: boolean; worktree: string; archivedAt: number | null };
 }
 
 /** What the decisions answer where the daemon keeps no work item of the id. */
@@ -84,7 +84,7 @@ export function planRenameTaken(message: { id: number; title: unknown }, workIte
 export interface RenameReads<H extends SetHeld> {
   /** The work item of the id, with its repository, or undefined where the daemon keeps none (`repositories.ts#RepositoryStore.workItem`). */
   workItem: (id: number) => H | undefined;
-  /** Whether the work item's chain runs, as the daemon's map of running chains holds it at the rename's turn. */
+  /** Whether the work item's chain runs, as the daemon's map of running chains holds it when the rename is taken. */
   chainRuns: (id: number) => boolean;
 }
 
@@ -99,8 +99,9 @@ export const CHAIN_RUNS_SAYS = "The work item's chain is running, and it finds t
  * these that holds: a title that is no string or a branch choice that is no
  * boolean; a name that is empty once its ends are trimmed; a work item the
  * daemon does not keep; and, only where the branch is renamed or made too,
- * a running chain, which finds the work item's records by the branch's
- * name. A rename of the name alone reads no chain.
+ * an archived work item, as one archived while the rename waited for its
+ * turn, and a running chain, which finds the work item's records by the
+ * branch's name. A rename of the name alone reads neither.
  */
 export function renameTaken<H extends SetHeld>(message: { id: number; title: unknown; branch: unknown }, reads: RenameReads<H>): { refused: string } | { held: H; title: string; asked: PlanAsked | null } {
   if (typeof message.title !== "string" || typeof message.branch !== "boolean") return { refused: "a rename needs the work item's new name, and whether its branch is renamed too" };
@@ -109,6 +110,7 @@ export function renameTaken<H extends SetHeld>(message: { id: number; title: unk
   const held = reads.workItem(message.id);
   if (!held) return { refused: noWorkItemSays(message.id) };
   if (!message.branch) return { held, title, asked: null };
+  if (held.item.archivedAt !== null) return { refused: `Nothing was renamed: work item ${String(message.id)} is archived, restore it first.` };
   // A chain finds the work item's directory by the branch its routing names, at each stage.
   if (reads.chainRuns(message.id)) return { refused: CHAIN_RUNS_SAYS };
   return { held, title, asked: planAsked(held, title) };

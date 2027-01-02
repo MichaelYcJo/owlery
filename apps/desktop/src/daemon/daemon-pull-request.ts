@@ -62,12 +62,12 @@ import type { ReleasesDoes } from "./daemon-releases";
 import type { SharedGitHubDoes } from "./daemon-shared-github";
 import { gateEnvironment, loginPath } from "./gate";
 import { pathAt } from "./git-hooks";
-import { GITHUB_LIMIT_MS, type GitHubCli, NoRemoteNamed, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghCall, ghEnvironment, pushTarget, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
+import { GITHUB_LIMIT_MS, type GitHubCli, PR_POLL_MS, PR_REST_POLL_MS, type Viewed, findOnPath, ghCall, ghEnvironment, pushTarget, repositoryFacts, viewPullRequest, viewPullRequestUpdated } from "./github";
 import type { HoldEnds, MergeHold } from "./release-hold";
 import { PullRequestFind, branchRefs, listOpen, lookedFor } from "./pull-request-find";
 import { askMerge } from "./merge-ask";
 import { PRESS_ASKS, WATCH_ASKS_AGAIN, asksAt, failedLine, mergeBecame, openAfter } from "./merge-end";
-import { Approvals, UnlistedChecks, endedHere, hereReads, sentUncleared, severalOpen, standsStill } from "./merge-holds";
+import { Approvals, UnlistedChecks, endedHere, hereReads, sentUncleared, severalOpen, standsStill, unnamedBase } from "./merge-holds";
 import { readQueue } from "./merge-queue";
 import { readRunUnended, runUnended } from "./head-runs";
 import { readForMerge } from "./merge-reads";
@@ -90,15 +90,11 @@ import type { Held, RepositoryStore } from "./repositories";
 import { branchGone } from "./branch-since-base";
 import { holdsCommit } from "./commit-reads";
 import { type MergeLearnt, WatchWaits, checksRun } from "./watch-waits";
+import type { WorkItemWrites } from "./work-item-writes";
+import { withAttempts } from "./workflow-attempts";
 
 /** The folder the watch's calls of `gh` for a work item run in, which tells `gh` its repository: the work item's worktree, or the repository's folder where the worktree's is gone, as after a person removed it, so its pull request is still read (#1837). */
 const ghFolder = ({ repository, item }: Held): string => (existsSync(item.worktree) ? item.worktree : repository.folder);
-
-/** The chosen base of a merge where git names no remote to tell its name on GitHub by, as `mergeOwed` takes it. Every other failure is thrown on. */
-function unnamedBase(error: unknown): { chosenBase: null; unnamedBase: string } {
-  if (error instanceof NoRemoteNamed) return { chosenBase: null, unnamedBase: error.message };
-  throw error;
-}
 
 /** The options of the daemon the pull request reads, each as `daemon.ts#DaemonOptions` states it. */
 export interface PullRequestOptions {
@@ -147,6 +143,8 @@ export interface PullRequestUses {
   isClosed: () => boolean;
   /** The acts of other subjects the pull request calls, by the name the root holds each subject under. */
   workItems: Pick<WorkItemsSubject, "pullRequestShown" | "whyNoRun" | "whatRuns">;
+  /** The writes under way and the acts that take a work item away (`work-item-writes.ts`). */
+  writes: WorkItemWrites;
   word: Pick<WordSubject, "recordText" | "inFreeWorktree" | "nameWaits">;
   /** Tells what a stage left that the daemon's end cut or whose commit still waits, before a merge is asked, marks are sent or a body is rewritten (`cut-stage-files.ts#CutStageFilesSubject.beforeTaking`). */
   cutFiles: Pick<CutStageFilesSubject, "beforeMerge" | "beforeTaking">;
@@ -209,6 +207,7 @@ export class PullRequestSubject {
   private readonly ending: PullRequestUses["ending"];
   private readonly isClosed: PullRequestUses["isClosed"];
   private readonly workItems: PullRequestUses["workItems"];
+  private readonly writes: PullRequestUses["writes"];
   private readonly word: PullRequestUses["word"];
   private readonly cutFiles: PullRequestUses["cutFiles"];
   private readonly repositories: PullRequestUses["repositories"];
@@ -249,6 +248,7 @@ export class PullRequestSubject {
     this.ending = uses.ending;
     this.isClosed = uses.isClosed;
     this.workItems = uses.workItems;
+    this.writes = uses.writes;
     this.word = uses.word;
     this.cutFiles = uses.cutFiles;
     this.repositories = uses.repositories;
@@ -263,12 +263,12 @@ export class PullRequestSubject {
     this.waits = new WatchWaits(() => this.watched().map(({ repository, item }) => ({ repository, item: { ...item, pullRequest: this.workItems.pullRequestShown(item) } })), uses.holdEnds, (id) => this.branches.get(id));
     this.follow = new PullRequestFollow({ options, store: this.store, ledger: this.ledger, branches: this.branches, inspectionOf: this.inspectionOf, inFreeWorktree: (worktree, act) => this.word.inFreeWorktree(worktree, act), pullRequestBodyFile: (id) => this.pullRequestBodyFile(id), unreadOf: (id) => this.unreadOf(id), cutFiles: this.cutFiles });
     this.watchReads = { chainRuns: (id) => uses.chains.has(id), reading: (id) => uses.branches.get(id) };
-    this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, waitedFor: uses.waitedFor, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, placeOf: uses.placeOf, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => (held.item.archivedAt === null ? this.adopt(held, url) : this.archived.adopt(held, url)), merged: async (folder) => mergedInRepository(this.watchCli(await this.commandEnvironment(), folder)), adoptMerged: (held, url, stands) => (held.item.archivedAt === null ? this.mergedMeanwhile.adopt(held, url, stands) : this.archived.adopt(held, url)), isClosed: () => this.closed });
-    this.archived = new ArchivedPullRequest({ store: this.store, waitedFor: uses.waitedFor, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), settle: (id, standing) => this.outputs.settleFailures(id, standing, { events: [], clock: 0 }), asks: uses.pullRequestAsksNow, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, now: () => (this.options.now ?? Date.now)(), isClosed: () => this.closed });
-    this.mergedMeanwhile = new MergedMeanwhile({ store: this.store, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), storeRead: (id, read) => this.storeRead(id, read), broadcastInbox: () => this.broadcastInbox(), now: () => (this.options.now ?? Date.now)(), isClosed: () => this.closed });
+    this.find = new PullRequestFind({ workItems: () => this.store.workItems(), chainRuns: this.watchReads.chainRuns, waitedFor: uses.waitedFor, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, placeOf: uses.placeOf, refs: branchRefs, list: async (folder) => listOpen(this.watchCli(await this.commandEnvironment(), folder)), adopt: (held, url) => (held.item.archivedAt === null ? this.adopt(held, url).finally(() => this.writes.over(held.item.id, "watch")) : this.archived.adopt(held, url)), merged: async (folder) => mergedInRepository(this.watchCli(await this.commandEnvironment(), folder)), adoptMerged: (held, url, stands) => (held.item.archivedAt === null ? this.mergedMeanwhile.adopt(held, url, stands) : this.archived.adopt(held, url)), isClosed: () => this.closed });
+    this.archived = new ArchivedPullRequest({ store: this.store, runs: this.runs, waitedFor: uses.waitedFor, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), settle: (id, standing) => this.outputs.settleFailures(id, standing, { events: [], clock: 0 }), asks: uses.pullRequestAsksNow, restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, now: () => (this.options.now ?? Date.now)(), isClosed: () => this.closed });
+    this.mergedMeanwhile = new MergedMeanwhile({ store: this.store, runs: this.runs, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), storeRead: (id, read) => this.storeRead(id, read), broadcastInbox: () => this.broadcastInbox(), now: () => (this.options.now ?? Date.now)(), isClosed: () => this.closed });
     this.outputs = new CheckOutputSubject(options.runDir, { store: this.store, runs: this.runs, cli: async (held) => this.watchCli(await this.commandEnvironment(), ghFolder(held)), restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, isClosed: () => this.closed, broadcastInbox: () => this.broadcastInbox() });
     this.comments = new PullRequestCommentsSubject(options.runDir, { store: this.store, cli: async (folder) => this.watchCli(await this.commandEnvironment(), folder), watched: (id) => this.watched().some(({ item }) => item.id === id), now: () => (this.options.now ?? Date.now)(), restMs: () => this.options.prRestPollMs ?? PR_REST_POLL_MS, isClosed: () => this.closed, broadcastInbox: () => this.broadcastInbox(), broadcast: uses.broadcast });
-    this.stage = new PullRequestStage({ options, store: this.store, ledger: this.ledger, isClosed: this.isClosed, chainSet: uses.chainSet, pullRequestDue: this.pullRequestDue, workItems: this.workItems, commandEnvironment: () => this.commandEnvironment(), githubCli: (env, worktree, does) => this.githubCli(env, worktree, does), pullRequestBodyFile: (id) => this.pullRequestBodyFile(id), unreadOf: (id) => this.unreadOf(id), storeRead: (id, read, ofRuns) => this.storeRead(id, read, ofRuns), mergedMeanwhile: this.mergedMeanwhile, runs: this.runs, replaced: (id) => this.comments.replaced(id), bringUp: this.bringUp, waits: this.waits });
+    this.stage = new PullRequestStage({ options, store: this.store, ledger: this.ledger, isClosed: this.isClosed, chainSet: uses.chainSet, pullRequestDue: this.pullRequestDue, workItems: this.workItems, commandEnvironment: () => this.commandEnvironment(), githubCli: (env, worktree, does) => this.githubCli(env, worktree, does), pullRequestBodyFile: (id) => this.pullRequestBodyFile(id), unreadOf: (id) => this.unreadOf(id), storeRead: (id, read, ofRuns) => this.storeRead(id, read, ofRuns), mergedMeanwhile: this.mergedMeanwhile, runs: this.runs, replaced: (id) => this.comments.replaced(id), bringUp: this.bringUp, waits: this.waits, writes: this.writes });
   }
 
   /** Whether the daemon closed (`PullRequestUses.isClosed`). */
@@ -350,7 +350,7 @@ export class PullRequestSubject {
         const base = item.pullRequest?.base;
         if (base !== undefined && owesMerge(item, this.watchReads)) turns.set(item.id, this.mergeTurns.take(repository.folder, base));
       }
-      const reads = due.map((held) => this.readPullRequest(held, turns.get(held.item.id)).finally(() => turns.get(held.item.id)?.end()));
+      const reads = due.map((held) => this.readPullRequest(held, turns.get(held.item.id)).finally(() => (turns.get(held.item.id)?.end(), this.writes.over(held.item.id, "watch"))));
       const turn = Promise.all([this.find.look(), this.archived.read(), ...reads]).then((changed) => {
         if (changed.includes(true)) this.broadcastInbox();
         this.outputs.readOutputs();
@@ -411,7 +411,7 @@ export class PullRequestSubject {
    * (`pull-request-watch.ts#owesMerge`), the read then merges it where
    * `chain/pull-request.ts#mergeOwed` owes the merge (`mergeRead`), and stores
    * why it did not where it did not. The workflow runs of the head then stand among the checks where they
-   * count (`run-checks.ts#RunChecks.among`), at one call more where it asks for them. It stores with it the events of the
+   * count (`run-checks.ts#RunChecks.among`), at one call more where it asks for them, as once at the read that finds it merged. It stores with it the events of the
    * checks that failed at the head (`check-failures.ts#failuresAfter`),
    * removes the text of each event that no longer stands
    * (`daemon-check-output.ts#CheckOutputSubject.settleFailures`), and notes the outputs owed for the turn's end, and
@@ -467,8 +467,8 @@ export class PullRequestSubject {
       // The answer ends the wait of the merges into the base where it stood on this pull request, so the watch reads those that waited now.
       const waited = this.mergeTurns.answered(before.url);
       if (waited !== null) this.readBase(held.repository.id, waited);
-      // Why the merge was held, whose request for changes held it, which release held it, what GitHub says of the merge, whether that hold is the person's, when the hour of failed reads it says began, whether only a person's act ends it, why the body was not rewritten, the newest run of the check `inspection`, the state of the check that runs the suite, and whether marks wait to be sent, are read again at each read, and stand only where this read gives them again. Whether the inspection succeeded is the merge's to read, and is not stored.
-      const { held: _, changesHold: ____, releaseHold: ________, personHold: _________, recordHold: __________, mergeState: ___, rewriteFailure: _____, inspectionCheck: ______, testRunner: _______, heldForPerson: ___________, unreadSince: ____________, marksUnsent: _____________, ...kept } = before;
+      // Why the merge was held, whose request for changes held it, which release held it, what GitHub says of the merge, whether that hold is the person's, when the hour of failed reads it says began, whether only a person's act ends it, why the body was not rewritten, the newest run of the check `inspection`, the state of the check that runs the suite, whether marks wait to be sent, and how often a workflow ran again at the head, are read again at each read, and stand only where this read gives them again. Whether the inspection succeeded is the merge's to read, and is not stored.
+      const { held: _, changesHold: ____, releaseHold: ________, personHold: _________, recordHold: __________, mergeState: ___, rewriteFailure: _____, inspectionCheck: ______, testRunner: _______, heldForPerson: ___________, unreadSince: ____________, marksUnsent: _____________, attempts: ______________, ...kept } = before;
       const { inspected: __, ...shown } = viewed;
       read = { ...kept, ...shown, readAt: now(), failure: null };
       const followed = await this.follow.follow(held, read, cli);
@@ -476,7 +476,7 @@ export class PullRequestSubject {
       const runs = this.runs.reader(cli, item.id);
       if (owesMerge(item, this.watchReads)) ({ read, came, sent } = await this.mergeRead(held, followed, viewed, runner, cli, turn, learnt, runs));
       const among = await runs.among(read);
-      ({ read, owed } = this.outputs.judgeFailures(item.id, before.failedChecks, among.read, among.ofRuns));
+      ({ read, owed } = this.outputs.judgeFailures(item.id, before.failedChecks, withAttempts(among.read, before), among.ofRuns));
       wait = this.waitAfter(item.id, sent === true || this.waits.soon(item.id, before, read) || read.head !== read.pushed);
     } catch (error) {
       read = { ...before, failure: failedLine(error) };
@@ -768,6 +768,9 @@ export class PullRequestSubject {
         if (wait !== null) return { wait };
         const last = judged();
         return last.owed === true ? null : last;
+      }, begins: () => {
+        const nothingStarts = this.writes.begins(item.id, "watch", { is: "merge", number: viewed.number, base: viewed.base });
+        return nothingStarts === null ? null : { wait: { nothingStarts } };
       } });
       if (end.is === "unread" || end.is === "base") return end.is === "unread" ? failedAs(read, { why: end.why }, "all") : judgedAs(withHold(read, { why: `${end.why} It judges the merge again at its next read.` }));
       if (end.is === "in-the-way") return "wait" in end.by ? askedNone(read, askedNoneSays(end.by.wait)) : end.by.owed === false ? heldBy(end.by) : judgedAs(read);
@@ -849,10 +852,10 @@ export class PullRequestSubject {
     return item !== undefined && mergeChosen(item) ? (decision) => !this.heavyReads.holds(workItemId, decision) : null;
   }
 
-  /** What a delegated merge waits for now (`merge-waits.ts#mergeWait`), or null: its chain runs, nothing starts in the work item, as once it is archived, or a change of its route waits for its commit. The store may hold no open pull request of it yet, as at the read that adopts one the look found (`adopt`). */
+  /** What a delegated merge waits for now (`merge-waits.ts#mergeWait`), or null: its chain runs, nothing starts in the work item, as once it is archived or a person asked for its delete (`work-item-writes.ts#WorkItemWrites.held`), or a change of its route waits for its commit. The store may hold no open pull request of it yet, as at the read that adopts one the look found (`adopt`). */
   private mergeWaits(workItemId: number): MergeWait | null {
     const item = this.store.workItem(workItemId)?.item;
-    return mergeWait({ chainRuns: this.chains.has(workItemId), whyNoRun: item === undefined ? "the work item is gone" : this.workItems.whyNoRun(workItemId), routeChange: item !== undefined && item.routeChange !== null });
+    return mergeWait({ chainRuns: this.chains.has(workItemId), whyNoRun: item === undefined ? "the work item is gone" : this.writes.held(workItemId), routeChange: item !== undefined && item.routeChange !== null });
   }
 
   /** The merge the watch asked of the work item before, judged now by the read `viewed`, which found the pull request open, where no read had answered since its call (`merge-end.ts#openAfter`), or undefined where it asked none. */
@@ -941,13 +944,13 @@ export class PullRequestSubject {
    * (`check-failures.ts#failuresAfter`), so the same run of a check failed at
    * the same head keeps its `since`, its `output` and its `taken`. At another
    * address, or with nothing stored, each check failed at the head is a new
-   * event. It then removes the text of each event that does not stand and
-   * notes each output owed (`daemon-check-output.ts#CheckOutputSubject.settleFailures`).
+   * event. How often GitHub ran a workflow again stands as `workflow-attempts.ts#withAttempts`
+   * has it. It then removes the text of each event that does not stand and notes each output owed (`daemon-check-output.ts#CheckOutputSubject.settleFailures`).
    */
   storeRead(workItemId: number, read: PullRequest, ofRuns: readonly PullRequestCheck[] = []): PullRequest {
     const stored = this.store.workItem(workItemId)?.item.pullRequest;
     const { read: judged, owed } = this.outputs.judgeFailures(workItemId, failuresCarried(stored, read.url), read, ofRuns);
-    const pullRequest: PullRequest = { ...judged, ...commentsCarried(stored, read.url) };
+    const pullRequest = withAttempts({ ...judged, ...commentsCarried(stored, read.url) }, stored);
     this.store.setWorkItem(workItemId, { pullRequest });
     this.outputs.settleFailures(workItemId, pullRequest.failedChecks ?? [], owed);
     return pullRequest;

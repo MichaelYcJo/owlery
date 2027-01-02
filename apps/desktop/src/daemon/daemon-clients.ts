@@ -39,6 +39,7 @@ import type { HeadlessSession } from "./daemon-role-sessions";
 import type { RouteSubject } from "./daemon-route";
 import type { WorkItemsSubject } from "./daemon-work-items";
 import type { NoticesSubject } from "./daemon-notices";
+import type { RingsSubject } from "./daemon-rings";
 import { mergeChosen } from "./pull-request-watch";
 import type { HeldTold } from "./held-told";
 import type { PaneAgents } from "./pane-agents";
@@ -123,6 +124,8 @@ export interface ClientsUses {
   releaseClose: Pick<ReleaseCloseSubject, "storeChanged" | "stays" | "readAll">;
   /** What happens while no window is connected, which reads each lists built here before a client is sent them. */
   notices: Pick<NoticesSubject, "take" | "begins" | "forWindow" | "stopsWaiting" | "handOnNow">;
+  /** The rings of work items that wait for each other, which each lists built here carry. */
+  rings: Pick<RingsSubject, "now">;
 }
 
 /** Waits until `what` has settled, however it did, or `ms` have passed, and gives whether it settled within them. */
@@ -188,6 +191,7 @@ export class ClientsSubject {
   private readonly releases: ClientsUses["releases"];
   private readonly releaseClose: ClientsUses["releaseClose"];
   private readonly notices: ClientsUses["notices"];
+  private readonly rings: ClientsUses["rings"];
 
   constructor(private readonly options: ClientsOptions, uses: ClientsUses) {
     this.store = uses.store;
@@ -223,6 +227,7 @@ export class ClientsSubject {
     this.releases = uses.releases;
     this.releaseClose = uses.releaseClose;
     this.notices = uses.notices;
+    this.rings = uses.rings;
     this.storeNotice = uses.storeNotice;
   }
 
@@ -436,10 +441,14 @@ export class ClientsSubject {
     return [...this.headless.values()].map((s) => s.info);
   }
 
-  /** Every work item, archived or not, each with the state of its line, read beside the others, the sessions given and which merges Owlery makes: those the person chose in the window (`pull-request-watch.ts#mergeChosen`) whose work item's route, as the lists carry it, gives Owlery the merge too, since a routing at the head that gives it to the person asks nothing of Owlery (`line-state.ts#withLineStates`), and then with the budgets its spend is expected to pass, which its line's state decides whether it says (`daemon-expected-spend.ts#ExpectedSpendSubject.withExpected`). */
+  /** Every work item, archived or not, each with the ring of work items that wait for each other it stands on, and with the state of its line, read beside the others, the sessions given and which merges Owlery makes: those the person chose in the window (`pull-request-watch.ts#mergeChosen`) whose work item's route, as the lists carry it, gives Owlery the merge too, since a routing at the head that gives it to the person asks nothing of Owlery (`line-state.ts#withLineStates`), and then with the budgets its spend is expected to pass, which its line's state decides whether it says (`daemon-expected-spend.ts#ExpectedSpendSubject.withExpected`). */
   private linedWorkItems(sessions: readonly SessionInfo[]): WorkItem[] {
     const held = this.store.workItems();
-    const shown = held.map((each) => this.workItems.workItemOf(each));
+    const rings = this.rings.now();
+    const shown = held.map((each) => {
+      const ring = rings.get(each.item.id);
+      return { ...this.workItems.workItemOf(each), ...(ring === undefined ? {} : { ring }) };
+    });
     const merges = new Set(held.flatMap(({ item }, index) => (mergeChosen(item) && shown[index]?.route?.destination === "merge" ? [item.id] : [])));
     const lined = withLineStates(shown, sessions, this.options.paneKinds, merges);
     return this.expectedSpend.withExpected(lined.map((workItem, index) => ({ workItem, repository: { accountId: held[index]?.repository.accountId ?? null } })));

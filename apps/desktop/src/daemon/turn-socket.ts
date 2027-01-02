@@ -12,10 +12,13 @@
 // its turn, so a command whose process is gone holds nothing. The chain
 // command's `owed`, `round`, `fix-pass` and `inspect` open a connection of their
 // own for one `stage` or `stage-ended` line (`StageLine`), which the daemon
-// hands its handler and answers with nothing, and close it. The chain
-// command's `choose-route` and `start` open a connection of their own for one
-// `route` or `keep-route` line (`RouteLine`), which the daemon answers with
-// one line (`RouteReply`) before it closes the connection. The chain command
+// hands its handler and answers with nothing, and close it. Each route line of
+// the chain command (`RouteLine`) opens a connection of its own, which the
+// daemon answers with one line (`RouteReply`) before it closes it:
+// `choose-route`, `start` and `ask` send `route`, `choose-route` sends
+// `keep-route` with the person's answer, and `owed`, `gate` and `body` send
+// `route` before a step, and `commit-route` where the answer says that a
+// change of the route waits (`chain-command-route.ts`). The chain command
 // is built without `ws` (build.mjs), so the socket is Node's own `net`; the
 // daemon's own chain asks the keeper in process and opens none.
 import { chmodSync, existsSync, rmSync } from "node:fs";
@@ -31,7 +34,7 @@ export const TURN_SOCKET = "turns.sock";
 /** How a command's run ended, as the command tells it: the exit code, null where none was read, and the peak memory in bytes, null where none was read. */
 export interface RunEnd {
   exitCode: number | null;
-  peakMemory: number | null;
+  peakFootprint: number | null;
 }
 
 /** What the daemon read of a run: whether the machine was over its load during it, the highest load it read during it, how many other commands held a turn during any part of it, and the cores it compares a load with, null where it was given none. The last two are what a pane's sentence of an earlier run names (`chain/says.ts#earlierRunSays`). */
@@ -51,7 +54,7 @@ export interface HeavyRunTaken {
   startedAt: number;
   endedAt: number;
   exitCode: number | null;
-  peakMemory: number | null;
+  peakFootprint: number | null;
   load: number | null;
   highestLoad: number | null;
   beside: boolean;
@@ -118,7 +121,7 @@ export function turnGiver(turns: MachineTurns, options: GiverOptions): TurnGiver
     ran: ({ ask, askedAt }, turn, end) => {
       turn.end();
       const ran: Ran = { over: overLoad(turn, options.cores), highest: turn.highest(), beside: turn.beside(), cores: options.cores };
-      options.kept?.({ ...(ask.repo === undefined ? {} : { repo: ask.repo }), folder: ask.folder, name: ask.name, askedAt, startedAt: turn.startedAt, endedAt: now(), exitCode: end.exitCode, peakMemory: end.peakMemory, load: turn.load, highestLoad: ran.highest, beside: ran.beside > 0, alone: ask.alone === true });
+      options.kept?.({ ...(ask.repo === undefined ? {} : { repo: ask.repo }), folder: ask.folder, name: ask.name, askedAt, startedAt: turn.startedAt, endedAt: now(), exitCode: end.exitCode, peakFootprint: end.peakFootprint, load: turn.load, highestLoad: ran.highest, beside: ran.beside > 0, alone: ask.alone === true });
       return ran;
     },
   };
@@ -162,45 +165,73 @@ function stageLineOf(line: string): StageLine | null {
 /**
  * A line the chain command asks the daemon about a work item's route on:
  * `route`, the route the work item whose worktree's top `folder` is stores;
- * or `keep-route`, that the daemon store the person's answer in a pane as
- * that work item's route. The route and the destination of `keep-route`
- * are what the line held, which the daemon reads (`shared/protocol-route.ts#isRouteChoice`).
+ * `keep-route`, that the daemon store the person's answer in a pane as
+ * that work item's route; or `commit-route`, that the daemon commit now the
+ * change of the route that waits, for the session of the pane `pane` names,
+ * null where the command's environment names none. That session holds the
+ * commit no longer, since it waits for this answer. The route and the
+ * destination of `keep-route` are what the line held, which the daemon reads
+ * (`shared/protocol-route.ts#isRouteChoice`).
  */
-export type RouteLine = { is: "route"; folder: string } | { is: "keep-route"; folder: string; route: unknown; destination: unknown };
+export type RouteLine = { is: "route"; folder: string } | { is: "keep-route"; folder: string; route: unknown; destination: unknown } | { is: "commit-route"; folder: string; pane: number | null };
 
 /** The route a work item stores, as the daemon answers a route line: the person's answer, the day it was given, `YYYY-MM-DD`, and where it was given. */
 export type StoredAnswer = RouteChoice & { answered: string; in: "form" | "pane" };
 
-/** What the daemon answers a route line with: the route the work item stores, or null where it stores none; or a refusal, with the sentence that says why. */
-export type RouteReply = { is: "route"; stands: StoredAnswer | null } | { is: "refused"; why: string };
+/** A change of the route that the daemon committed at a `commit-route` line: what the person chose and why, and the commit's full id, null where the route writes no record. */
+export type RouteCommitted = RouteChoice & { is: "route-committed"; grounds: string; commit: string | null };
 
-/** The daemon's handler of the route lines: what the work item of a folder stores, and the keep of a pane's answer, each answered at once. */
+/** A change of the route that the daemon did not commit at a `commit-route` line: what the person chose, and what holds the commit, in whole sentences for the session that asked. */
+export type RouteHeld = RouteChoice & { is: "route-held"; why: string };
+
+/**
+ * What the daemon answers a route line with. To `route` and `keep-route`:
+ * the route the work item stores, or null where it stores none, with `waits`
+ * where a change of it in the work item's view waits for its commit. To
+ * `commit-route`: that change, committed (`RouteCommitted`) or held
+ * (`RouteHeld`), or `route-stands` where none waits any more. To each: a
+ * refusal, with the sentence that says why. A chain command of an earlier
+ * build reads no `waits`, and a daemon of an earlier build sends none.
+ */
+export type RouteReply = { is: "route"; stands: StoredAnswer | null; waits?: true } | RouteCommitted | RouteHeld | { is: "route-stands" } | { is: "refused"; why: string };
+
+/** The daemon's handler of the route lines: what the work item of a folder stores and the keep of a pane's answer, each answered at once, and the commit of a change that waits, answered once it has ended. */
 export interface RouteKeeper {
   asked(folder: string): RouteReply;
   kept(line: Extract<RouteLine, { is: "keep-route" }>): RouteReply;
+  commits(line: Extract<RouteLine, { is: "commit-route" }>): Promise<RouteReply>;
 }
 
 /** What a server given no `RouteKeeper` answers each route line with. */
 export const NO_ROUTES_SAYS = "This daemon of Owlery keeps no route on its turn socket.";
 
-/** A line read as a `route` or a `keep-route` line, or null where it is neither: no JSON, or no folder. */
+/** A line read as a route line, or null where it is none: no JSON, no folder, or a `commit-route` line whose `pane` is neither null nor a pane's id. */
 function routeLineOf(line: string): RouteLine | null {
-  const { is, folder, route, destination } = fieldsOf(line);
+  const { is, folder, route, destination, pane } = fieldsOf(line);
   if (typeof folder !== "string" || folder === "") return null;
   if (is === "route") return { is, folder };
+  if (is === "commit-route") return pane === null || wholeNumber(pane) ? { is, folder, pane } : null;
   return is === "keep-route" ? { is, folder, route, destination } : null;
 }
 
-/** A line read as the daemon's answer to a route line, or null where it is none: no JSON, a refusal with no sentence, or a route that does not read. */
+/** A line read as the daemon's answer to a route line, or null where it is none: no JSON, a refusal or a held change with no sentence, or a route that does not read. */
 function routeReplyOf(line: string): RouteReply | null {
-  const { is, why, stands } = fieldsOf(line);
+  const { is, why, stands, waits, route, destination, grounds, commit } = fieldsOf(line);
   if (is === "refused") return typeof why === "string" && why !== "" ? { is, why } : null;
+  if (is === "route-stands") return { is };
+  if (is === "route-committed" || is === "route-held") {
+    const changed = { route, destination };
+    if (!isRouteChoice(changed)) return null;
+    if (is === "route-held") return typeof why === "string" && why !== "" ? { is, ...changed, why } : null;
+    return typeof grounds === "string" && (commit === null || typeof commit === "string") ? { is, ...changed, grounds, commit } : null;
+  }
   if (is !== "route") return null;
-  if (stands === null) return { is, stands };
+  const waiting = waits === true ? { waits: true as const } : {};
+  if (stands === null) return { is, stands, ...waiting };
   const answer = (typeof stands === "object" && !Array.isArray(stands) ? stands : {}) as Record<string, unknown>;
   const choice = { route: answer.route, destination: answer.destination };
   if (!isRouteChoice(choice) || typeof answer.answered !== "string" || (answer.in !== "form" && answer.in !== "pane")) return null;
-  return { is, stands: { ...choice, answered: answer.answered, in: answer.in } };
+  return { is, stands: { ...choice, answered: answer.answered, in: answer.in }, ...waiting };
 }
 
 /** One line a side sends. */
@@ -237,7 +268,7 @@ const send = (socket: Socket, message: Message): void => {
   if (!socket.destroyed) socket.write(`${JSON.stringify(message)}\n`);
 };
 
-/** The daemon's side of the socket: it takes one ask on each connection and hands it to the giver, one stage line and hands it to the handler, or one route line and answers it with what the route keeper answers. */
+/** The daemon's side of the socket: it takes one ask on each connection and hands it to the giver, one stage line and hands it to the handler, or one route line and answers it with what the route keeper answers, once it answers. */
 export class TurnServer {
   private readonly connections = new Set<Socket>();
 
@@ -292,7 +323,10 @@ export class TurnServer {
       if (request === null) {
         const route = routeLineOf(line[0]);
         if (route !== null) {
-          socket.end(`${JSON.stringify(this.answer(route))}\n`);
+          void this.answer(route).then((reply) => {
+            // The command's call can have ended while the daemon committed.
+            if (!socket.destroyed) socket.end(`${JSON.stringify(reply)}\n`);
+          });
           return;
         }
         const stage = stageLineOf(line[0]);
@@ -306,9 +340,10 @@ export class TurnServer {
   }
 
   /** What the route keeper answers a route line with, or the refusal of a server that keeps no route. */
-  private answer(line: RouteLine): RouteReply {
+  private async answer(line: RouteLine): Promise<RouteReply> {
     if (this.routes === undefined) return { is: "refused", why: NO_ROUTES_SAYS };
-    return line.is === "route" ? this.routes.asked(line.folder) : this.routes.kept(line);
+    if (line.is === "route") return this.routes.asked(line.folder);
+    return line.is === "keep-route" ? this.routes.kept(line) : this.routes.commits(line);
   }
 
   /**
@@ -339,18 +374,18 @@ export class TurnServer {
         return this.giver.ran(asked, turn, run);
       };
       if (socket.destroyed) {
-        end({ exitCode: null, peakMemory: null });
+        end({ exitCode: null, peakFootprint: null });
         return;
       }
-      socket.on("close", () => end({ exitCode: null, peakMemory: null }));
+      socket.on("close", () => end({ exitCode: null, peakFootprint: null }));
       let buffer = rest;
       const read = (chunk: string): void => {
         buffer += chunk;
         for (let line = lineOf(buffer); line !== null; line = lineOf(buffer)) {
           buffer = line[1];
-          const { is, exitCode, peakMemory } = fieldsOf(line[0]);
+          const { is, exitCode, peakFootprint } = fieldsOf(line[0]);
           if (is !== "ended") continue;
-          const ran = end({ exitCode: numberOf(exitCode), peakMemory: numberOf(peakMemory) });
+          const ran = end({ exitCode: numberOf(exitCode), peakFootprint: numberOf(peakFootprint) });
           if (ran !== null) send(socket, { is: "ran", ...ran });
         }
       };
@@ -432,31 +467,39 @@ export function takeTurn(socketPath: string | null, request: TurnRequest, waitin
   });
 }
 
-/** How long the chain command waits, at most, for the daemon's answer to a route line. */
+/** How long the chain command waits, at most, for the daemon's answer to a route line it asks through `askRoute`. */
 export const ROUTE_LINE_WAIT_MS = 5_000;
+
+/** Asks the daemon a route line as `routeAnswered` does, and gives null too where no answer came within `waitMs`. */
+export async function askRoute(socketPath: string | null, line: RouteLine, waitMs = ROUTE_LINE_WAIT_MS): Promise<RouteReply | null> {
+  const reply = await routeAnswered(socketPath, line, waitMs);
+  return reply === "late" ? null : reply;
+}
 
 /**
  * Asks the daemon whose socket stands at `socketPath` a route line, on a
  * connection of its own, and gives the line it answers, or null where no
  * daemon answers: a socket path of null, a socket nobody listens on, a
- * daemon of an earlier build that closes the connection with no answer, an
- * answer that does not read, and no answer within `waitMs`. It never throws.
+ * daemon that closes the connection with no answer, as one of an earlier
+ * build or one that ends, and an answer that does not read. It gives `late`
+ * where the connection stood for `waitMs` with no answer, and waits for as
+ * long as the connection stands where `waitMs` is null. It never throws.
  */
-export function askRoute(socketPath: string | null, line: RouteLine, waitMs = ROUTE_LINE_WAIT_MS): Promise<RouteReply | null> {
+export function routeAnswered(socketPath: string | null, line: RouteLine, waitMs: number | null): Promise<RouteReply | "late" | null> {
   if (socketPath === null || !existsSync(socketPath)) return Promise.resolve(null);
   return new Promise((resolve) => {
     let connection: Socket | undefined;
     let limit: NodeJS.Timeout | undefined;
     let buffer = "";
     let settled = false;
-    const settle = (reply: RouteReply | null): void => {
+    const settle = (reply: RouteReply | "late" | null): void => {
       if (settled) return;
       settled = true;
       clearTimeout(limit);
       connection?.destroy();
       resolve(reply);
     };
-    limit = setTimeout(() => settle(null), waitMs);
+    if (waitMs !== null) limit = setTimeout(() => settle("late"), waitMs);
     try {
       inside(dirname(socketPath), () => {
         connection = createConnection(basename(socketPath));

@@ -30,7 +30,7 @@ describe("what a merge given to Owlery waits for", () => {
 
   it("says why the watch asked no merge at its last read, and that the next one judges it", () => {
     for (const why of ["chain", "route", "busy", "moved"] as const) expect(askedNoneSays(why)).toMatch(/^Owlery asked for no merge at its last read of the pull request, since .+\. It judges the merge again at its next read\.$/u);
-    expect(askedNoneSays({ nothingStarts: "The folder is gone." })).toBe("Owlery asked for no merge at its last read of the pull request, since nothing starts in the work item: The folder is gone. It judges the merge again at each read.");
+    expect(askedNoneSays({ nothingStarts: "The folder is gone." })).toBe("Owlery asked for no merge at its last read of the pull request, since no merge of the work item starts: The folder is gone. It judges the merge again at each read.");
   });
 });
 

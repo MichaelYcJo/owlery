@@ -30,6 +30,7 @@ const OPEN_FILE = { type: "readWorktreeFile", path: FILE, since: null };
 const DRAFT = { type: "readWorkflowDraft", path: FILE, text: "{}" };
 const SHEET = { type: "readBackRecords" };
 const RECORD = { type: "readRecordFile", path: "routing.md" };
+const PATH = { type: "readPath" };
 
 let nextRequest = 500;
 
@@ -59,7 +60,7 @@ async function given() {
     goes: () => renameSync(item.worktree, `${item.worktree}.away`),
     comesBack: () => renameSync(`${item.worktree}.away`, item.worktree),
     /** What a read of the type is refused with, which names what was asked. */
-    refused: ({ type }: { type: string }) => ({ type: "error", message: `The worktree ${item.worktree} is gone, so Owlery cannot read ${[SHEET.type, RECORD.type].includes(type) ? "the records of its stages" : "its changes"}.` }),
+    refused: ({ type }: { type: string }) => ({ type: "error", message: `The worktree ${item.worktree} is gone, so Owlery cannot read ${[SHEET.type, RECORD.type, PATH.type].includes(type) ? "the records of its stages" : "its changes"}.` }),
     gone: `The folder of work item ${String(item.id)} is gone: ${item.worktree}.`,
   };
 }
@@ -80,7 +81,7 @@ function goesAfter(base: string, worktree: string, command: string, at: string):
 }
 
 describe("a read that meets its work item's folder gone", () => {
-  it.each([TREE, OPEN_FILE, DRAFT, SHEET, RECORD])("is refused and tells every client that the folder is gone, so the daemon's next read of the counts tells of its return: $type (S1, S2)", async (message) => {
+  it.each([TREE, OPEN_FILE, DRAFT, SHEET, RECORD, PATH])("is refused and tells every client that the folder is gone, so the daemon's next read of the counts tells of its return: $type (S1, S2)", async (message) => {
     const { c, watching, asked, goes, comesBack, refused, gone } = await given();
     goes();
     expect(await asked(message)).toMatchObject(refused(message));

@@ -8,16 +8,17 @@ import { changesSays } from "../../shared/changes-requested";
 import { mergeLeftSays } from "../../shared/merge-left";
 import { commentsHolding, lineSession, lineStateOf, pullRequestRow, tookUnmerged } from "../../shared/line-state";
 import type { Look } from "../../shared/protocol";
-import type { CommentEvent, PullRequest, PullRequestCheck } from "../../shared/protocol-github";
 import type { AskedQuestion, PaneKindInfo, SessionInfo } from "../../shared/protocol-sessions";
 import type { LineIs, WorkItem } from "../../shared/protocol-work-item";
-import { BATCH_WAITS, BETWEEN_STAGES, CHECKS_ON_NEW_HEAD, CLEARED_AGAIN, wayBackLine, writerOf } from "../../shared/came-back";
+import { BATCH_WAITS, BETWEEN_STAGES, CHECKS_ON_NEW_HEAD, CLEARED_AGAIN, wayBackLine } from "../../shared/came-back";
 import { APART_LINE, inspectionApart } from "../../shared/inspection-apart";
-import { CLEARED_LINE, checkFailedSays, INSPECTION_LAPSED, stateHeading } from "../../shared/words";
+import { moreQuestions } from "../../shared/path-words";
+import { pullRequestSays, wroteSays } from "../../shared/pull-request-words";
+import { CLEARED_LINE, INSPECTION_LAPSED, stateHeading } from "../../shared/words";
 import { reviewedLine } from "./inspection-words";
 import { STAGES } from "./stages";
 import { buildWaitsSays } from "./wait";
-import { ageOf, counted } from "./words";
+import { ageOf } from "./words";
 import { chainOf, parkedWith, pullRequestOf, questionsOf, runningStage } from "../../shared/work-item-reads";
 
 /** The words a work item's line carries of its setup, in its second row: "Setting up" while it runs, "Setup failed" where it failed, and nothing where it succeeded or the repository named none. */
@@ -65,20 +66,6 @@ export interface InboxLine {
 }
 
 /**
- * The words a line's second row says where a person's writing on the pull
- * request holds the line (`line-state.ts#commentsHolding`), `holding` being
- * those events, oldest first: the author of the oldest and "wrote on the
- * pull request", followed by how many other people wrote such events, as in
- * "dana wrote on the pull request (and 2 more people)". An author GitHub
- * gives none for counts as one person.
- */
-export function wroteSays(holding: readonly Pick<CommentEvent, "author">[]): string {
-  const first = holding[0]?.author ?? null;
-  const others = new Set(holding.map(({ author }) => author).filter((author) => author !== first)).size;
-  return `${writerOf(first)} wrote on the pull request${others > 0 ? ` (and ${String(others)} more ${others === 1 ? "person" : "people"})` : ""}`;
-}
-
-/**
  * What a line whose inspection is cleared says (`cleared`, "Cleared" or
  * "Cleared again") where the merge the person delegated waits for a release
  * that closes (`release`, the version its pull request names,
@@ -87,54 +74,6 @@ export function wroteSays(holding: readonly Pick<CommentEvent, "author">[]): str
  */
 function clearedSays(cleared: string, release: string | undefined): string {
   return release === undefined ? cleared : `${cleared}, the merge waits for release ${release}`;
-}
-
-/**
- * What a result `passed` says of the kept checks, `listCount` being how many
- * GitHub listed, N the kept checks that concluded neutral and M the skipped
- * ones. Where N is 0: "Checks passed" where none is skipped, "Checks passed, 2
- * skipped" where some are and one passed, "Checks skipped" where every check
- * GitHub listed was kept and skipped, and "50 or more checks skipped" where
- * every kept check is skipped but the daemon kept fewer than GitHub listed,
- * since a check it left out may have passed. Where N is above 0 and a kept
- * check passed: "Checks passed, 1 neutral", followed by ", 3 skipped" where M
- * is above 0. Where N is above 0 and none passed: "1 check neutral" or "2
- * checks neutral", followed by ", 3 skipped" where M is above 0, and where the
- * daemon kept fewer than GitHub listed the count of the kind listed last among
- * the kept takes "or more", as "2 or more checks neutral" and "1 check
- * neutral, 3 or more skipped". A job GitHub left out ran nothing and a check
- * that concluded neutral judged nothing, so neither is said to have passed.
- */
-export function checksPassedSays(list: readonly PullRequestCheck[], listCount: number): string {
-  const count = (state: PullRequestCheck["state"]): number => list.filter((check) => check.state === state).length;
-  const neutral = count("neutral");
-  const skipped = count("skipped");
-  const whole = list.length === listCount;
-  if (neutral === 0) {
-    if (skipped === 0) return "Checks passed";
-    if (skipped < list.length) return `Checks passed, ${String(skipped)} skipped`;
-    return whole ? "Checks skipped" : `${String(skipped)} or more checks skipped`;
-  }
-  if (count("passed") > 0) return `Checks passed, ${String(neutral)} neutral${skipped > 0 ? `, ${String(skipped)} skipped` : ""}`;
-  if (skipped > 0) return `${String(neutral)} ${neutral === 1 ? "check" : "checks"} neutral, ${String(skipped)}${whole ? "" : " or more"} skipped`;
-  return whole ? `${String(neutral)} ${neutral === 1 ? "check" : "checks"} neutral` : `${String(neutral)} or more checks neutral`;
-}
-
-/**
- * The words a pull request gives a line's second row: "Closed"; "Merged",
- * and where `since` counts commits the branch holds past it
- * (`WorkItem.sinceMerge`), how many, as in "Merged, 2 commits since"; for an open one "Checks running" while its checks run, "Check
- * failed:" with the first failed check's name where one failed
- * (`checkFailedSays`), "Checks passed" where they passed (`checksPassedSays`), and "Pull request
- * open" where it has none. The state it gives the line is the rule's
- * (`line-state.ts#pullRequestRow`).
- */
-export function pullRequestSays(pullRequest: PullRequest, since?: WorkItem["sinceMerge"]): string {
-  if (pullRequest.state === "closed") return "Closed";
-  if (pullRequest.state === "merged") return since?.commits ? `Merged, ${counted(since.commits, "commit", "commits")} since` : "Merged";
-  if (pullRequest.checks === "pending") return "Checks running";
-  if (pullRequest.checks === "failed") return checkFailedSays(pullRequest.list.find((check) => check.state === "failed")?.name ?? "");
-  return pullRequest.checks === "passed" ? checksPassedSays(pullRequest.list, pullRequest.listCount) : "Pull request open";
 }
 
 /**
@@ -258,11 +197,6 @@ function askedBy(session: SessionInfo | undefined): AskedQuestion[] {
   return session?.stateQuestions ?? [];
 }
 
-/** How many more questions there are than the one a line says, as in " (and 2 more questions)", or nothing where there are none. */
-function moreQuestions(more: number): string {
-  return more > 0 ? ` (and ${more} more ${more === 1 ? "question" : "questions"})` : "";
-}
-
 /**
  * What the agent of a work item's line says, under its head: the label of
  * the pane's kind and "asks" while the agent waits, "said" otherwise.
@@ -320,13 +254,13 @@ function paneText(workItem: WorkItem, session: SessionInfo | undefined): { says:
  * gate; its request still framed (`framing`), "Its request is still being
  * framed"; its inspection lapsed (`lapsed`), "Inspection lapsed"; a
  * person's writing on its pull request that holds the line (`wrote`), who
- * wrote the oldest of it and how many more people wrote (`wroteSays`); a
+ * wrote the oldest of it and how many more people wrote (`pull-request-words.ts#wroteSays`); a
  * merge the person delegated that waits for changes a reviewer requested
  * (`changes`), who requested the oldest of them and how many more people
  * did (`changes-requested.ts#changesSays`); a merge the person delegated that is left to them
  * (`merge`), which hold leaves it to them (`merge-left.ts#mergeLeftSays`); its
  * pull request (`checks`, `check`, `merged`, `closed`, `pull-request`), the pull
- * request's words (`pullRequestSays`), or where GitHub's check `inspection`
+ * request's words (`pull-request-words.ts#pullRequestSays`), or where GitHub's check `inspection`
  * failed at an open pull request's head that Owlery reads cleared, that the check failed though Owlery
  * reads it cleared, whichever other check failed too
  * (`inspection-apart.ts#APART_LINE`); its inspection cleared (`cleared`),

@@ -189,7 +189,8 @@ describe("the hold on the usage limit in the built app", () => {
     expect(chain.waits).toBeUndefined();
     expect(chain.stages.map(({ kind, state }) => [kind, state])).toEqual([["gate", "finished"], ["inspection", "failed"]]);
     expect(chain.stages.at(-1)?.reached).toBeUndefined();
-    expect(await text("#inspection-says")).toBe(chain.says);
+    // The daemon says it before the window has drawn the list that carries it.
+    await app.until(`document.querySelector("#inspection-says").textContent === ${JSON.stringify(chain.says)}`, "the stop in the view");
   });
 
   it("starts the held chain once the person sets Hold runs at usage above its value in the Machine dialog (S14, S7)", async () => {

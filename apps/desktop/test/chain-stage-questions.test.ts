@@ -22,7 +22,7 @@ import { type AskingStage, readDecisionRecord, withDecision, withStageQuestion, 
 import { BASE } from "./bring-up-world";
 import { repoView, viewAt } from "./chain-delegated";
 import { mergePassSubject } from "../src/daemon/chain/record-names";
-import { type Roles, asksInRoundOne, askBlock, builds, clean, closesBlock, commitFix, commitVerdict, framedForBuild, givenQuestions, judges, leavesBlock, noted, phaseOf, planOf, roles, rulingBlock } from "./chain-roles";
+import { REVIEW_ALONE, type Roles, WHOLE_TO_BRANCH, asksInRoundOne, askBlock, builds, clean, closesBlock, commitFix, commitVerdict, framedForBuild, givenQuestions, judges, leavesBlock, noted, phaseOf, planOf, roles, rulingBlock } from "./chain-roles";
 import { PULL_REQUEST_URL, client, stageWorld, standing } from "./chain-run";
 import { chainEnds } from "./chain-stages";
 import { type Cleanups, NOW, commitAll, commitsAfterMain, head, refuseOnce, status, write } from "./chain-work-item";
@@ -37,12 +37,14 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** The work item `Cleared work` with its round 1 closed and its broad gate owed, built once for the file. */
-const settledWork = world(() => stageWorld("settled"));
-/** The work item `Cleared work`, cleared by its inspection, built once for the file. */
-const clearedWork = world(() => stageWorld("cleared"));
-/** The runs of a chain up to the commit of a stage that asks. */
-const { builtWork, upTo } = cutStages(cleanups);
+/** The work item `Cleared work` with its round 1 closed under the review alone, so its chain owes nothing but a ruling, built once for the file. */
+const settledWork = world(() => stageWorld("settled", undefined, { route: REVIEW_ALONE }));
+/** That work item under the whole chain up to the branch, whose broad gate is owed after the ruling. */
+const gateOwed = world(() => stageWorld("settled", undefined, { route: WHOLE_TO_BRANCH }));
+/** The work item `Cleared work`, cleared by its inspection, where its route ends, built once for the file. */
+const clearedWork = world(() => stageWorld("cleared", undefined, { route: WHOLE_TO_BRANCH }));
+/** The runs of a chain up to the commit of a stage that asks: under the review alone, and for the pass on a failed check under a route that owes the check. */
+const { builtWork, upTo } = cutStages(cleanups, ["settled"], { built: REVIEW_ALONE, settled: WHOLE_TO_BRANCH });
 /** The work item `Merged work`, cleared, whose merge the person gave to Owlery. */
 const handedWork = world(handedCleared);
 
@@ -72,11 +74,11 @@ const ruled = (worktree: string): string[] => {
 /** How many commits stand under the ruling's subject. */
 const rulings = (worktree: string): number => commitsAfterMain(worktree).filter(({ subject }) => subject === SUBJECT).length;
 
-/** The work item `Cleared work`, whose head holds the questions given, with a daemon whose sessions act as the roles given: `held` is asked before each session of the orchestrator works, and one it answers true for never ends by itself. */
-async function asked(questions: [asks: string, at: AskingStage][], given: { orchestrator?: Roles["orchestrator"]; held?: () => boolean } = {}) {
+/** The work item `Cleared work`, whose head holds the questions given, with a daemon whose sessions act as the roles given, on `settledWork` where `world` names no other: `held` is asked before each session of the orchestrator works, and one it answers true for never ends by itself. */
+async function asked(questions: [asks: string, at: AskingStage][], given: { orchestrator?: Roles["orchestrator"]; held?: () => boolean; world?: typeof settledWork } = {}) {
   const adapter = () => noted(roles({ proofer: clean, ...(given.orchestrator === undefined ? {} : { orchestrator: given.orchestrator }) }, { work: (_cwd, _prompt, role) => (role?.role === "orchestrator" && given.held?.() ? new Promise<void>(() => {}) : undefined) }));
   const first = adapter();
-  const stood = await standing(cleanups, ["Cleared work"], { world: settledWork, roleAdapter: first.adapter });
+  const stood = await standing(cleanups, ["Cleared work"], { world: given.world ?? settledWork, roleAdapter: first.adapter });
   const { id, worktree } = stood.workItems[0]!;
   asks(worktree, ...questions);
   const next = async () => {
@@ -244,7 +246,7 @@ describe("the questions a stage's answer asks", () => {
     const { adapter, started } = noted(roles(asksInRoundOne()));
     const c = await client(await stood.start({ roleAdapter: adapter }), cleanups);
     const chain = await c.chain(1, "rested");
-    expect(started.map(({ role }) => role?.role)).toEqual(["orchestrator", "inspector"]);
+    expect(started.map(({ role }) => role?.role)).toEqual(["orchestrator"]);
     expect(stagesOf(chain).slice(0, 2)).toEqual([["round", 1, "finished"], ["ruling", 1, "finished"]]);
     expect([under(worktree, subject).length, questionsAt(worktree).length, ruled(worktree), rulings(worktree)]).toEqual([1, 1, ["On question 1: "], 1]);
   });
@@ -302,6 +304,8 @@ describe("the questions a stage's answer asks", () => {
       expect(await c.startChain(id)).toBe("done");
       if (asksToo) {
         await c.until(() => (c.workItem(id)?.chain?.stages.at(-1)?.kind === "ruling" && c.workItem(id)?.inspection?.state === "lapsed" ? true : undefined));
+        // The lists show no question only once the daemon has read the record that holds the two (#2281).
+        expect(await c.asked({ type: "readLists", requestId: 3 })).toEqual({ type: "done", requestId: 3 });
         const held = c.workItem(id);
         expect([held?.chain?.state, held?.questions, questionsAt(worktree).length, ruled(worktree)]).toEqual(["running", [], 2, []]);
         rules();
@@ -319,6 +323,7 @@ describe("the questions a stage's answer asks", () => {
 describe("the ruling a head owes on a stage's question", () => {
   it("is asked for on the questions of the stage that asked the first of them, then on the next stage's, and on none that has its ruling, each listed and committed as a ruling after the round, before the gate the chain then owes, with the question's id at the opening of each decision's and step's grounds (Q3)", async () => {
     const { c, id, worktree, prompts } = await asked([[STORE, ROUND_1], [TITLE, FIX_PASS_1], [FLAG, ROUND_1], ["Is the word settled?", ROUND_1]], {
+      world: gateOwed,
       orchestrator: (prompt) => (givenQuestions(prompt) === 2 ? `${rulingBlock(1, "chosen", "The draft store.", "It is the easiest to undo.")}\n${rulingBlock(2, "step", null, "The flag is a service's.", { does: "Read the flag's page.", how: "Open the service's console." })}` : judges(prompt)),
     });
     const file = join(worktree, directoryOf(worktree), "decisions.md");

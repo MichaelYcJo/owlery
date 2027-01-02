@@ -675,7 +675,8 @@ describe("the writer of a work item's record", () => {
   });
 
   it("throws where the record would not read the new block, and names why", () => {
-    expect(() => withDecision(`${ROUTE}${F}\nan example that never closes\n`, { kind: "scope", decided: "X.", grounds: "Y." })).toThrow("the record cannot take a new block");
+    expect(() => withDecision(`${ROUTE}<!-- a comment left open\n`, { kind: "scope", decided: "X --> Y.", grounds: "Y." })).toThrow("the record cannot take a new block: the block may be commented out");
+    expect(() => withDecision(`${ROUTE}${F}\nan example that never closes\n`, { kind: "scope", decided: "X.", grounds: "Y." })).toThrow("the record cannot take a new block: the block may be an example");
   });
 });
 

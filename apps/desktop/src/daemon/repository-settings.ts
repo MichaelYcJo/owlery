@@ -79,6 +79,12 @@ function setupOwnSetting(value: unknown): PersonSetupChange | undefined {
   return { command, patterns };
 }
 
+/** The `said` of the `done` that answers a carried-out `setRepository`: that the settings are saved, then each part in its order with an empty line between two, or undefined where no part says anything. */
+export function savedSays(parts: readonly (string | undefined)[]): string | undefined {
+  const said = parts.filter((part) => part !== undefined);
+  return said.length === 0 ? undefined : `The settings are saved. ${said.join("\n\n")}`;
+}
+
 /** What the settings read besides the message, each where `repositorySettings` asks for it. */
 export interface SettingReads {
   /** The account a setting names, null for none and undefined for no change, or a refusal (`daemon-accounts.ts#AccountsSubject.accountSetting`). */

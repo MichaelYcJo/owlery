@@ -51,6 +51,7 @@ function fakeStart(): { start: ReadyStart; started: Started[] } {
         run.ended = true;
         resolve({ exitCode: 0, signal: 9 });
         await exited;
+        return true;
       },
       stopMemory: () => null,
     };

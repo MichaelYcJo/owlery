@@ -129,7 +129,7 @@ describe("the folder of a heavy command's run whose runner was killed", () => {
     await until(() => (waiting.said().includes(waitingSays("pass", 0)) ? true : undefined), "the line the waiting runner said", { read: waiting.said });
     const [name = ""] = readdirSync(parent);
     await kill(waiting);
-    await holding.end({ exitCode: 0, peakMemory: null });
+    await holding.end({ exitCode: 0, peakFootprint: null });
     expect(readdirSync(parent)).toEqual([name]);
     const next = runner("pass");
     expect([await next.ended, next.said(), readdirSync(parent)]).toEqual([0, [leftRemovedSays(join(parent, name), waiting.pid, HEAVY_FOLDER_PREFIX)], []]);

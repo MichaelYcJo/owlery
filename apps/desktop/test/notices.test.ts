@@ -5,7 +5,7 @@
 // lists until the next ones, and the text of a target. When each kind is told and when it is not is held by the cases of
 // its own function, in `view-notifications.test.ts`, `view-line.test.ts`,
 // `view-line-state.test.ts`, `view-questions.test.ts`,
-// `view-inspection.test.ts`, `inspection-apart.test.ts` and `merge-left.test.ts`.
+// `view-inspection.test.ts`, `inspection-apart.test.ts`, `merge-left.test.ts` and `prerequisite-rings.test.ts`.
 import { describe, expect, it } from "vitest";
 import { lineState } from "../src/shared/line-state";
 import { type Compared, keptLists, type NoticeLists, noticesBetween, opensText, readOpens } from "../src/shared/notices";
@@ -50,6 +50,13 @@ describe("the comparison of two lists (#1266, N2)", () => {
     expect(told(then, lists({ workItems: [of(1, { ...now, muted: true })] }))).toEqual([]);
     // The archived ones of the lists before are held too, so a work item restored tells of nothing it held.
     expect(told(lists({ archived: [of(1, now)] }), since)).toEqual([]);
+  });
+
+  it("tells of work items that wait for each other once, by the lists it keeps too, and a click opens the first of them (#1004)", () => {
+    const on = (id: number, ring: number[]) => of(id, { baseBranch: "main", issue: { number: ring[0]!, title: "", url: "" }, ring });
+    const [before, now] = [lists({ workItems: [of(1), of(2)] }), lists({ workItems: [on(1, [7, 8]), on(2, [8, 7])] })];
+    expect(told(before, now)).toEqual([{ title: "Work item 1 and 1 more", body: "These work items wait for each other, and none starts while they do: “Work item 1” and “Work item 2”", opens: "work-item/1", ring: [1, 2] }]);
+    expect(told(keptLists(now), now)).toEqual([]);
   });
 
   it("tells of a session that began to wait or finished, and a click opens its work item with its pane in front, and the window alone for a session without a work item", () => {
