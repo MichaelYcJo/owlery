@@ -226,6 +226,13 @@ it.each(WAYS)("a start sees what comes into `/`, whose time says nothing of it, 
   disk.links.set(folder, on.worktree);
   expect(await READS[then](on, folder)).toBe(given(on.repo));
 
+  // `/` can be a folder of `PATH` itself.
+  expect((await settled(on, "/", first))[0]).toBe(given("/"));
+  symlinkSync(on.leads, join(on.base, "program"));
+  disk.looks.set("/git", () => lstatSync(join(on.base, "program"), { bigint: true }));
+  disk.links.set("/git", on.leads);
+  expect(await READS[then](on, "/")).toBe("/usr/bin");
+
   symlinkSync(on.leads, join(on.bin, "git"));
   for (const refused of [join(on.bin, "git"), on.bin]) {
     disk.looks.set(refused, () => {
@@ -251,6 +258,27 @@ it("a start sees what was changed while two before it read", async () => {
   });
   await Promise.all([READS["waited for"](on, on.bin), READS["waited for"](on, on.bin)]);
   expect(await READS["waited for"](on, on.bin)).toBe("/usr/bin");
+});
+
+it("a start sees what was changed in a folder of a kept way while the one before it walked another way through that folder", async () => {
+  const on = scene();
+  const shut = join(on.bin, "shut");
+  const folders = [on.bin, shut].join(":");
+  disk.looks.set(join(shut, "git"), () => {
+    throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+  });
+  mkdirSync(shut);
+  expect((await settled(on, folders, "waited for"))[0]).toBe(given(folders));
+  disk.looks.delete(join(shut, "git"));
+  let looks = 0;
+  disk.looks.set(on.bin, (own) => {
+    // The first look finds the folder as it was. The link is made before the second, which the walk of the other way takes.
+    if (++looks === 2) symlinkSync(on.leads, join(on.bin, "git"));
+    return own();
+  });
+  await READS["waited for"](on, folders);
+  expect(looks).toBe(2);
+  expect(await READS["waited for"](on, folders)).toBe(given(shut));
 });
 
 it.each<[string, string, (on: Scene, folders: string) => Promise<unknown>]>([

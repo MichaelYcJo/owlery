@@ -48,8 +48,6 @@ interface There {
 /** What was looked at once: null where nothing stood, and otherwise the disk it stood on and its time there. Another thing in its place has one or the other of its own, or the folder that holds it a new time. */
 type Stood = Pick<BigIntStats, "dev" | "ctimeNs"> | null;
 
-const stoodAs = (look: BigIntStats | null): Stood => look && { dev: look.dev, ctimeNs: look.ctimeNs };
-
 /** One reading of some ways: what it looked at that the sure ones stand on, and each path and each disk it asked for, which it asks once. */
 interface Reading {
   stood: Map<string, Stood>;
@@ -57,9 +55,15 @@ interface Reading {
   disks: Map<bigint, Step<boolean>>;
 }
 
-/** What stands at the path, with what the system says of it: undefined where it does not say all of it. */
-function* entryAt(path: string): Steps<{ is: Entry; look: Look }> {
+/** Notes what was looked at. What a kept way stands on stays as it was noted first, since a later look can find a change which that way was read before. */
+function notes({ stood }: Reading, path: string, look: BigIntStats | null): void {
+  if (!stood.has(path)) stood.set(path, look && { dev: look.dev, ctimeNs: look.ctimeNs });
+}
+
+/** What stands at the path, with what the system says of it: undefined where it does not say all of it. What stands in `/` is noted, since the time of `/` does not speak for it. */
+function* entryAt(path: string, reading: Reading): Steps<{ is: Entry; look: Look }> {
   const [look] = yield* take(looksAt([path]));
+  if (look !== undefined && dirname(path) === "/") notes(reading, path, look);
   if (!look) return { is: "nothing", look };
   if (!look.isSymbolicLink()) return { is: look.isDirectory() ? "folder" : "other", look };
   const link = yield* take(linkAt(path));
@@ -72,24 +76,20 @@ const SETTLED_MS = 2000;
 /** What stands at the path, which is `/` or stands in what `above` is. */
 function* thereAt(path: string, above: There | null, reading: Reading): Steps<There> {
   if (path === "/") {
-    const { is, look } = yield* entryAt("/.git");
-    if (look !== undefined) reading.stood.set("/.git", stoodAs(look));
+    const { is, look } = yield* entryAt("/.git", reading);
     return { is: "folder", mark: is, sure: look !== undefined };
   }
   if (above?.is !== "folder") return { is: "nothing", mark: "nothing", sure: above?.sure ?? true };
   // The time is read before the look, so a look that is heard of late does not count as a later one.
   const now = Date.now();
-  const { is, look } = yield* entryAt(path);
+  const { is, look } = yield* entryAt(path, reading);
   const told = above.sure && look !== undefined;
-  if (is !== "folder" || !look) {
-    if (told && dirname(path) === "/") reading.stood.set(path, stoodAs(look));
-    return { is, mark: "nothing", sure: told };
-  }
+  if (is !== "folder" || !look) return { is, mark: "nothing", sure: told };
   const kind = reading.disks.get(look.dev) ?? once(take(onKindOfRoot(path)));
   reading.disks.set(look.dev, kind);
   const sure = told && now - Number(look.ctimeNs / 1_000_000n) > SETTLED_MS && (yield* take(kind));
-  if (sure) reading.stood.set(path, stoodAs(look));
-  const git = yield* entryAt(join(path, ".git"));
+  if (sure) notes(reading, path, look);
+  const git = yield* entryAt(join(path, ".git"), reading);
   return { is, mark: git.is, sure: sure && git.look !== undefined };
 }
 
@@ -137,7 +137,7 @@ function* along(path: string, names: readonly string[], reading: Reading): Steps
   const below: Way[] = [];
   const end = here;
   for (const name of end.there.is === "folder" ? names : []) {
-    const { is, look } = yield* entryAt(join(end.at, name));
+    const { is, look } = yield* entryAt(join(end.at, name), reading);
     sure &&= look !== undefined;
     if (is !== "folder" && typeof is !== "object") continue;
     const way = yield* along(`${path}/${name}`, [], reading);
