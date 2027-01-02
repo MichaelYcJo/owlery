@@ -236,7 +236,7 @@ export function roundPrompt(given: { round: number; worktree: string; directory:
     ...(failures.length === 0 ? [] : [`- ${FAILURES_LINE} ${failures.map((path) => `\`${path}\``).join(", ")}. ${FAILURES_READ}`]),
     ...(merged.length === 0 ? [] : [`- ${MERGES_LINE} ${merged.map((path) => `\`${path}\``).join(", ")}. ${MERGES_READ}`]),
     "",
-    `Your answer is the round record, whole, from its heading to its end. Owlery writes it unchanged to \`${rounds}/${roundFile(given.round)}\` and commits it. Write no file of that worktree: read its files.`,
+    `Your answer is the round record, whole, from its heading to its end. Owlery writes it to \`${rounds}/${roundFile(given.round)}\` and commits it. Write no file of that worktree: read its files.`,
     "",
     given.paths.length === 0 ? "The reviewed commits changed no path." : "The reviewed commits changed these paths:",
     ...given.paths.map((path) => `- \`${path}\``),

@@ -478,7 +478,7 @@ export async function lapseOf(worktree: string, standing: Pick<Standing, "cleare
 
 /**
  * Writes a proofer's answer as its round's record: it takes the record from
- * the answer (`chain/answers.ts#roundRecordOf`), writes it unchanged to
+ * the answer (`chain/answers.ts#roundRecordOf`), writes it whole to
  * `trail/rounds/round-<N>.md` and commits it, where the worktree's head is
  * still the round's target and the worktree holds no change outside the work
  * item's directory. Where one of those does not hold, or the reader refuses
