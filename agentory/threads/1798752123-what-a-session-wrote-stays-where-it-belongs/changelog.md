@@ -65,15 +65,15 @@ Issue #2086, last part. The agent that builds a work item, the crafter, commits 
 
 ### What is different
 
-- **A crafter's commands cannot write a file that your git settings name in the git folder.** This holds for a filter's program, a program that signs, a hook, your own folder of hooks and a file of attributes. It also holds for a file in a worktree, where the setting reaches it by a link or by `..`. macOS refuses the write.
+- **A crafter's commands cannot write a file that your git settings name in the git folder.** This holds for a filter's program, a program that signs, a hook, your own folder of hooks and a file of attributes. It also holds for a file in a worktree, where the setting reaches it by a link or by `..`, or where the setting names a file that git reads, such as a file of attributes. macOS refuses the write.
 - **A crafter's file tools cannot write such a file in their worktree either.** Nor can they write one that your git settings include. Owlery refuses the call and tells the agent which setting names the file, so the agent's report can say which step needed it.
 - **A folder that the path of an included file goes into and out of again stays in its place.** An example is `parts` in `parts/../team`. The agent can still write files in it.
-- **Owlery and the sessions it starts for a role read each commit as it was made.** A replacement or a graft in your repository changes nothing there. Your own git shows what it showed before.
+- **Owlery and the sessions it starts for a role read each commit as it was made.** A replacement or a graft in your repository changes nothing there. Your own git shows what it showed before. A crafter's session is the exception for grafts: its git reads them, and its commands cannot write one.
 
 ### What to know
 
-- If you use a replacement or a graft yourself, for example to join an old history to a new one, Owlery and its role sessions no longer see that join. The command of a check at the gate still does, and so does git in a terminal pane.
+- If you use a replacement or a graft yourself, for example to join an old history to a new one, Owlery and its role sessions no longer see that join, but for a graft in a crafter's session. The old history stays in your repository. Where a grafts file stands, Owlery's git no longer cleans the repository after a commit or a fetch, since it would take that history for unused. Your own git still cleans it. The command of a check at the gate still does, and so does git in a terminal pane.
 - If a setting names a program by the full path of a worktree, an agent can still change that file, since the work can be to change it. Owlery's commits in a worktree start the main checkout's program in its place. Your own git starts the one in the worktree.
-- Owlery reads the paths in your git settings, and not what the programs do. If a program loads another file from the git folder by itself, or a command puts a path together as it runs, an agent's command can still write that file.
+- Owlery reads the paths in your git settings, and not what the programs do. If a program loads another file from the git folder by itself, or a command puts a path together as it runs, as by a pattern such as `.git/tools/*`, an agent's command can still write that file.
 - Owlery reads your git settings when a session starts. If you name another program while a crafter runs, the refusal holds from the next session on.
-- If a setting names a file in the git folder that a commit has to write, such as the log of a filter, a crafter's commit can fail there. Name a folder that stands, or a place outside the repository.
+- If a setting names a file in the git folder that a commit has to write, such as the log of a filter, a crafter's commit can fail there. Name a folder that stands, or a place outside the repository. An alias that lists or removes what git writes itself, such as `du -sh .git/*`, refuses a crafter nothing.
