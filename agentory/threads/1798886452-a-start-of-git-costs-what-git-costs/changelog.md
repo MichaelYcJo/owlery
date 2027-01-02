@@ -2,7 +2,7 @@
 
 Issue #2290.
 
-- **Owlery takes less of your Mac's processor each time it runs `git` or `gh`, most of all where your `PATH` names many folders (#2290).** Before it runs either, Owlery checks that no folder of `PATH` leads it to a program that an agent can write. Until now it looked through every folder each time. It now remembers what it found, and asks only whether the folders it went through are as they were. With 47 folders on `PATH`, what Owlery does before a `git` in a repository's main checkout took about a fifth of the processor time it took before.
+- **Owlery takes less of your Mac's processor each time it runs `git` or `gh`, most of all where your `PATH` names many folders (#2290).** Before it runs either, Owlery checks that no folder of `PATH` leads it to a program that an agent can write. Until now it looked through every folder each time. It now remembers what it found, and asks only whether the folders it went through are as they were. With 47 folders on `PATH`, what Owlery does before a `git` in a repository's main checkout took less than a quarter of the processor time it took before. It still takes about four times what it takes with two folders.
   - The check holds as before. If you add, replace or remove a `git` or a `gh` in one of those folders, or change a link that leads to one, the next start sees it.
   - After such a change, and after any file or folder is added, removed or renamed in a folder Owlery went through, the next check looks through every folder again and takes about what it took before. So does the first check after Owlery's background process starts.
   - A folder on a network disk, or on a disk of another format than your Mac's own, is still looked into each time.
