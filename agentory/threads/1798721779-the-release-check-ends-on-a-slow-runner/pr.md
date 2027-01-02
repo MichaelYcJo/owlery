@@ -1,5 +1,5 @@
-Part of #2073.
+Closes #2281.
 
-This part holds phase 4: the figures of a run on GitHub's runners after the work stand beside those before it.
+This part holds phase 5: what a check decided stands in the window once the chain has ended.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

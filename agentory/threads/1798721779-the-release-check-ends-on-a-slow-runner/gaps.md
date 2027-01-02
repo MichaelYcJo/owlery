@@ -58,6 +58,13 @@ state: closed
 closure: ran `agentic gate` at `aa922a7097bfbbfab5442f63ec8484d37dd87545`: exit 0, as `trail/gate.md` says
 ```
 
+```aicd
+unverified: 8
+item: The broad gate over phase 5's tree: the whole suite, the repository-wide lint and the typecheck
+answerer: the broad run: the whole suite, the repository-wide lint and the typecheck
+state: open
+```
+
 ## Not done
 
 - `small-change.ts` reads `agentory/config.json` of a whole commit by a git of its own at each call, and `commit-reads.ts#blobIdAt` asks for an object's id by one. Both could be answered from the list that is kept. Scope item 1 names the four readers of a commit's files, so neither was changed.
@@ -66,3 +73,5 @@ closure: ran `agentic gate` at `aa922a7097bfbbfab5442f63ec8484d37dd87545`: exit 
 - `chain-stage-questions` and `chain-handover` have no reading of before and after under one load, and the other five files have one each (phase 2). The machine's line was too long for more. On GitHub's runners the seven files took 821 s in one run after the work, where they had taken 1,264 s in release 0.22.0's run and 977 s in release 0.23.0's, before a chain was shorter (phase 4).
 - `chain-pull-request`, `chain-session-away`, `chain-usage-hold`, `test-runner-merge` and `chain-act-refused` stay as they were (phase 3). `trail/phases/phase-3.md` says for each what a change would save and why it was left.
 - Ten of the fourteen files that phase 3 changed have one pair of readings, before and after in one run, and no second pair. A second pair of each would take about ten minutes on the Mac. On GitHub's runners the fourteen files took 879 s in one run after the work, where they had taken 1,430 s in release 0.22.0's run and 1,225 s in release 0.23.0's, before a chain was shorter (phase 4).
+- A step that an inspector's answer leaves for the person, and by the code a question or a step of any stage's answer, still reaches the lists at the daemon's next read on the timer, so the window can show the chain as ended before it shows them (phase 5). `trail/phases/phase-5.md` gives the run. One read where the chain's end is stored, in `daemon-chain-run.ts`, would cover every stage. This phase was given the gate's place alone.
+- For a check that runs in a pane, the decision reaches the lists at that same read (phase 5). The chain command commits the record in a process of its own, and no act of the daemon reads the record when it has.
