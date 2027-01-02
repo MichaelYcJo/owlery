@@ -54,14 +54,23 @@ interface PassedOver {
   skipped: string[];
 }
 
+/** How many paths are asked of the disk at once: a checkout of a part of a large repository leaves out some hundred thousand files. */
+const ASKED_AT_ONCE = 1000;
+
 /** The entries `git ls-files -v -z` printed that git compares with no file in `top`. Git prints a letter before each path, in lower case where the entry is set `assume-unchanged`, and an `S` where it is set `skip-worktree`. */
 async function passedOver(top: string, listed: string): Promise<PassedOver> {
   const passed: PassedOver = { assumed: [], skipped: [] };
+  const maybe: string[] = [];
   for (const entry of listed.split("\0")) {
     const [letter = "", path] = [entry.slice(0, 1), entry.slice(2)];
     if (/[a-z]/u.test(letter)) passed.assumed.push(path);
-    const stands = /s/iu.test(letter) && (await lstat(join(top, path)).then(() => true, (error: NodeJS.ErrnoException) => !["ENOENT", "ENOTDIR"].includes(error.code ?? "")));
-    if (stands) passed.skipped.push(path);
+    if (/s/iu.test(letter)) maybe.push(path);
+  }
+  const stands = (path: string): Promise<boolean> => lstat(join(top, path)).then(() => true, (error: NodeJS.ErrnoException) => !["ENOENT", "ENOTDIR"].includes(error.code ?? ""));
+  for (let at = 0; at < maybe.length; at += ASKED_AT_ONCE) {
+    const some = maybe.slice(at, at + ASKED_AT_ONCE);
+    const standing = await Promise.all(some.map(stands));
+    passed.skipped.push(...some.filter((_path, place) => standing[place]));
   }
   return passed;
 }

@@ -198,6 +198,21 @@ describe("a file the index has git pass over", () => {
     expect(copies()).toEqual([]);
   });
 
+  it("is named after more than a thousand others that a checkout in part left out", async () => {
+    const made = await workItem();
+    const { worktree } = made;
+    const many = Array.from({ length: 1001 }, (_, at) => `many/${String(at).padStart(4, "0")}.txt`);
+    mkdirSync(join(worktree, "many"));
+    for (const path of many) writeFileSync(join(worktree, path), "");
+    git(worktree, "add", "many");
+    git(worktree, "commit", "--quiet", "-m", "many");
+    git(worktree, "update-index", "--skip-worktree", ...many);
+    rmSync(join(worktree, "many"), { recursive: true });
+    mkdirSync(join(worktree, "many"));
+    writeFileSync(join(worktree, "many", "1000.txt"), "a person's\n");
+    expect(await named(made)).toEqual({ lost: ["changed.txt", "many/1000.txt"], changed: 2, deleted: 0 });
+  });
+
   it("is named where the index marks it as one the monitor of files saw no change in", async () => {
     const made = await workItem();
     const { worktree } = made;
