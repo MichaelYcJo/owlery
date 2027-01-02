@@ -125,7 +125,8 @@ state: open
 unverified: 16
 item: S43 with Claude Code: `pnpm run role:records` in `apps/desktop`, 10 minutes. A crafter's session of the person's own Claude Code, against a stand-in for the model, commits a record that names its worktree and the home. It has to show that Owlery's filter starts inside the sandbox Claude Code writes for a command: the commit holds `ran in . with ~/.tool`, and `git status` of the session lists nothing. Its stages are the daemon's start, the look at `claude` and one session. No model is asked, so outside the repository stands the Mac's load alone
 answerer: before the preflight: the orchestrator takes the run, as `skills/implement/before-the-preflight.md` *Orchestrator: the runs on the real path* states
-state: open
+state: closed
+closure: ran `pnpm run role:records` at `8d8afb3a2`: exit 0 in 13 s with the person's own Claude Code and a stand-in model; the commit holds `ran in . with ~/.tool`, and git lists no change
 ```
 
 ## Not done
