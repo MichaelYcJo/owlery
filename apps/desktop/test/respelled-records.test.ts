@@ -7,17 +7,21 @@
 // `stage-commit.ts#commitSwept`. What stands for each folder in a text is
 // `machine-paths.test.ts`'s, and the stages that commit so
 // `chain-machine-paths.test.ts`'s.
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, rmSync, symlinkSync, writeFileSync, writeSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { writeRecord } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
 import type { GivenBack } from "../src/daemon/given-back";
+import { FOLDERS_SAY, ISSUE_FILE } from "../src/daemon/issue-record";
+import type { PickedIssue } from "../src/daemon/issues";
 import { commitRecord } from "../src/daemon/record-in-checkout";
 import { respellNamed } from "../src/daemon/respelled-records";
 import { commitRecords, commitSwept } from "../src/daemon/stage-commit";
 import type { KeptCommit } from "../src/daemon/stage-commit-kept";
+import { recordIssue } from "../src/daemon/stages-before-build";
 import { commitPaths } from "../src/daemon/worktree-stands";
+import { MARKER } from "../src/shared/protocol-repository";
 import { git, traced } from "./repositories";
 import { standIn } from "./stand-ins";
 import { cleanups, repository } from "./worktrees-cases";
@@ -111,6 +115,20 @@ describe("the records a commit names", () => {
     expect([existsSync(join(bin, "wrote")), on.disk(path)]).toEqual([true, "~/a\n~/b\n"]);
   });
 
+  it("stay the files that stand, so a program that holds one open to append loses nothing it writes after the commit", async () => {
+    const on = repo();
+    const path = `${ITEM}/trail/run.log`;
+    on.write(path, `one ${HOME}/a\n`);
+    const open = openSync(join(on.at, path), "a");
+    try {
+      await on.commits(path);
+      writeSync(open, "two\n");
+    } finally {
+      closeSync(open);
+    }
+    expect([on.head(path), on.disk(path)]).toEqual(["one ~/a\n", "one ~/a\ntwo\n"]);
+  });
+
   it("are the person's words too, which the record of decisions holds by the rule before any commit, and a record written in a checkout", async () => {
     const on = repo();
     on.write(`${ITEM}/decisions.md`, "# Decisions and questions: 1-x\n\n");
@@ -129,6 +147,18 @@ describe("the records a commit names", () => {
     rmSync(join(on.at, ".git/hooks/pre-commit"));
     await commitRecord(on.at, change);
     expect(on.head(path)).toContain("It is in ~/notes.md.");
+  });
+});
+
+describe("the record of a picked issue, at the work item's creation", () => {
+  it("names no folder of the machine, and says so", async () => {
+    const on = repo();
+    on.write("agentory/README.md", `${MARKER}\n`);
+    on.session();
+    const issue: PickedIssue = { number: 7, title: "fix: a", url: "https://github.com/owner/project/issues/7", state: "open", labels: [], assignees: [], updatedAt: "2026-11-28T00:00:00Z", author: "owner", createdAt: "2026-11-20T09:00:00Z", body: `In ${HOME}/a and ${on.at}/b.ts.`, comments: [] };
+    const directory = await recordIssue(on.at, "main", issue, Date.UTC(2026, 10, 29));
+    const text = on.head(relative(on.at, join(directory, ISSUE_FILE)));
+    expect([text.includes("In ~/a and b.ts."), text.includes(FOLDERS_SAY)]).toEqual([true, true]);
   });
 });
 
@@ -165,6 +195,8 @@ describe("the commit after a stage whose session may write", () => {
     on.write(`${ITEM}/latin`, Buffer.concat([Buffer.from(`${HOME}/a`), Buffer.from([0xe9])]));
     on.write("agentory/threads/2-y/gaps.md", `in ${HOME}/a\n`);
     on.write("src/a.ts", `in ${HOME}/a\n`);
+    // A repository that folds its records in a pull request has git call each of them binary.
+    on.write(".gitattributes", "agentory/** -diff\n");
     on.session();
     on.write(`${ITEM}/gaps.md`, `in ${HOME}/a\nand ${HOME}/b\n`);
     await on.sweeps([`${ITEM}/gaps.md`]);

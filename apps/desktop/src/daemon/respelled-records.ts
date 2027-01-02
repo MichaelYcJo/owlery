@@ -9,13 +9,13 @@
 // A file outside the records root keeps its bytes, and so does one that is no
 // text, a link among them. The module makes no commit and runs no program a
 // repository names: a blob is written as it is given, past every filter.
-import { chmodSync, lstatSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT } from "../shared/protocol-repository";
 import { execGit, gitWith } from "./bounded-git";
 import { type GivenBack, type TreeEntry, isFileEntry } from "./given-back";
 import { type Respell, machineFolders, recordRespelling, respelledOver, respelling, searchedFor, textOfBytes } from "./machine-paths";
-import { writeRecordFile } from "./record-writer";
+import { rewriteRecordFile } from "./record-writer";
 import { BRANCH_OUTPUT_BYTES, git } from "./worktree-git";
 
 /** The bytes of a blob of the repository, by its id or by `<commit>:<path>`. It throws git's words where git gives none. */
@@ -34,22 +34,21 @@ function recordPath(named: string): string | null {
   return path.startsWith(`${ROOT}/`) ? path : null;
 }
 
-/** Writes the record at `path` of the worktree by the rule, whole, or, with `stood`, but for the lines of the text it gives, which is asked for only where the rule changes something. What is no plain file of text stays as it is, and the file keeps its mode. */
-async function respellFile(worktree: string, path: string, respell: Respell, stood: () => Promise<string | null> = () => Promise.resolve(null)): Promise<void> {
+/** Writes the record at `path` of the worktree by the rule, but for the lines of the text `stood` gives, which is asked for only where the rule changes something, and whole where that is null. What is no plain file of text stays as it is, and the file stays the same one with its mode (`record-writer.ts#rewriteRecordFile`). */
+async function respellFile(worktree: string, path: string, respell: Respell, stood: () => Promise<string | null>): Promise<void> {
   const file = join(worktree, path);
-  const stands = lstatSync(file, { throwIfNoEntry: false });
-  if (stands?.isFile() !== true) return;
-  const before = readFileSync(file);
-  const text = textOfBytes(before);
-  if (text === null || respell(text) === text) return;
+  const plain = (): boolean => lstatSync(file, { throwIfNoEntry: false })?.isFile() === true;
+  if (!plain()) return;
+  const changes = (bytes: Buffer, by: Respell): string | null => {
+    const text = textOfBytes(bytes);
+    const after = text === null ? null : by(text);
+    return after === text ? null : after;
+  };
+  if (changes(readFileSync(file), respell) === null) return;
   const held = await stood();
-  // Git answered in a later turn of the thread, and what another program wrote meanwhile is not written over.
-  if (!readFileSync(file).equals(before)) return respellFile(worktree, path, respell, stood);
-  const after = respelledOver(text, held, respell);
-  if (after === text) return;
-  writeRecordFile(worktree, file, after, (now) => respelledOver(now ?? "", held, respell));
-  // The writer of records leaves a file the user alone can read, and git commits a lost execute bit as a change.
-  chmodSync(file, stands.mode & 0o777);
+  // Git answered in a later turn of the thread, so the file is read again with the write, and what another program wrote meanwhile stays in it.
+  const over = (text: string): string => respelledOver(text, held, respell);
+  if (plain()) rewriteRecordFile(worktree, file, (bytes) => changes(bytes, over), (now) => over(now ?? ""));
 }
 
 /**
@@ -80,7 +79,9 @@ async function respelledEntry(worktree: string, entry: TreeEntry, respell: Respe
  * item's `directory`, from the worktree's top, names a folder of the machine
  * there: each of `back`, which the commit gives the head anyway, with its text
  * by the rule, and each other file of the head's whose text the rule changes.
- * One `git grep` finds those. It writes the blobs alone, and throws git's
+ * One `git grep` finds those, which `-a` has read every file, since a
+ * repository's attributes can call a text binary, and `respelledEntry` leaves
+ * what is none. It writes the blobs alone, and throws git's
  * words where git cannot say.
  */
 export async function respelledHead(worktree: string, directory: string, back: readonly GivenBack[]): Promise<GivenBack[]> {
@@ -89,7 +90,7 @@ export async function respelledHead(worktree: string, directory: string, back: r
   const gives = await Promise.all(back.map(async (each) => (each.entry === null ? each : { ...each, entry: await respelledEntry(worktree, each.entry, respell) })));
   const searched = searchedFor(folders);
   if (searched.length === 0) return gives;
-  const { code, stdout, stderr } = await gitWith(worktree, ["grep", "--no-recurse-submodules", "--no-color", "-I", "-l", "-z", "-F", ...searched.flatMap((each) => ["-e", each]), "HEAD", "--", `:(literal)${directory}`], "");
+  const { code, stdout, stderr } = await gitWith(worktree, ["grep", "--no-recurse-submodules", "--no-color", "-a", "-l", "-z", "-F", ...searched.flatMap((each) => ["-e", each]), "HEAD", "--", `:(literal)${directory}`], "");
   // Git exits 1 where no file holds any of them.
   if (code !== 0 && code !== 1) throw new Error(stderr.trim() || "git grep failed");
   const paths = stdout.split("\0").filter((name) => name !== "").map((name) => name.replace(/^HEAD:/u, "")).filter((path) => !back.some((each) => each.path === path));

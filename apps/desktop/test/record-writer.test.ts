@@ -3,12 +3,12 @@
 // is a checkout the daemon did not write, so a folder on the way to a record,
 // or the record's own path, may be a link that leaves the worktree. Each case
 // puts one such thing in the way and reads what the write did.
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { RECORD_FILE, writeRecord } from "../src/daemon/decision-record";
 import { withDecision } from "../src/daemon/decision-record-text";
-import { writeRecordFile } from "../src/daemon/record-writer";
+import { onRecordWrite, rewriteRecordFile, writeRecordFile } from "../src/daemon/record-writer";
 import { temporaryRepository } from "./repositories";
 
 const cleanups: (() => void)[] = [];
@@ -49,6 +49,42 @@ describe("the writer of a work item's records", () => {
     writeRecordFile(made.worktree, join(made.worktree, ROUND), `${TEXT}\nA second write.\n`);
     expect(readFileSync(join(made.worktree, ROUND), "utf8")).toBe(`${TEXT}\nA second write.\n`);
     expect(readdirSync(join(made.worktree, ITEM, "trail", "rounds"))).toEqual(["round-1.md"]);
+  });
+
+  it("changes the text of a file that stands in the file itself, to a shorter one and a longer one, with its mode, tells of the write, and leaves it where the change gives nothing", () => {
+    const made = worktree();
+    const file = join(made.worktree, ROUND);
+    writeRecordFile(made.worktree, file, "one two three\n");
+    chmodSync(file, 0o755);
+    const { ino } = statSync(file);
+    const writes: unknown[] = [];
+    cleanups.push(onRecordWrite(({ stood, text, change }) => void writes.push([stood, text, change?.("x")])));
+    for (const text of ["one\n", `one${" two".repeat(9)}\n`]) {
+      rewriteRecordFile(made.worktree, file, () => text, (now) => `${now ?? ""}y`);
+      expect([readFileSync(file, "utf8"), statSync(file).ino, statSync(file).mode & 0o777]).toEqual([text, ino, 0o755]);
+    }
+    rewriteRecordFile(made.worktree, file, () => null);
+    expect(writes).toEqual([["one two three\n", "one\n", "xy"], ["one\n", readFileSync(file, "utf8"), "xy"]]);
+  });
+
+  it("puts another file in the place of one that has a second name, which keeps its text, and of one its owner cannot write, each with its mode", () => {
+    const made = worktree();
+    const [file, second] = [join(made.worktree, ROUND), join(made.outside, "second.md")];
+    writeRecordFile(made.worktree, file, "one\n");
+    linkSync(file, second);
+    rewriteRecordFile(made.worktree, file, (stood) => `${stood.toString()}two\n`);
+    expect([readFileSync(file, "utf8"), readFileSync(second, "utf8")]).toEqual(["one\ntwo\n", "one\n"]);
+    chmodSync(file, 0o444);
+    rewriteRecordFile(made.worktree, file, () => "three\n");
+    expect([readFileSync(file, "utf8"), statSync(file).mode & 0o777]).toEqual(["three\n", 0o444]);
+  });
+
+  it("changes no file through a link above it", () => {
+    const made = worktree();
+    writeFileSync(join(made.outside, "a.md"), "one\n");
+    symlinkSync(made.outside, join(made.worktree, "agentory/threads/2-y"));
+    expect(() => rewriteRecordFile(made.worktree, join(made.worktree, "agentory/threads/2-y/a.md"), () => "two\n")).toThrow("agentory/threads/2-y is a link");
+    expect(readFileSync(join(made.outside, "a.md"), "utf8")).toBe("one\n");
   });
 
   it("makes no folder for a worktree that is gone, and throws", () => {
