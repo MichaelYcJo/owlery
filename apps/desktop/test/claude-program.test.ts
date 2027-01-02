@@ -17,7 +17,7 @@ import { namesIn } from "../src/daemon/session-path";
 import { cleanups, scratchBundle, script } from "./claude-adapter-cases";
 import { claudeProgram, startsIn } from "./claude-look-cases";
 import { commitFile, git, runs, temporaryRepository } from "./repositories";
-import { until } from "./waits";
+import { STATE_MS, until } from "./waits";
 
 /** The programs of the system that give the daemon no answer, as one that does not end in its time. */
 const silent = vi.hoisted(() => new Set<string>());
@@ -186,7 +186,7 @@ describe("the claude of a session in a linked worktree", () => {
       return error.replaceAll(file, "<claude>");
     };
     const says = (why: string): string =>
-      `Owlery could not read which program <claude> starts, so it starts none in the worktree, where a file of the worktree could choose it: ${why}. Owlery starts a claude that is Claude Code's own file, or a link to it, as it stands: put one into a folder of the login shell's PATH before it`;
+      `Owlery could not read which program <claude> starts, so it starts none in the worktree, where a file of the worktree could choose it: ${why}. Owlery starts a claude that is Claude Code's own file, or a link to it, as it stands: put one into a folder of the login shell's PATH before it, or, where that shell has an alias named claude, give the alias the path of one`;
     const none = "macOS shows no one program of it that took Owlery's arguments";
     expect(await refusal("silent", "while read -r asked; do :; done", 200)).toBe(says("it gave no answer in 0.2 seconds to the handshake that opens a session"));
     expect(await refusal("ended", "echo 'no version is set' >&2; exit 3")).toBe(says("it ended before it answered: no version is set"));
@@ -254,6 +254,17 @@ describe("the file that is started for the login shell's claude", () => {
       [repo, "one"],
       [repo, "one"],
     ]);
+  });
+
+  it("is the main checkout's own for an alias that leads into a linked worktree too, while a pane starts the file the alias names, as the person's terminal does (S33 of #2099)", async () => {
+    const { base, repo, worktree, log } = picked();
+    const inside = claudeProgram(join(worktree, "tools", "claude"), log, "two");
+    const adapter = claudeAdapter({ SHELL: script(base, "zsh", `printf '\\n__owlery_cli=%s\\n__owlery_path=%s\\n' 'alias claude=${inside}' '/usr/bin:/bin'`), HOME: base, USER: "person" }, { signature, lookupTimeoutMs: STATE_MS });
+    // Where the main checkout has none at its place, no session starts, and a pane still does.
+    await expect(adapter.logins?.signIn(base)).rejects.toThrow(`Owlery does not start ${inside}, the claude of the login shell`);
+    expect(adapter.aliasedCli?.()).toBe(inside);
+    const own = claudeProgram(join(repo, "tools", "claude"), log, "one");
+    expect([(await adapter.logins?.signIn(base))?.command, adapter.aliasedCli?.()]).toEqual([own, inside]);
   });
 });
 
