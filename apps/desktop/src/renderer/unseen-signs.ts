@@ -170,6 +170,18 @@ const edits = EditorView.domEventHandlers({
   },
 });
 
+/**
+ * Forgets at each key and press what the page typed before it. Where a
+ * selection over a line break ends in a line with a sign, the editor takes any
+ * change that comes within 50 ms of a typed letter for a typing of that letter
+ * over the selection (`insertingTextAt`), so a selection made while the window
+ * was behind would be replaced by the letter. The letter's own event, which
+ * comes after its key, sets it again. The editor's types do not name the field,
+ * and `unseen-edits.test.ts` holds that it still stands.
+ */
+const forgetTyped = (_event: Event, view: EditorView): void => void Object.assign((view as unknown as { inputState: object }).inputState, { insertingTextAt: 0 });
+const forgetsTyped = EditorView.domEventObservers({ keydown: forgetTyped, mousedown: forgetTyped });
+
 /** A step of the caret, or with `extend` of the selection's end, over the sign that stands next to it on the side the step goes to, whole and alone as `deletedTo` has it. Any other step is the page's. */
 const steps = (forward: boolean, extend: boolean): Command => (view) => {
   const { main } = view.state.selection;
@@ -192,4 +204,4 @@ const STEP_KEYS = [
  * of the text, so it does not get past one, and it says nothing before it
  * moves, so the steps are taken by their keys.
  */
-export const editsAtSigns = [edits, keymap.of(STEP_KEYS.map(({ key, forward }) => ({ key, run: steps(forward, false), shift: steps(forward, true) })))];
+export const editsAtSigns = [edits, forgetsTyped, keymap.of(STEP_KEYS.map(({ key, forward }) => ({ key, run: steps(forward, false), shift: steps(forward, true) })))];

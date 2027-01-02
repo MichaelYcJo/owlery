@@ -229,4 +229,16 @@ describe("the keys at the sign of what a person cannot see in a file being edite
     await holds(edited, "two lines joined by Delete before a sign, and a letter typed there");
     expect(await saved()).toBe(`${edited.join("\n")}\n`);
   });
+
+  it("selects over a line break into a line with a sign while the window is behind, and keeps the text (S37)", async () => {
+    const lines = ["ab", "c\u200Bde", "fg"];
+    await edits(lines, 1);
+    await press(LINE_END);
+    // The page is busy while the keys arrive, so it takes them one right after another.
+    await app.evaluate(`void setTimeout(() => { const until = performance.now() + 600; while (performance.now() < until); })`);
+    await Promise.all([press(typed("r")), press(SELECT_RIGHT), press(SELECT_RIGHT)]);
+    await app.until(`getSelection().toString() === "\\nc"`, "the line break and a letter selected");
+    await holds(["abr", ...lines.slice(1)], "the text with the letter typed and nothing taken");
+    await saved();
+  });
 });
