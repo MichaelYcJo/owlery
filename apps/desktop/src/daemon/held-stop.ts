@@ -13,9 +13,11 @@
 // `HELD_TIMES.stillMs`, a call holds it, and the second waits for a git that
 // deletes alone. Neither wait goes past `HELD_TIMES.latestMs`, since a git
 // that no signal ends would keep a first thread that runs waiting for good.
-// The second then ends what the process had started, where the system lists it
-// in time (`daemon-children.ts`), writes one line to the log and kills the
-// process. A process that ends sooner ends the thread with it and keeps its
+// The second then ends what the process had started, as the system lists it
+// (`daemon-children.ts`), writes one line to the log and kills the process.
+// Where the system gives no list, it reads again until one comes, up to
+// `HELD_TIMES.latestMs`: a process killed without it can leave an agent at
+// work that no window shows. A process that ends sooner ends the thread with it and keeps its
 // exit code. The end of what held the first thread lets that one run again, so
 // from the moment the second ends the first program, the first thread leaves
 // the end of the process to it.
@@ -43,9 +45,9 @@ export interface HeldTimes {
   stillMs: number;
   /** How long after a git that deletes was last seen the process is ended, where a call holds the first thread. */
   deletedWaitMs: number;
-  /** How long after the stop began the process is ended whatever git deletes, and whether or not its first thread runs. */
+  /** How long after the stop began the process is ended whatever git deletes, whether or not its first thread runs, and also where the system gave no list of what it had started. */
   latestMs: number;
-  /** How often a git that deletes is looked for again. */
+  /** How long after a reading what the process had started is read again, for a git that deletes or where the reading gave nothing. */
   lookMs: number;
 }
 
@@ -104,9 +106,10 @@ const OF_PROCESS: HeldUses = {
  * The thread's work, as the head of this file states. The first thread is
  * looked at before each reading of what the process had started and after it,
  * so one that runs again by then ends the process by itself, up to
- * `latestMs`. The two readings of what the process had started, before its end
- * and a second after, have `LIST_LIMIT_MS` together. Where the first gives
- * nothing in it, the process alone is ended.
+ * `latestMs`. A reading that gives nothing within `LIST_LIMIT_MS` is taken
+ * again, and the process alone is ended only where the one at `latestMs` gives
+ * nothing either. The reading that gave the list and the one a second after the
+ * end of what it names have `LIST_LIMIT_MS` together.
  */
 export async function endHeld({ beganMs, times, shared }: HeldStop, uses: HeldUses = OF_PROCESS): Promise<void> {
   const since = (): number => now() - beganMs;
@@ -132,7 +135,8 @@ export async function endHeld({ beganMs, times, shared }: HeldStop, uses: HeldUs
       if (runs() > 0) continue;
       // A reading that gave nothing says nothing of a git that one before it held.
       if (deletes(children) || (children === null && seen !== null)) seen = asked;
-      if (seen === null || since() - seen >= times.deletedWaitMs || since() >= times.latestMs) break;
+      if (since() >= times.latestMs) break;
+      if (children !== null && (seen === null || since() - seen >= times.deletedWaitMs)) break;
       await wait(times.lookMs);
     }
     held = still() <= 0;

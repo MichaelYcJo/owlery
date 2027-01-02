@@ -197,7 +197,7 @@ export function otherBuild(found: Discovery, daemonScript: string): boolean {
   return found.build === undefined || found.build !== buildOf(daemonScript);
 }
 
-/** How long, in milliseconds, the app waits for a daemon it stopped to be gone: longer than a stop may take, with 5 seconds to spare for a loaded Mac past its limit (`../daemon/stop-limit.ts#STOP_LIMIT_MS`) and 1 past the end of one whose thread a call holds (`../daemon/held-stop.ts#HELD_TIMES`), so it reports no failure where there is none. A daemon whose git still deletes a worktree's files can take longer, and the app then says that it did not stop. */
+/** How long, in milliseconds, the app waits for a daemon it stopped to be gone: longer than a stop may take, with 5 seconds to spare for a loaded Mac past its limit (`../daemon/stop-limit.ts#STOP_LIMIT_MS`) and 1 past the end of one whose thread a call holds (`../daemon/held-stop.ts#HELD_TIMES`), so it reports no failure where there is none. A daemon whose git still deletes a worktree's files, and one that is held and whose programs the system does not list, can take longer, and the app then says that it did not stop. */
 export const STOP_WAIT_MS = 15_000;
 
 /** How often a stop begins anew where another daemon took the run folder between its two looks at who holds it. */
