@@ -57,6 +57,12 @@ const name = `${JUDGMENT_PREFIX}${String(process.pid)}-${randomBytes(4).toString
 // The cases at judgment-worktree.test.ts:76, :182 to :186 and :218 take the new shape.
 ```
 
+```aicd
+verdict: fixed 0aa79c689
+answer: Not by the process's id in the name, but by a lock of macOS's on the folder itself, as `run-folder-hold.ts` takes one on the run folder. The system frees it however the daemon ends, so no id given out again can keep a left folder, and the name stays as it was, so a folder an earlier build left is taken too. What the replaced lines handled: another prefix, length or case of the name, a link and another place are left, held by "is removed at the next daemon's start"; the daemon's own folder is left, held by "is not taken for an earlier daemon's", now by the lock and no more by the set `own`. New: a folder held by a daemon beside it stays ("stays while the daemon that made it works in it"), one whose removal failed is held no more ("is held no more once its removal failed"), and one whose holder was killed is free ("is another process's until that one was killed"). The window between the folder's making and its lock is opened by the case "is taken on a folder as it is made", which has a look remove the folder there once and hold it there once. On a disk that takes no lock no look removes a folder, and the log names each. That answer was shown with the code the system gives, not on such a disk. Mutants: eight of `held-folder.ts` red; four of `judgment-worktree.ts`, of which the one that never frees the lock survived until the case on the failed removal turned it red. Cases that drive another program: `apps/desktop/test/held-folder.test.ts` "is another process's until that one was killed": the first read stands on the holder's lock, shown reached by the wait for the file it writes after it; the second stands on its end, shown reached by `untilGone`; `apps/desktop/test/judgment-worktree.test.ts` "stays while the daemon that made it works in it": the reads stand on the end of the second daemon's look, shown reached by its awaited close; `apps/desktop/test/judgment-worktree.test.ts` "is held no more once its removal failed": the second start stands on the failed removal, shown reached by the wait for its line in the log, and the last read on `gone`; none in the other cases of `apps/desktop/test/held-folder.test.ts`: calls in this process.
+location: `apps/desktop/src/daemon/held-folder.ts`, `apps/desktop/src/daemon/judgment-worktree.ts`, `apps/desktop/src/daemon/commit-repository.ts`, `apps/desktop/test/held-folder.test.ts`, `agentory/threads/1798872483-the-release-session-reads-only-what-is-published/frame/design.md`, `docs/architecture.md`, `docs/architecture.ko.md`, `agentory/threads/1798872483-the-release-session-reads-only-what-is-published/changelog.md`
+```
+
 ### 2. Another repository kept in Owlery gives out its stashes where it is the home, or where its git folder stands apart
 
 ```aicd
@@ -89,6 +95,12 @@ whole = await checkoutReads(cwd, home, kept, this.store.repositories().map(({ fo
 
 // The cases owed: another kept repository that is the home, and one made with --separate-git-dir,
 // each with its git folder among `unread`, and one whose folder is gone, which stops nothing.
+```
+
+```aicd
+verdict: fixed 0aa79c689
+answer: The git folder of each repository Owlery keeps is refused by its own path, and one that is gone holds up no judgment. Beyond the record's fix, a repository that is the home or a folder above it is refused whole, the judged one and any other, so *Cases left out* has no row any more and went. A probe under `/usr/bin/sandbox-exec` showed what the session needs back: its own folder, the folder of its names of programs, the role bundle and the shell snapshots, each of which the launch gives back. With these, zsh and bash started, the session's git, `git status`, `cat`, `grep`, `find`, `awk`, `mktemp` and `python3` ran, and each file of the home was refused. bash prints one line that it may not read `.bashrc`. Claude Code's temporary folder stands outside the home. The one place left out is the disk's own top, whose git folder is refused. A compiled program in a refused folder still starts by its full path, and in zsh by its name, so the policy and the changelog now say it of a script alone. `trail/phases/phase-2.md` *Gaps of the frame filled* still says "a program there does not start". Claude Code itself with the home refused is a new open row of `gaps.md`, for `pnpm run role:run:proposal`, whose second session is now refused the home too. Mutants: six of `unread-checkouts.ts`, all red. Cases that drive another program: none in `apps/desktop/test/unread-checkouts.test.ts`: the new cases run each command and each git to its end; `apps/desktop/test/role-session-proposal.test.ts` "reads the files of the main checkout's commit": the added command stands on the second session's end, as the others do, and was type-checked alone.
+location: `agentory/threads/1798872483-the-release-session-reads-only-what-is-published/frame/design.md`, `agentory/threads/1798872483-the-release-session-reads-only-what-is-published/frame/plan.md`, `agentory/threads/1798872483-the-release-session-reads-only-what-is-published/frame/grounding.md`, `agentory/threads/1798872483-the-release-session-reads-only-what-is-published/gaps.md`, `apps/desktop/test/role-session-proposal.test.ts`
 ```
 
 ### 3. Four sentences say more than the tree holds, two of them in the changelog's first lines
@@ -126,6 +138,11 @@ daemon-parts.ts:147
 /** The repositories of one commit the orchestrator judges for a repository in, at a release's proposal and at a release's number: each one's making, its session's begin and its removal. */
 ```
 
+```aicd
+verdict: fixed 43437bce7
+answer: The four texts stand as the record gives them, the one of `daemon-parts.ts` in 0aa79c689. The two commands of `evidence:` ran again at 81a665864 and print no place but this record. The changelog also says now that what a person does not keep in Owlery is refused only where a command asks first.
+```
+
 ### 4. No case fails where the judgment's repository is made without the person's own environment
 
 ```aicd
@@ -149,6 +166,11 @@ it("is made by the git of the environment the judgment is given, and not of the 
   expect(readFileSync(join(base, "asked"), "utf8")).toContain("fetch");
   await gone(folder);
 });
+```
+
+```aicd
+verdict: fixed 0aa79c689
+answer: The record's case stands in `apps/desktop/test/judgment-worktree.test.ts`. With the daemon's own environment in the place of the judgment's it is red. Cases that drive another program: `apps/desktop/test/judgment-worktree.test.ts` "is made by the git of the environment": the read stands on the end of the making, shown reached by the awaited judgment, and the folder's removal is waited for by `gone`.
 ```
 
 ## Confirmations
