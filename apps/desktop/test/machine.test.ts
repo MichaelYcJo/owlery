@@ -59,6 +59,9 @@ describe("the proposal of the cap on agents", () => {
     expect(measured).toEqual({ proposed: 5, byCores: 8, byMemory: 5, perAgentBytes: 766 * MIB, measured: 5 });
     expect(agentsSays(small, measured)).toBe("The default is 5: the 5 that half of 8 GB holds at 766 MB an agent (the highest of the last 5 agents measured here), fewer than the 8 cores.");
 
+    // Five small agents say what an agent takes here, so their highest counts, though it is under 679 MB.
+    expect(agentsProposal(small, [500, 510, 490, 480, 300].map((mb) => mb * MIB))).toEqual({ proposed: 8, byCores: 8, byMemory: 8, perAgentBytes: 510 * MIB, measured: 5 });
+
     const four = agentsProposal(small, [600, 650, 620, 640].map((mb) => mb * MIB));
     expect(four).toEqual({ proposed: 6, byCores: 8, byMemory: 6, perAgentBytes: 679 * MIB, measured: 4 });
     expect(agentsSays(small, four)).toBe("The default is 6: the 6 that half of 8 GB holds at 679 MB an agent (not measured on this Mac yet: 4 agents of the 5 it takes), fewer than the 8 cores.");
