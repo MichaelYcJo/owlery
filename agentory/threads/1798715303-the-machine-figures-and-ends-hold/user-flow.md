@@ -38,4 +38,43 @@ flowchart TD
     still -->|"No"| runs
     still -->|"Yes"| refused
     refused --> list
+
+    menu["You choose Restart Daemon… or Quit Owlery Completely… in the Owlery menu"]
+    names["A dialog names the sessions that run, which end, and those that wait for the machine"]
+    asks["You press Restart or Quit, and Owlery asks its background process to stop"]
+    hears{"Does the process answer?"}
+    known{"Can Owlery tell which process it is?"}
+    untold["The dialog says that Owlery cannot tell which process it is and ended nothing. You try again, or restart the Mac"]
+    offer["The dialog says that the process does not answer, names it, and offers to end it by force"]
+    choice{"Do you end it by force?"}
+    cancel["You press Cancel, and eject or disconnect the disk or the network folder that holds it up. The process then stops by itself, and the running sessions end"]
+    force["You press End It and Restart or End It and Quit"]
+    lists{"Does the Mac list what the process had started?"}
+    nothing2["Nothing is ended. The dialog says so above its buttons, and that an agent could have gone on with no window that shows it"]
+    what{"What do you do?"}
+    reboot["You restart the Mac, which ends the process and everything it had started. You open Owlery again, and a new background process starts"]
+    ended["The process ends, and what it had started with it, but a git that removes or makes a worktree"]
+    entry{"Which one did you choose?"}
+    anew["Owlery starts a new background process, and the window shows your work items again"]
+    quits["Owlery quits"]
+
+    menu --> names
+    names --> asks
+    asks --> hears
+    hears -->|"Yes, and it stops"| entry
+    hears -->|"No"| known
+    known -->|"No"| untold
+    known -->|"Yes"| offer
+    offer --> choice
+    choice -->|"No"| cancel
+    choice -->|"Yes"| force
+    force --> lists
+    lists -->|"Yes"| ended
+    lists -->|"No"| nothing2
+    nothing2 --> what
+    what -->|"Press again once the Mac is less busy"| force
+    what -->|"Restart the Mac"| reboot
+    ended --> entry
+    entry -->|"Restart Daemon…"| anew
+    entry -->|"Quit Owlery Completely…"| quits
 ```
