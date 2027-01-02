@@ -3,8 +3,8 @@
 // file its run's folder gives it (`gate-folder.ts#GATE_WAITS_VARIABLE`), as
 // the launcher of this repository's suite does while it waits for its slots
 // (`apps/desktop/scripts/suite-gate-wait.mjs`). Until issue #2224 the limit
-// counted that wait, so a gate that waited long enough was stopped with
-// nothing run. The daemon's gate (`daemon-gate.ts`) and the chain command's
+// counted that wait, so a gate could be stopped at its limit while it only
+// waited. The daemon's gate (`daemon-gate.ts`) and the chain command's
 // (`chain-command-stages.ts`) each start one limit with the command and end it
 // with the command. This module starts no process and reads no file: it is
 // handed the read (docs/architecture.md, "Code runs the order, the
