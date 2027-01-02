@@ -78,8 +78,9 @@ export const PATH_READERS = {
   // The script bundles its entry, which it reads by a path of its own, so the entry is a place of its own and its imports are followed.
   "apps/desktop/scripts/settle.mjs": ["apps/desktop/test/settle.test.ts"],
   "apps/desktop/src/daemon/settle-main.ts": ["apps/desktop/test/settle.test.ts"],
-  // A helper bundles the daemon a case ends in a process of its own, whose imports are followed too.
+  // Two helpers bundle the daemon a case ends in a process of its own, whose imports are followed too.
   "apps/desktop/test/cut-judgment-daemon.ts": ["apps/desktop/test/cut-daemon-run.ts"],
+  "apps/desktop/test/cut-daemon.ts": ["apps/desktop/test/role-session-left.ts"],
   // A case bundles the runner, the full process, the process whose read hangs, or the one whose thread a call holds with the second thread of its stop, which it starts in a process of its own, whose imports are followed too.
   "apps/desktop/test/cut-runner.ts": ["apps/desktop/test/heavy-run-killed.test.ts"],
   "apps/desktop/test/full-process.ts": ["apps/desktop/test/bounded-git.test.ts"],
@@ -139,6 +140,7 @@ export const PATH_READERS = {
     "apps/desktop/test/role-bundle-wait.test.ts",
     "apps/desktop/test/wait-word.test.ts",
     "apps/desktop/test/role-session-git.test.ts",
+    "apps/desktop/test/role-session-left.ts",
     "apps/desktop/test/role-session-resume.test.ts",
     "apps/desktop/test/role-session-stopped.test.ts",
     "apps/desktop/test/screenshots-scene.ts",
