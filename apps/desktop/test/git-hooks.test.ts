@@ -568,6 +568,7 @@ describe("the files a repository's configuration comes from", () => {
     // The key of an include can hold an address, whose login is shown to nobody.
     git(on.repo, "config", "includeIf.hasconfig:remote.*.url:https://owl:s3cret@owlery.invalid/**.path", "by-address");
     write(common, "elsewhere", `[gpg]\n\tprogram = ${common}/tools/elsewhere\n[include]\n\tpath = deeper\n`);
+    write(common, "deeper", `[merge "m"]\n\tdriver = ${common}/tools/deeper\n`);
     write(common, "worktrees/other/config.worktree", `[filter "other"]\n\tclean = ${common}/tools/other\n`);
     const files = (await configurationSources(on.worktree)).filter(({ file, setting }) => setting !== null && file.startsWith(common));
     expect(files).toEqual([
@@ -577,6 +578,7 @@ describe("the files a repository's configuration comes from", () => {
       { file: `${common}/tools/here`, setting: "filter.here.clean", whole: false },
       { file: `${common}/tools/elsewhere`, setting: "gpg.program", whole: false },
       { file: `${common}/tools/other`, setting: "filter.other.clean", whole: false },
+      { file: `${common}/tools/deeper`, setting: "merge.m.driver", whole: false },
     ]);
   });
 

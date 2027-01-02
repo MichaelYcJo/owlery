@@ -11,7 +11,7 @@
 // history by a graft alone, all of it older than git keeps what no branch holds,
 // in a repository whose next act has git clean.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, renameSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { AS_MADE, asMade, NOT_REPLACED } from "../src/daemon/as-made";
@@ -138,15 +138,16 @@ describe("a history that a graft alone joins", () => {
   const JOINED = ["newest", "older", "oldest"];
   const COMMIT = ["commit", "--quiet", "--allow-empty", "-m", "work"];
   /** What the person's own git shows of the history once `args` ran with what `startOf` gives, newest first. */
-  const after = async (startOf: (on: Places) => Promise<GitStart> | GitStart, args: readonly string[]): Promise<string[]> => {
+  const after = async (startOf: (on: Places) => Promise<GitStart> | GitStart, args: readonly string[], env: Record<string, string> = {}): Promise<string[]> => {
     const on = await joined.copy(cleanups);
+    if (env.GIT_GRAFT_FILE !== undefined) renameSync(join(on.repo, ".git", "info", "grafts"), join(on.repo, env.GIT_GRAFT_FILE));
     const packs = join(on.repo, ".git", "objects", "pack");
     const old = new Date(Date.now() - 60 * 24 * 60 * 60_000);
     for (const name of readdirSync(packs)) utimesSync(join(packs, name), old, old);
     const start = await startOf(on);
     const { status, stderr } = spawnSync("git", [...start.first, ...args], { cwd: start.cwd, env: start.env, encoding: "utf8" });
     expect(status, stderr).toBe(0);
-    return logged({ cwd: on.repo, first: [], env: process.env }, "feat/new").subjects.filter((subject) => subject !== "work");
+    return logged({ cwd: on.repo, first: [], env: { ...process.env, ...env } }, "feat/new").subjects.filter((subject) => subject !== "work");
   };
 
   it("stays whole after a commit by each start of Owlery's, which a git that only reads past the graft takes away (S54)", async () => {
@@ -160,7 +161,7 @@ describe("a history that a graft alone joins", () => {
   });
 
   it("stays whole where the grafts file is one that the environment names, and where the configuration cannot be read (S54)", async () => {
-    expect(await after(({ repo }) => gitStart(repo, { ...process.env, GIT_GRAFT_FILE: join(repo, ".git", "info", "grafts") }), COMMIT)).toEqual(JOINED);
+    expect(await after(({ repo }) => gitStart(repo, { ...process.env, GIT_GRAFT_FILE: ".git/grafts-of-ours" }), COMMIT, { GIT_GRAFT_FILE: ".git/grafts-of-ours" })).toEqual(JOINED);
     const { worktree, repo } = await joined.copy(cleanups);
     writeFileSync(join(repo, ".git", "config"), "[broken\n");
     expect(Object.values((await startWithoutHooks(worktree, LIMIT)).env)).toEqual(expect.arrayContaining(["maintenance.auto", "gc.auto", "gc.pruneExpire"]));
