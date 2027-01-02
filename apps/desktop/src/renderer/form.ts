@@ -8,22 +8,23 @@ import { type DestinationChoice, ROUTE_OPTIONS, type RouteName } from "../shared
 import type { Repository } from "../shared/protocol-repository";
 import { byId, held, request, send } from "./shared";
 import { tell } from "./sidebar";
-import { agentKind, asksFetch, BASE_ANSWER_MS, baseKey, baseMenu, baseSays, branchMenu, lateSays, PLAN_AWAITED, planAnswer, HAND_OVER_OPTION, pickedForm, planLine, REGISTER_ONLY_SAYS, registerFields, shownSetup, workItemFields, unanswered, type BaseAnswer, type BaseChoice, type BranchChoice, type BranchOption, type FormPlan } from "./view/form";
+import { agentKind, asksFetch, BASE_ANSWER_MS, baseKey, baseMenu, baseSays, branchMenu, PLAN_AWAITED, planAnswer, HAND_OVER_OPTION, pickedForm, planLine, REGISTER_ONLY_SAYS, registerFields, shownSetup, workItemFields, unanswered, type BaseAnswer, type BaseChoice, type BranchChoice, type BranchOption, type FormPlan } from "./view/form";
 import { type PlanAnswered } from "./view/plan";
 import { lacksRecords, registered } from "./view/records";
 import { recordsOf } from "./view/repository";
 import { routeFields, routeModelsSays, routeOf } from "./view/route";
 import { approvesField, ASK_SAYS, type CommandMark, setupAsk, type SetupAsk } from "./view/setup-approval";
 import { shownText } from "./view/shown-command";
-import { ASK_OPTION, ASK_REFUSAL, KEEP_FAILED, openAt, openStays, openWords, refusedForQuestion, toKeep, type OpenMode } from "./view/create-choice";
+import { ASK_OPTION, ASK_REFUSAL, openAt, openStays, openWords, refusedForQuestion, toKeep, type OpenMode } from "./view/create-choice";
+import { type BaseAsked, type CreationMade, formCreations } from "./creations";
 import { issueField } from "./issue-field";
 import { startSize } from "./stage";
 import { type Asking, forget, PLAN_WAIT_MS, ask, answered, repositoryOf } from "./dialog";
 import { frontDraws } from "./draws";
 import { openRecords } from "./records";
 
-// The request the "New work item" form is waiting on.
-export let formRequest: number | undefined;
+// The creations the form sent, each with the opening it was sent from (./creations).
+const creations = formCreations();
 // The name the window generated when the form last opened. It names the work item where the name field leaves no letter or digit to name it by.
 let formName = "";
 // The form's latest plan: its request, the repository's text it was asked for, and what the daemon answered, or null until it answers. A daemon of an earlier build never answers.
@@ -38,14 +39,11 @@ let baseChoice: BaseChoice | null = null;
 let branchChoice: BranchChoice | null = null;
 let planTimer: ReturnType<typeof setTimeout> | undefined;
 // The bases the form asked the daemon to fetch since it opened, each under its `baseKey`: the base, the request, and what the form holds of the fetch, null once the wait for an answer has passed with none.
-const baseAnswers = new Map<string, { base: string; requestId: number; answer: BaseAnswer | null }>();
-// The fetches the daemon has not answered, of this opening and of the ones before, so the refusal of one stays out of the status line.
-const basesAsked = new Set<number>();
+const baseAnswers = new Map<string, BaseAsked>();
+// The fetches the daemon has not answered, of this opening and of the ones before, by their requests: the refusal of one stays out of the status line, and the answer of one is kept for a creation that waits on it.
+const basesAsked = new Map<number, BaseAsked>();
 // The waits for the answers of this opening's fetches.
 const baseTimers = new Set<ReturnType<typeof setTimeout>>();
-// The key of the base the person pressed Create with, and what the status line says, once the creation is answered, of a fetch of that base that was answered after the press.
-let createdBase: string | undefined;
-export let createdSays = "";
 export const workItemDialog = byId<HTMLDialogElement>("work-item-dialog");
 const workItemForm = byId<HTMLFormElement>("work-item-form");
 const repoField = byId<HTMLInputElement>("work-item-repo");
@@ -129,6 +127,11 @@ function openLacking(repositoryId: number): void {
   });
 }
 
+/** Whether an opening of the form still stands: the form is open and was not closed and opened again since. What was asked in an opening that is gone changes nothing of a later one. */
+function stands(opening: number): boolean {
+  return workItemDialog.open && creations.opening() === opening;
+}
+
 /** What the form shows for the issues it holds picked, the choice "Open" holds and the route "Route" holds where it stands (./view/form, `pickedForm`). With "Register the repository only" taken, no issue counts. */
 function formPick(): ReturnType<typeof pickedForm> {
   const fields = formRoute();
@@ -189,6 +192,8 @@ function showFormMode(choose = false): void {
 /** Opens the "New work item" form, with `folder` as its repository where one is given. Before the daemon's `ready` the form has no kind of pane to offer, so it does not open. */
 export function openWorkItemForm(folder?: string): void {
   if (!held.ready || workItemDialog.open) return;
+  creations.opens();
+  const opening = creations.opening();
   // The folder stays from the last time, because the next work item is often of the same repository.
   if (folder !== undefined) repoField.value = folder;
   titleField.value = "";
@@ -219,10 +224,11 @@ export function openWorkItemForm(folder?: string): void {
     .createChoice()
     .catch(() => null)
     .then((kept) => {
+      if (!stands(opening)) return;
       const again = readState === "picked";
       readState = "read";
       remembered = kept;
-      if (again && workItemDialog.open) showFormMode(true);
+      if (again) showFormMode(true);
     });
   showFormMode();
   workItemDialog.showModal();
@@ -325,22 +331,20 @@ function showRoute(): void {
   destinationHint.textContent = fields.destinationShown ? fields.destinationHint : "";
 }
 
-/** Forgets the fetches the form asked for, so the next opening asks again. An answer that arrives for one of them is shown nowhere. */
+/** Forgets the fetches the form asked for, so the next opening asks again. An answer that arrives for one of them is shown nowhere in the form, and a creation that waits on that fetch keeps it (./creations). */
 function forgetBases(): void {
   for (const timer of baseTimers) clearTimeout(timer);
   baseTimers.clear();
   baseAnswers.clear();
-  createdBase = undefined;
-  createdSays = "";
 }
 
 /** Asks the daemon to fetch the base the menu holds, where `asksFetch` says so, and draws under the menu what the form holds of that base's fetch. */
 function showBase(): void {
   const base = baseMenu(formPlan, baseChoice, repoField.value).value;
   if (base !== null && asksFetch(formPlan, base, repoField.value, registerOnly.checked, baseAnswers)) {
-    const asked = { base, requestId: request(), answer: "awaited" as BaseAnswer | null };
+    const asked: BaseAsked = { base, requestId: request(), answer: "awaited" };
     baseAnswers.set(baseKey(repoField.value, base), asked);
-    basesAsked.add(asked.requestId);
+    basesAsked.set(asked.requestId, asked);
     send({ type: "fetchBase", requestId: asked.requestId, repo: repoField.value.trim(), base });
     // Where no answer came by the daemon's own limit for a fetch and two seconds more, the form stops saying that it fetches. An answer that comes later is shown. A daemon of a build before the fetch ignores the message, and the window's wait (./view/connection, `answerWaits`) ends that request first, with a refusal shown under the menu.
     const timer = setTimeout(() => {
@@ -353,16 +357,13 @@ function showBase(): void {
   baseStatePlace.textContent = registerOnly.checked ? "" : baseSays(base, base === null ? null : baseAnswers.get(baseKey(repoField.value, base))?.answer, Date.now());
 }
 
-/** Takes the daemon's answer to a fetch the form asked for, or its refusal. An answer of this opening is shown under the menu, and one that came after the person pressed Create is kept for the status line. It answers whether the message was of such a fetch at all. */
+/** Takes the daemon's answer to a fetch the form asked for, or its refusal. An answer of this opening is shown under the menu, and a creation sent before it came, of this opening or of an earlier one, says it in the status line once it is answered. It answers whether the message was of such a fetch at all. */
 export function takeBase(requestId: number, answer: BaseAnswer): boolean {
-  if (!basesAsked.delete(requestId)) return false;
-  for (const [key, asked] of baseAnswers) {
-    if (asked.requestId !== requestId) continue;
-    asked.answer = answer;
-    // The status line tells both what the fetch answered and that the choice could not be kept, whichever answer came first.
-    if (key === createdBase) createdSays = [lateSays(asked.base, answer, Date.now()), createdSays.includes(KEEP_FAILED) ? KEEP_FAILED : ""].filter((said) => said !== "").join(" ");
-    if (workItemDialog.open) showBase();
-  }
+  const asked = basesAsked.get(requestId);
+  if (asked === undefined) return false;
+  basesAsked.delete(requestId);
+  asked.answer = answer;
+  if (workItemDialog.open && [...baseAnswers.values()].includes(asked)) showBase();
   return true;
 }
 
@@ -425,11 +426,9 @@ function createWorkItem(): void {
   const kind = held.paneKinds.find((offered) => offered.kind === kindField.value) ?? (form.handsOver ? held.paneKinds[0] : undefined);
   if (!kind) return;
   const requestId = request();
-  formRequest = requestId;
-  formError.textContent = "";
   // The button did not wait for the base's fetch. Where its answer is still to come, the daemon makes the work item after that fetch, and the status line says what a failed one gave.
-  createdBase = fields.base === undefined ? undefined : baseKey(fields.repo, fields.base);
-  createdSays = "";
+  creations.sent(requestId, { title: fields.title || fields.name, issues: form.handsOver ? picked : [], fetch: fields.base === undefined ? undefined : baseAnswers.get(baseKey(fields.repo, fields.base)) });
+  formError.textContent = "";
   // One creation per answer: the button stays off until the daemon answers.
   createButton.disabled = true;
   const route = routeOf(formRoute());
@@ -444,7 +443,7 @@ function createWorkItem(): void {
     .saveCreateChoice(keep)
     .catch(() => false)
     .then((kept) => {
-      if (!kept) createdSays = [createdSays, KEEP_FAILED].filter((said) => said !== "").join(" ");
+      if (!kept) creations.choiceNotKept(requestId);
       send(creation);
     });
 }
@@ -472,24 +471,24 @@ export function takeLateRegistration(): void {
   }
 }
 
-/** Takes the daemon's answer to a creation: where it answers the form's, the form closes. */
-export function takeCreated(message: { requestId: number }): void {
-  if (message.requestId === formRequest) {
-    formRequest = undefined;
-    // Closed before the pane is shown, so the keyboard goes to the pane.
-    if (workItemDialog.open) workItemDialog.close();
-  }
+/** Takes the daemon's answer to a creation: the form closes where the opening that asked stands, and the status line says what there is to say of the creation (./creations). It answers whether the work item's view comes in front, which it does not where the person writes the next work item in a form opened since. */
+export function takeCreated({ requestId, workItem }: { requestId: number; workItem: { title: string } }): boolean {
+  return takeMade(requestId, workItem.title)?.shows === true;
 }
 
-/** Takes the daemon's `done`: where it answers the form's hand-over, the status line says what a fetch answered after the press said, and the form closes. It answers whether the `done` was the hand-over's. */
+/** Takes the daemon's `done`: where it answers a hand-over of the form, the form closes where the opening that asked stands, and the status line says what there is to say of it. It answers whether the `done` was the hand-over's. */
 export function takeHandedOver(message: { requestId: number }): boolean {
-  if (message.requestId === formRequest) {
-    formRequest = undefined;
-    tell(createdSays);
-    if (workItemDialog.open) workItemDialog.close();
-    return true;
-  }
-  return false;
+  return takeMade(message.requestId) !== null;
+}
+
+/** Takes an answer that a creation was made, `title` being the name of the work item it carries, and gives what it does, or null where it is no creation's. */
+function takeMade(requestId: number, title?: string): CreationMade | null {
+  const made = creations.made(requestId, workItemDialog.open, Date.now(), title);
+  if (made === null) return null;
+  tell(made.says);
+  // Closed before the pane is shown, so the keyboard goes to the pane.
+  if (made.closes) workItemDialog.close();
+  return made;
 }
 
 /** Takes the daemon's `done`: where it answers the form's registration, the wait ends, and the dialog of the records place opens for a repository that lacks a part of it (`afterRegistration`). It answers whether the `done` was the registration's. */
@@ -509,25 +508,29 @@ export function takeRegistrationRefused(message: { requestId: number }): void {
   if (registering?.requestId === message.requestId) registering = undefined;
 }
 
-/** Takes the daemon's refusal of a request: where it refuses the form's creation or hand-over while the form is open, the form shows it, and its button is on again. It answers whether the refusal was the form's. */
+/** Takes the daemon's refusal of a request: where it refuses a creation or a hand-over whose opening of the form stands, the form shows it, and its button is on again. Where that opening is gone, the status line says which one was refused and why, and a form opened since stays as it is. It answers whether the refusal was of a creation of the form. */
 export function takeFormRefusal(message: { requestId: number }, said: string): boolean {
-  if (message.requestId === formRequest && workItemDialog.open) {
-    formRequest = undefined;
-    formError.textContent = said;
-    createButton.disabled = false;
-    // An approval is refused where the command changed after the form showed it, so the form reads and shows the command the file holds now, if any, its box clear.
-    if (approveBox.checked) askPlan();
+  const refused = creations.refused(message.requestId, workItemDialog.open, said);
+  if (refused === null) return false;
+  if (refused !== "form") {
+    tell(refused.says);
     return true;
   }
-  return false;
+  formError.textContent = said;
+  createButton.disabled = false;
+  // An approval is refused where the command changed after the form showed it, so the form reads and shows the command the file holds now, if any, its box clear.
+  if (approveBox.checked) askPlan();
+  return true;
 }
 
 /** Wires the form's buttons, its fields and its close, and its choice to register a repository alone. */
 export function initForm(): void {
   byId("work-item-cancel").addEventListener("click", () => workItemDialog.close());
   byId("work-item-browse").addEventListener("click", () => {
+    const opening = creations.opening();
     void window.owlery.pickFolder().then((folder) => {
-      if (!folder) return;
+      // The folder is for the opening whose button asked for it.
+      if (!folder || !stands(opening)) return;
       repoField.value = folder;
       askPlan();
     });

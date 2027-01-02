@@ -110,10 +110,11 @@ function sendAccountChange(): void {
   send({ type: "changeAccount", requestId, id: accountChange.pane, accountId: Number(paneAccountMenu.value) });
 }
 
-/** Takes the daemon's answer to the dialog's change, `refusal` being its refusal or null for `done`, and answers whether the request was the dialog's: `done` closes it, and a refusal is shown in it with its button on again. */
+/** Takes the daemon's answer to the dialog's change, `refusal` being its refusal or null for `done`, and answers whether the dialog took it: `done` closes it, and a refusal is shown in it with its button on again. A closed dialog takes no refusal, also before the event of its close came, so the status line says it. */
 export function takeAccountChange(requestId: number, refusal: string | null): boolean {
   if (accountChange === undefined || accountChange.requestId !== requestId) return false;
   accountChange.requestId = undefined;
+  if (!paneAccountDialog.open) return refusal === null;
   if (refusal === null) paneAccountDialog.close();
   else {
     paneAccountError.textContent = refusal;
@@ -159,10 +160,11 @@ function sendPaneName(): void {
   send({ type: "setPane", requestId, id: pane, name: trimmed === "" || trimmed === byKind ? null : paneNameField.value });
 }
 
-/** Takes the daemon's answer to the rename dialog's name, `refusal` being its refusal or null for `done`, and answers whether the request was the dialog's: `done` closes it, and a refusal is shown in it under the field with "Save" on again. */
+/** Takes the daemon's answer to the rename dialog's name, `refusal` being its refusal or null for `done`, and answers whether the dialog took it: `done` closes it, and a refusal is shown in it under the field with "Save" on again. A closed dialog takes no refusal, also before the event of its close came, so the status line says it. */
 export function takePaneName(requestId: number, refusal: string | null): boolean {
   if (paneNaming === undefined || paneNaming.requestId !== requestId) return false;
   paneNaming.requestId = undefined;
+  if (!paneNameDialog.open) return refusal === null;
   if (refusal === null) paneNameDialog.close();
   else {
     paneNameError.textContent = refusal;

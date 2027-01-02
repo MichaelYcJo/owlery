@@ -178,6 +178,11 @@ export function takeAnswered(requestId: number, refusal: string | null): boolean
     ends.tell(target, refusal === null ? answeredSays(target, branch) : notAnsweredSays(target, refusal), refusal === null);
     return true;
   }
+  if (refusal !== null && !answerDialogElement.open) {
+    // The dialog closed, and the event of its close, still to come, opens the dialog of the settle again: the refusal is said after that, where the settle stands.
+    answerDialogElement.addEventListener("close", () => ends.tell(target, notAnsweredSays(target, refusal), false), { once: true });
+    return true;
+  }
   if (refusal === null) dialog.written = answeredSays(target, branch);
   else {
     Object.assign(dialog, { answering: false, refused: refusal, planned: null });

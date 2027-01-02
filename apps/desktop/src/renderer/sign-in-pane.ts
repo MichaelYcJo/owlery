@@ -55,7 +55,8 @@ export function takeSignInStarted(requestId: number, session: SessionInfo): bool
   if (joined?.id === session.id) for (const data of joined.output) term.write(data);
   joined = undefined;
   showSignIn();
-  term.focus();
+  // A name the person types in the dialog meanwhile keeps the keyboard.
+  if (document.activeElement?.matches("#accounts-list input") !== true) term.focus();
   return true;
 }
 

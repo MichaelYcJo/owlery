@@ -110,7 +110,7 @@ import { drawUsage, initUsage, takeUsageAnswer } from "./usage";
 import { initUpdate, noticeButton } from "./update";
 import { lineOf, rowOf, rowButton, openRepositoryMenu, openWorkItemMenu, initMenus } from "./menus";
 import { initRestore, readRestorePlan, restore, restoreDialogElement, showRestore, takeRestorePlan, takeRestorePlanRefused } from "./restore";
-import { openWorkItemForm, workItemDialog, issues, takeLateRegistration, kindField, formRequest, createdSays, takeCreated, takePlan, takeBase, takeHandedOver, takeRegistered, takeRegistrationRefused, takeFormRefusal, initForm } from "./form";
+import { openWorkItemForm, workItemDialog, issues, takeLateRegistration, kindField, takeCreated, takePlan, takeBase, takeHandedOver, takeRegistered, takeRegistrationRefused, takeFormRefusal, initForm } from "./form";
 
 declare global {
   interface Window {
@@ -607,16 +607,15 @@ const HANDLERS: Handlers = {
       if (message.session !== null) joinSession(message.session);
     },
     takes(message) {
-      // A base that could not be fetched, where the form said so only after the person pressed Create, is said here: the work item was cut where the clone held that base.
-      tell(message.requestId === formRequest ? createdSays : "");
-      takeCreated(message);
       if (message.session !== null) takeStarted(message.session);
       // The setup pane's output is sent to this window too, and drawn only once its tab is pressed, from the replay.
       const setupPane = message.workItem.setup?.paneId ?? null;
       if (setupPane !== null) detachUnshown(setupPane);
-      // The view comes in front once no press is held, where the lists still hold the work item then.
+      // Once no press is held, the form that asked closes and the view comes in front, where the lists still hold the work item then. A form the person opened since stays in front, and the pane no screen shows is asked for no more output.
       frontDraws.draw(() => {
-        if (held.workItems.some((known) => known.id === message.workItem.id)) openView(message.workItem.id);
+        const shows = takeCreated(message);
+        if (shows && held.workItems.some((known) => known.id === message.workItem.id)) openView(message.workItem.id);
+        else if (!shows && message.session !== null) detachUnshown(message.session.id);
       });
     },
   },

@@ -214,11 +214,11 @@ export function takeSettlePlan(requestId: number, planned: SettlePlanned): boole
   return true;
 }
 
-/** Takes the daemon's answer to the commit the dialog sent: `done`, with `refusal` null, or the refusal, which stands above the dialog's foot. Either way the dialog stays open and reads the plan again. It answers whether the commit was the dialog's. */
+/** Takes the daemon's answer to the commit the dialog sent: `done`, with `refusal` null, or the refusal, which stands above the dialog's foot. Either way the dialog stays open and reads the plan again. A closed dialog takes no refusal, also before the event of its close came, so the status line says it. It answers whether the dialog took the answer. */
 export function takeSettled(requestId: number, refusal: string | null): boolean {
   if (requestId !== settleRequest) return false;
   settleRequest = undefined;
-  if (!settleDialogElement.open) return true;
+  if (!settleDialogElement.open) return refusal === null;
   refused = refusal ?? "";
   askSettlePlan();
   hold.draw(showSettle);

@@ -7,9 +7,9 @@
 // its own, in a folder of a name no other case uses (`ownRepositories`), and
 // waits for the worktree and then for the view, so a wait that runs out names
 // what did not come. A creation answered after its case failed would still
-// bring its own view to the front under the case then running, and close that
-// case's form where the case created nothing yet, so the two files have the
-// window's page loaded anew after a failed case (`built-app.ts`,
+// bring its own view to the front under the case then running, or have the
+// status line speak of it where that case has the form open, so the files have
+// the window's page loaded anew after a failed case (`built-app.ts`,
 // `atRestAfterFailure`), and the answer goes to a connection that has gone.
 import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

@@ -155,8 +155,15 @@ export function takeCarryDraft(requestId: number, drafted: CarryDrafted): boolea
   return true;
 }
 
-/** The dialog, where it is open on the target. */
+/** The dialog, where it is open on the target, or closed with the event of its close still to come. */
 const openOn = (target: CarryTarget): NonNullable<typeof state> | null => (state !== null && keyOf(state.target) === keyOf(target) ? state : null);
+
+/** Says a refusal of a carry, `named` being its sentence with the carry's name, where the dialog of its target is closed: once the event of a close still to come has opened the place the dialog came from, and at once otherwise. */
+function sayRefused(target: CarryTarget, named: string): void {
+  const says = (): void => ends.tell(target, named, false);
+  if (openOn(target) === null) says();
+  else carryDialogElement.addEventListener("close", says, { once: true });
+}
 
 /** Takes the daemon's `carried`, where it answers a carry of this window. */
 export function takeCarried(message: Carried): void {
@@ -182,8 +189,8 @@ export function takeCarried(message: Carried): void {
     held.opened = `${why} ${NEXT_PRESS_SAYS}`;
     if (dialog !== null) Object.assign(dialog, { fields: held.fields, fills: true });
   }
-  if (dialog === null) {
-    ends.tell(target, notCarriedSays(target, why), false);
+  if (dialog === null || !carryDialogElement.open) {
+    sayRefused(target, notCarriedSays(target, why));
     return;
   }
   Object.assign(dialog, { carrying: false, refused: opens ? `${why} ${NEXT_PRESS_SAYS}` : why });
@@ -198,7 +205,7 @@ export function takeCarryRefusal(requestId: number, said: string, mayStand: bool
   const held = kept.get(keyOf(carry.target));
   if (mayStand && held !== undefined) held.opened = said;
   const dialog = openOn(carry.target);
-  if (dialog === null) ends.tell(carry.target, notCarriedSays(carry.target, said), false);
+  if (dialog === null || !carryDialogElement.open) sayRefused(carry.target, notCarriedSays(carry.target, said));
   else {
     Object.assign(dialog, { carrying: false, refused: said });
     hold.draw(showCarry);

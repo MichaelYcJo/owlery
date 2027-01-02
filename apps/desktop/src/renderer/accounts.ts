@@ -10,40 +10,50 @@ import { keepKeyboard } from "./keyboard";
 import { askedSignIn, closeSignIn, showSignIn, SIGN_IN_SIZE, signInRefused } from "./sign-in-pane";
 import { accountRemoval, accountRows } from "./view/accounts";
 import { dialogOpen } from "./dialog";
+import { tell } from "./sidebar";
 
 export const accountsDialog = byId<HTMLDialogElement>("accounts-dialog");
 const accountsError = byId("accounts-error");
 const accountsButton = byId<HTMLButtonElement>("accounts-button");
 
-// The requests the Accounts dialog sent, which its own place answers: the dialog stays open, and a refusal is said in it.
-export const accountsAsked = new Set<number>();
-// The account whose row shows the field that renames it, while one does, and what the person typed in the field, which a draw writes into the field it makes.
-let renamingAccount: number | undefined;
-let renamedTo = "";
+// The openings of the Accounts dialog, counted, so an answer is known for the one that asked.
+let opening = 0;
+// The requests the Accounts dialog sent, each with the opening that sent it, which shows a refusal while it stands.
+export const accountsAsked = new Map<number, number>();
+// The account whose row shows the field that renames it, while one does, with what the person typed in the field, which a draw writes into the field it makes, and the request that asks for that name, whose answer alone closes the field.
+let renaming: { account: number; typed: string; requestId?: number | undefined } | undefined;
 
-// The account whose row asks whether to remove it, while one does.
-let removingAccount: number | undefined;
+// The account whose row asks whether to remove it, while one does, and the request that question sent, whose answer alone closes it.
+let removing: { account: number; requestId?: number | undefined } | undefined;
 
 /** Sends a request of the Accounts dialog, and answers with its id. */
 function askAccounts(message: (requestId: number) => ClientMessage): number {
   const requestId = request();
-  accountsAsked.add(requestId);
+  accountsAsked.set(requestId, opening);
   accountsError.textContent = "";
   send(message(requestId));
   return requestId;
 }
 
-/** Takes the daemon's answer to a request of the Accounts dialog: `done` closes a row's rename field and its question of a removal, and a refusal is said in the dialog with what was typed kept. It answers whether the request was the dialog's. */
+/** Says a refusal in the dialog's line, after one that another request left there and the person may not have read. A press of the dialog that asks the daemon clears the line. */
+function sayRefused(refusal: string): void {
+  const said = accountsError.textContent;
+  accountsError.textContent = said === "" || said === refusal ? refusal : `${said} ${refusal}`;
+}
+
+/** Takes the daemon's answer to a request of the Accounts dialog: `done` closes the rename field or the question of a removal that sent the request, and no other, so a name the person types for another account stands. A refusal is said in the dialog with what was typed kept, and in the status line where the opening that asked is gone. It answers whether the request was the dialog's. */
 export function takeAccountsAnswer(requestId: number, refusal: string | null): boolean {
-  if (!accountsAsked.delete(requestId)) return false;
+  const asked = accountsAsked.get(requestId);
+  if (asked === undefined) return false;
+  accountsAsked.delete(requestId);
   if (refusal !== null) {
     signInRefused(requestId);
-    accountsError.textContent = refusal;
+    if (accountsDialog.open && asked === opening) sayRefused(refusal);
+    else tell(`Refused in Accounts: ${refusal}`);
     return true;
   }
-  accountsError.textContent = "";
-  renamingAccount = undefined;
-  removingAccount = undefined;
+  if (renaming?.requestId === requestId) renaming = undefined;
+  if (removing?.requestId === requestId) removing = undefined;
   // The `accounts` that carries a change draws the list again, and a request that changed nothing sends none.
   if (accountsDialog.open) showAccounts();
   return true;
@@ -57,8 +67,9 @@ export function showAccountsEntry(): void {
 /** Opens the Accounts dialog, against a daemon that keeps accounts and where no other dialog is open: from its entry in the sidebar's foot, from the application menu and from the usage panel (./usage). */
 export function openAccounts(): void {
   if (held.accounts === null || dialogOpen()) return;
-  renamingAccount = undefined;
-  removingAccount = undefined;
+  opening += 1;
+  renaming = undefined;
+  removing = undefined;
   accountsError.textContent = "";
   showAccounts();
   accountsDialog.showModal();
@@ -91,18 +102,21 @@ export function showAccounts(): void {
       };
       const acts = document.createElement("span");
       acts.className = "account-acts";
-      if (renamingAccount === row.id) {
+      if (renaming?.account === row.id) {
+        const asked = renaming;
         const field = document.createElement("input");
         field.autocomplete = "off";
-        field.value = renamedTo;
+        field.value = asked.typed;
         field.dataset.keyboard = `new-name ${String(row.id)}`;
         field.setAttribute("aria-label", `New name of ${row.name}`);
         const save = (): void => {
           const id = row.id;
-          askAccounts((requestId) => ({ type: "renameAccount", requestId, id, name: field.value }));
+          asked.requestId = askAccounts((requestId) => ({ type: "renameAccount", requestId, id, name: field.value }));
         };
         field.addEventListener("input", () => {
-          renamedTo = field.value;
+          asked.typed = field.value;
+          // A name typed on after "Rename" was pressed is not the one the daemon was asked for, so that answer leaves the field.
+          asked.requestId = undefined;
         });
         field.addEventListener("keydown", (event) => {
           if (event.key !== "Enter") return;
@@ -111,7 +125,7 @@ export function showAccounts(): void {
         });
         acts.append(
           button("Cancel", "keep-name", () => {
-            renamingAccount = undefined;
+            renaming = undefined;
             showAccounts();
           }),
           button("Rename", "save-name", save),
@@ -119,8 +133,9 @@ export function showAccounts(): void {
         item.append(field, acts);
         return item;
       }
-      const removal = removingAccount === row.id && held.accounts !== null ? accountRemoval(held.accounts, row.id, held.repositories, held.workItems, held.archived) : null;
-      if (removal !== null) {
+      const question = removing?.account === row.id ? removing : undefined;
+      const removal = question !== undefined && held.accounts !== null ? accountRemoval(held.accounts, row.id, held.repositories, held.workItems, held.archived) : null;
+      if (question !== undefined && removal !== null) {
         const asks = document.createElement("span");
         asks.className = "account-name";
         const says = document.createElement("span");
@@ -135,10 +150,12 @@ export function showAccounts(): void {
         const id = row.id;
         acts.append(
           button("Cancel", "keep", () => {
-            removingAccount = undefined;
+            removing = undefined;
             showAccounts();
           }),
-          button("Remove the account", "remove", () => askAccounts((requestId) => ({ type: "removeAccount", requestId, id }))),
+          button("Remove the account", "remove", () => {
+            question.requestId = askAccounts((requestId) => ({ type: "removeAccount", requestId, id }));
+          }),
         );
         item.append(asks, acts);
         return item;
@@ -176,16 +193,15 @@ export function showAccounts(): void {
       if (!row.fixed)
         acts.append(
           button("Rename", "rename", () => {
-            renamingAccount = row.id;
-            renamedTo = row.name;
-            removingAccount = undefined;
+            renaming = { account: row.id, typed: row.name };
+            removing = undefined;
             showAccounts();
             // The press alone selects the name and puts the keyboard in its field: a later draw leaves both as the person has them.
             list.querySelector("input")?.select();
           }),
           button("Remove…", "ask-removal", () => {
-            removingAccount = row.id;
-            renamingAccount = undefined;
+            removing = { account: row.id };
+            renaming = undefined;
             showAccounts();
           }),
         );
@@ -212,17 +228,20 @@ function addMadeAccount(): void {
   );
 }
 
-/** Adds the account a person hands over: the folder chosen in the system's dialog, which the daemon names from the folder's login, or by its last name where it holds none. A dialog that chose no folder adds nothing. */
+/** Adds the account a person hands over: the folder chosen in the system's dialog, which the daemon names from the folder's login, or by its last name where it holds none. A dialog that chose no folder adds nothing, and neither does a folder chosen for an opening of the Accounts dialog that is gone. */
 function addAccount(): void {
+  const from = opening;
   void window.owlery.pickFolder().then((folder) => {
-    if (folder === null || !accountsDialog.open) return;
+    if (folder === null || !accountsDialog.open || from !== opening) return;
     askAccounts((requestId) => ({ type: "addAccount", requestId, folder }));
   });
 }
 
-/** Takes the daemon's word on how this window's add ended: where no account named from a login came of it, the dialog says why in its refusal line. */
+/** Takes the daemon's word on how this window's add ended: where no account named from a login came of it, the dialog says why in its refusal line, and the status line where the dialog is closed. */
 export function takeAddEnded(says: string | null): void {
-  if (says !== null && accountsDialog.open) accountsError.textContent = says;
+  if (says === null) return;
+  if (accountsDialog.open) sayRefused(says);
+  else tell(says);
 }
 
 /** Wires the Accounts dialog's entry in the sidebar's foot, its buttons and the application menu's item that opens it. */
