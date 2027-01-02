@@ -19,7 +19,8 @@
 // takes the machine's slots for the files of
 // the layers `process`, `daemon`, `pty` and `app` it runs at once after that
 // and before vitest starts (`suite-turn.mjs`), and gives vitest the time it
-// waited for them, which the reporter records (`test-times.mjs`). Where such a
+// waited for them, which the reporter records (`test-times.mjs`). Inside a gate
+// it tells the gate that time too (`suite-gate-wait.mjs`). Where such a
 // run holds a file of the layer `app` and the Mac's screen is locked then, it
 // says so in one line and goes on (`screen-lock.mjs`). It names the
 // run to the reporter `test-failures.mjs`, which keeps a run's failures in the
@@ -50,6 +51,7 @@ import { LOCKED_SAYS, screenLocked } from "./screen-lock.mjs";
 import { endKilledRuns, endRunProcesses } from "./suite-ends.mjs";
 import { darwinUserTemp, sharedTemporary, suiteFolder } from "./suite-folder.mjs";
 import { removeLeftSuiteFolders } from "./suite-folders-left.mjs";
+import { takeGateWaits, tellsGate } from "./suite-gate-wait.mjs";
 import { holdsBuiltApp, measuresAlone, SLOT_WAIT, suiteTurn, TURN_HELD } from "./suite-turn.mjs";
 
 /** The global configuration the suite's git reads, in the folder `writeGitHome` makes. */
@@ -212,6 +214,8 @@ function runVitest(/** @type {string} */ command, /** @type {string[]} */ args, 
 
 async function main() {
   const started = Date.now();
+  // Before any other program is started, so none is handed the file a gate gave this one for its own waits.
+  const gateWaits = takeGateWaits(process.env);
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   // Before Electron's package is loaded, which downloads a binary it finds missing, and before the machine's slots and vitest.
   const require = createRequire(import.meta.url);
@@ -266,7 +270,7 @@ async function main() {
     // A run keeps its failures (`kept-failures.mjs`), and a launcher a case of a run starts, which holds the mark of a held turn, keeps none.
     if (process.env.OWLERY_TEST_TURN !== TURN_HELD.OWLERY_TEST_TURN) env[KEPT_RUN] = keptRun({ folder: process.cwd(), started, pid: process.pid, words: process.argv.slice(2) });
     const waitFrom = Date.now();
-    const turn = await suiteTurn({ env: process.env, words, read, root, folder: process.cwd(), say });
+    const turn = await tellsGate(gateWaits, () => suiteTurn({ env: process.env, words, read, root, folder: process.cwd(), say }));
     release = turn.release;
     env[SLOT_WAIT] = String(Date.now() - waitFrom);
     // Read once the wait for the slots is over, since the state at the cases' start is the one they meet. A run that asked for no slots, such as one a case starts, asks nothing: the run it is part of has said it.

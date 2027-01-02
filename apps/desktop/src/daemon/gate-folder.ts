@@ -7,7 +7,7 @@
 // `/tmp`, and holds the folder the command's programs make their temporary
 // files in, so a process the run left names the run's folder in its
 // arguments, and a check's run's folder holds the file the command may leave
-// its notes in too. This module holds which runs of its own process have not
+// its notes in and the one it may tell its waits for the machine in too. This module holds which runs of its own process have not
 // ended, which `run-makers.ts#runState` reads. The caller removes the folder
 // once the run has ended, however it ended, and the removal first renames it,
 // so one that is cut leaves a name that says a removal had begun. A run's
@@ -17,12 +17,24 @@
 // `command`, which tells that removal whether the command may still run.
 // Starting a check's command is `gate.ts#startGate`'s
 // (docs/architecture.md, "Code runs the order, the orchestrator judges").
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { repositoryFileText } from "./repository-file";
 
 /** The variable that names to a check's command the file it may leave its notes in, which a run that passes places above its run block (`inspection-records.ts#gateText`). */
 export const GATE_NOTES_VARIABLE = "OWLERY_GATE_NOTES";
+
+/**
+ * The variable that names to a check's command the file a program of it may
+ * tell its waits for the machine in, which the run's time limit leaves out
+ * (`gate-limit.ts#gateLimit`). A program that waits and does nothing else adds
+ * a line `<from> <to>` with a newline in one write, at least every 10 s and
+ * once as its wait ends: two times in milliseconds since 1970-01-01 UTC, in
+ * decimal digits, from where its line before ended. It hands the variable to
+ * no program it starts, and goes on where it cannot write.
+ */
+export const GATE_WAITS_VARIABLE = "OWLERY_GATE_WAITS";
 
 /** The folder each run's folder is made in where the caller names none. Its real path is shorter than the system's folder of temporary files on macOS, so a socket's path a program makes under the run's folder stays within the system's limit wherever it did before. */
 export const GATE_FOLDER_PARENT = "/tmp";
@@ -56,10 +68,12 @@ export function runEnded(folder: string): void {
 export interface GateFolder {
   /** The folder's real path. */
   folder: string;
-  /** The variables the command runs with: `OWLERY_GATE_NOTES`, naming the file `notes.md` of the folder, which no file holds when the run starts, and `TMPDIR`, naming the folder's empty folder `tmp`. Both are real paths. */
+  /** The variables the command runs with: `OWLERY_GATE_NOTES`, naming the file `notes.md` of the folder, and `OWLERY_GATE_WAITS`, naming its file `waits`, neither of which stands when the run starts, and `TMPDIR`, naming the folder's empty folder `tmp`. Each is a real path. */
   variables: Record<string, string>;
   /** The text the command left in its notes file, or null where it left no file Owlery can read. It never throws. */
   notes(): string | null;
+  /** What the command's programs told of their waits for the machine, or nothing where they left no file Owlery can read. It never throws. */
+  waits(): string;
   /** Removes the folder with all it holds, off the event loop, and logs a removal that failed. It never rejects. */
   remove(): Promise<void>;
 }
@@ -173,16 +187,20 @@ function removal(folder: string, prefix: string, whose: string): () => Promise<v
 export function gateFolder(parent: string = GATE_FOLDER_PARENT): GateFolder {
   const folder = madeFolder(parent, GATE_FOLDER_PREFIX);
   const notes = join(folder, "notes.md");
+  const waits = join(folder, "waits");
+  // A program of the command can put anything at these paths, so the read waits for no pipe's writer and takes a plain file alone. It has no bound on the size, since a long wait writes a long file.
+  const read = (file: string): string | null => {
+    try {
+      return repositoryFileText(file, "followed", Infinity);
+    } catch {
+      return null;
+    }
+  };
   return {
     folder,
-    variables: { [GATE_NOTES_VARIABLE]: notes, TMPDIR: join(folder, "tmp") },
-    notes: () => {
-      try {
-        return readFileSync(notes, "utf8");
-      } catch {
-        return null;
-      }
-    },
+    variables: { [GATE_NOTES_VARIABLE]: notes, [GATE_WAITS_VARIABLE]: waits, TMPDIR: join(folder, "tmp") },
+    notes: () => read(notes),
+    waits: () => read(waits) ?? "",
     remove: removal(folder, GATE_FOLDER_PREFIX, "a check's run"),
   };
 }
